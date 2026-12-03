@@ -66,7 +66,7 @@ impl StageState {
     pub fn handle_input(&mut self, ui: &mut Ui<'_>, backdrop: &Response, img: &Response) -> bool {
         let scroll = ui.input().scroll;
         if scroll.abs() > 0.1 {
-            let factor = if scroll > 0.0 { 1.12 } else { 1.0 / 1.12 };
+            let factor = if scroll < 0.0 { 1.12 } else { 1.0 / 1.12 };
             self.set_zoom(self.zoom * factor);
         }
         let (ptr, down) = (ui.pointer(), ui.input().down);
