@@ -130,7 +130,7 @@ impl Face {
                 crate::text::dwrite::DWriteFace::open(
                     &file.path,
                     selected.face_index,
-                    embolden_amt > 0.0,
+                    embolden_amt >= 0.025,
                 )
             } else {
                 None

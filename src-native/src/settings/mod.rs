@@ -127,7 +127,7 @@ impl Settings {
         let mut action = None;
         ui.row().fill().bg(colors.sidebar).children(|ui| {
             action = nav::sidebar(ui, &mut self.query, self.section);
-            ui.canvas(0.5, Sizing::FILL).passive().paint(|p| {
+            ui.canvas(1.0, Sizing::FILL).passive().paint(|p| {
                 let (w, h) = p.size();
                 p.rect(cpui::Rect::new(0.0, 0.0, w, h), colors.hairline);
             });

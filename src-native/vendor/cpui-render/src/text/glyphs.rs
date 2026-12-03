@@ -508,7 +508,13 @@ fn rasterize(
     #[cfg(target_os = "windows")]
     if key.subpixel_lcd
         && let Some(dwrite) = &face.dwrite
-        && let Some(glyph) = dwrite.rasterize(key.glyph, size_px, dx, key.oblique, widen > 0.0)
+        && let Some(glyph) = dwrite.rasterize(
+            key.glyph,
+            size_px,
+            dx,
+            key.oblique,
+            face.embolden >= 0.025 || key.widen >= 2,
+        )
     {
         return Some(glyph);
     }

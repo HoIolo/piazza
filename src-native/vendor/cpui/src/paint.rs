@@ -87,14 +87,17 @@ fn paint_node<A: App>(ctx: &Context, frame: &mut Frame<'_>, app: &mut A, i: usiz
             let mut dir_of = |a: u32| paragraphs.dir((a - text.start) as usize);
             // Left-to-right lines aligned to the start need no measuring.
             let start = |frame: &mut Frame<'_>, s: &str, dir: Direction, ellipsis: bool| {
-                if *align == Align::Start && !dir.is_rtl() {
-                    return inner.x;
-                }
-                let mut w = frame.measure(face, s);
-                if ellipsis {
-                    w += frame.measure(face, crate::wrap::ELLIPSIS);
-                }
-                inner.x + crate::wrap::align_offset(*align, (inner.w - w).max(0.0), dir)
+                let scale = frame.scale();
+                let x = if *align == Align::Start && !dir.is_rtl() {
+                    inner.x
+                } else {
+                    let mut w = frame.measure(face, s);
+                    if ellipsis {
+                        w += frame.measure(face, crate::wrap::ELLIPSIS);
+                    }
+                    inner.x + crate::wrap::align_offset(*align, (inner.w - w).max(0.0), dir)
+                };
+                (x * scale).round() / scale
             };
             // Selection background of the line `s` at byte `a` of `strings`, top left `(x, top)`.
             let selected = (text.start + selection.start, text.start + selection.end);
