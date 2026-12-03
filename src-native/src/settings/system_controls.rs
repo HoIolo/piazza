@@ -2,6 +2,7 @@ use cpui::Ui;
 use serde_json::{Value, json};
 
 use super::{primitives, system_exec::ensure_obj};
+use crate::form_controls;
 
 pub(super) fn computer_use(ui: &mut Ui<'_>, settings: &mut Value) -> bool {
     let mut enabled = settings["computerUse"]["enabled"].as_bool().unwrap_or(true);
@@ -64,7 +65,10 @@ pub(super) fn shell(
         primitives::row(ui, "执行命令用的 Shell", Some(note), |ui| {
             if options.is_empty() {
                 ui.text("未探测到可用 Shell").muted();
-            } else if ui.select(&mut selected, &options).small().changed() {
+            } else if form_controls::select(ui, &mut selected, &options)
+                .compact()
+                .show()
+            {
                 next = Some(selected.to_owned());
             }
         });

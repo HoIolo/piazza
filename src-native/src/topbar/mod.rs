@@ -7,7 +7,7 @@ pub mod workspace_controls;
 use cpui::{CursorIcon, Key, Ui};
 use serde_json::json;
 
-use crate::{app::Piazza, codex_icons, skin, window_chrome};
+use crate::{app::Piazza, codex_icons, form_controls, skin, window_chrome};
 
 pub fn ui(app: &mut Piazza, ui: &mut Ui<'_>) {
     let layout = skin::layout();
@@ -79,11 +79,11 @@ fn title_area(app: &mut Piazza, ui: &mut Ui<'_>) {
         icons::folder(ui, 18.0, colors.secondary);
         let current_title = app.session_title();
         if app.renaming {
-            let input = ui
-                .text_input(&mut app.rename_draft)
+            let input = form_controls::text_input(ui, &mut app.rename_draft)
                 .w(200.0)
-                .small()
-                .autofocus();
+                .compact()
+                .autofocus()
+                .show();
             if input.submitted() {
                 commit_rename(app, ui);
             } else if ui.input().keys.contains(&Key::Escape) {

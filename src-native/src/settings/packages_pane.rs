@@ -2,7 +2,7 @@ use cpui::{IconName, Ui};
 use serde_json::{Value, json};
 
 use super::{general::set_setting, primitives};
-use crate::{agent_resources, skin};
+use crate::{agent_resources, form_controls, skin};
 
 #[derive(Default)]
 pub(super) struct PackagesPane {
@@ -85,18 +85,20 @@ impl PackagesPane {
                 .px(skin::layout().gutter)
                 .py(skin::layout().small)
                 .gap(skin::layout().small)
+                .items_center()
                 .children(|ui| {
-                    ui.text_input(&mut self.new_pkg)
+                    let entered = form_controls::text_input(ui, &mut self.new_pkg)
                         .placeholder("输入扩展包名或路径（如 @org/pi-ext）")
-                        .small()
-                        .w_fill();
-                    if ui
+                        .compact()
+                        .show()
+                        .submitted();
+                    let clicked = ui
                         .button("添加")
                         .primary()
                         .small()
                         .disabled(self.new_pkg.trim().is_empty())
-                        .clicked()
-                    {
+                        .clicked();
+                    if !self.new_pkg.trim().is_empty() && (entered || clicked) {
                         add_now = true;
                     }
                 });

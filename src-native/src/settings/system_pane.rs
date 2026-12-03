@@ -7,7 +7,7 @@ use super::{
     system_controls::{computer_use, shell},
     system_exec::execution_and_data_cards,
 };
-use crate::{config, skin};
+use crate::{config, form_controls, skin};
 
 #[derive(Default)]
 pub(super) struct SystemPane {
@@ -106,10 +106,9 @@ impl SystemPane {
                                 .children(|ui| {
                                     let draft =
                                         self.proxy_draft.get_or_insert_with(|| saved.clone());
-                                    let submit = ui
-                                        .text_input(draft)
-                                        .w_fill()
+                                    let submit = form_controls::text_input(ui, draft)
                                         .placeholder("http://127.0.0.1:7890")
+                                        .show()
                                         .submitted();
                                     let changed = draft.trim() != saved;
                                     let click = ui

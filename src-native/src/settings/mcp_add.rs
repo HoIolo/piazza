@@ -6,6 +6,7 @@ use super::{
     mcp_form::{McpDraft, McpSave, build_save},
     primitives,
 };
+use crate::form_controls;
 
 pub const DIALOG_ID: &str = "settings-mcp";
 
@@ -34,13 +35,12 @@ impl McpDialog {
             .map_or_else(|| "添加 MCP 服务器".into(), |n| format!("编辑 MCP：{n}"));
         let mut outcome = None;
         ui.dialog(DIALOG_ID).title(&title).children(|ui| {
-            ui.column().w_fill().gap(12.0).children(|ui| {
+            ui.column().w_fill().gap(14.0).children(|ui| {
                 form_fields::field(ui, "服务器名称", None, |ui| {
-                    ui.text_input(&mut self.draft.name)
+                    form_controls::text_input(ui, &mut self.draft.name)
                         .placeholder("如 context7 或 github")
                         .autofocus()
-                        .small()
-                        .w_fill();
+                        .show();
                 });
                 form_fields::field(ui, "传输方式", None, |ui| {
                     let opts = [("stdio", "本地命令 (stdio)"), ("http", "远程地址 (HTTP)")];
@@ -50,38 +50,35 @@ impl McpDialog {
                 });
                 if self.draft.transport == "http" {
                     form_fields::field(ui, "服务 URL", None, |ui| {
-                        ui.text_input(&mut self.draft.url)
+                        form_controls::text_input(ui, &mut self.draft.url)
                             .placeholder("https://example.com/mcp")
-                            .small()
-                            .w_fill();
+                            .show();
                     });
                     form_fields::field(
                         ui,
                         "请求头 (Headers)",
                         Some("每行一个 Header=Value，可选"),
                         |ui| {
-                            ui.textarea(&mut self.draft.headers)
+                            form_controls::textarea(ui, &mut self.draft.headers)
                                 .placeholder("Authorization=Bearer ...")
-                                .multiline(3)
-                                .w_fill();
+                                .rows(3)
+                                .show();
                         },
                     );
                 } else {
                     form_fields::field(ui, "启动命令", None, |ui| {
-                        ui.text_input(&mut self.draft.command)
+                        form_controls::text_input(ui, &mut self.draft.command)
                             .placeholder("npx")
-                            .small()
-                            .w_fill();
+                            .show();
                     });
                     form_fields::field(
                         ui,
                         "命令参数",
                         Some("以空格分隔，例如 -y @upstash/context7-mcp"),
                         |ui| {
-                            ui.text_input(&mut self.draft.args)
+                            form_controls::text_input(ui, &mut self.draft.args)
                                 .placeholder("-y @modelcontextprotocol/server-filesystem /path")
-                                .small()
-                                .w_fill();
+                                .show();
                         },
                     );
                     form_fields::field(
@@ -89,18 +86,17 @@ impl McpDialog {
                         "环境变量",
                         Some("每行一个 KEY=VALUE，可选"),
                         |ui| {
-                            ui.textarea(&mut self.draft.env)
+                            form_controls::textarea(ui, &mut self.draft.env)
                                 .placeholder("API_KEY=...")
-                                .multiline(3)
-                                .w_fill();
+                                .rows(3)
+                                .show();
                         },
                     );
                 }
                 form_fields::field(ui, "备注说明（可选）", None, |ui| {
-                    ui.text_input(&mut self.draft.description)
+                    form_controls::text_input(ui, &mut self.draft.description)
                         .placeholder("简要描述该 MCP 提供的工具")
-                        .small()
-                        .w_fill();
+                        .show();
                 });
                 outcome = form_fields::footer(ui, self.error.as_deref(), "保存");
             });

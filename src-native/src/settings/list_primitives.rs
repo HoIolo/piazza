@@ -1,7 +1,7 @@
 use cpui::{CursorIcon, IconName, Ui};
 
 pub use super::list_badges::{badge, connected_badge, empty_state, tag_chip};
-use crate::{skin, skin_tokens::px};
+use crate::{form_controls, skin, skin_tokens::px};
 
 /// Exact React `<Pill>` button: 28px tall capsule with subtle border & hover fill.
 pub fn pill_button(ui: &mut Ui<'_>, icon: Option<IconName>, label: &str, disabled: bool) -> bool {
@@ -66,34 +66,15 @@ pub fn icon_action(ui: &mut Ui<'_>, icon: IconName, label: &str, danger: bool) -
     btn.clicked()
 }
 
-/// Exact React `.searchWrap` + `.searchInput`: 30px bordered input with search icon.
+/// Unified search input with icon, clear button, and focus halo.
 pub fn search_box(ui: &mut Ui<'_>, query: &mut String, placeholder: &str, max_w: Option<f32>) {
-    let colors = skin::palette(ui.theme().is_dark());
-    let row = ui
-        .row()
-        .h(30.0)
-        .px(10.0)
-        .gap(6.0)
-        .items_center()
-        .rounded(skin::layout().item_radius)
-        .border(1, colors.border)
-        .bg(colors.surface);
-    let row = if let Some(w) = max_w {
-        row.w(w)
+    let input = form_controls::search_input(ui, query, placeholder);
+    let input = if let Some(w) = max_w {
+        input.w(w)
     } else {
-        row.w_fill()
+        input
     };
-    row.children(|ui| {
-        ui.icon(IconName::Search)
-            .size(14)
-            .text_color(colors.tertiary)
-            .passive();
-        ui.text_input(query)
-            .placeholder(placeholder)
-            .small()
-            .w_fill()
-            .bare();
-    });
+    input.show();
 }
 
 /// Exact React `.item` row: 12px/16px padded flex row with main column + actions cluster.

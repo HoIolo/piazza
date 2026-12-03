@@ -1,7 +1,7 @@
 use cpui::Ui;
 use serde_json::{Value, json};
 
-use crate::config;
+use crate::{config, form_controls};
 
 #[derive(Default)]
 pub struct ModelForm {
@@ -14,20 +14,21 @@ pub struct ModelForm {
 
 impl ModelForm {
     pub fn ui(&mut self, ui: &mut Ui<'_>) -> bool {
-        ui.text_input(&mut self.provider)
+        form_controls::text_input(ui, &mut self.provider)
             .placeholder("服务商标识")
             .autofocus()
-            .w_fill();
-        ui.text_input(&mut self.base_url)
+            .show();
+        form_controls::text_input(ui, &mut self.base_url)
             .placeholder("接口地址，例如 https://api.example.com/v1")
-            .w_fill();
-        ui.text_input(&mut self.model_id)
+            .show();
+        form_controls::text_input(ui, &mut self.model_id)
             .placeholder("模型 ID")
-            .w_fill();
-        ui.text_input(&mut self.api_key)
+            .show();
+        form_controls::text_input(ui, &mut self.api_key)
             .password()
+            .revealable()
             .placeholder("API Key 或环境变量名")
-            .w_fill();
+            .show();
         if let Some(error) = &self.error {
             ui.text(error).w_fill();
         }

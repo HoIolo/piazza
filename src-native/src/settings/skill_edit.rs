@@ -1,7 +1,10 @@
 use cpui::Ui;
 
 use super::{form_fields, primitives};
-use crate::agent_resources::{self, SkillRecord};
+use crate::{
+    agent_resources::{self, SkillRecord},
+    form_controls,
+};
 
 pub const DIALOG_ID: &str = "settings-skill";
 
@@ -47,7 +50,7 @@ impl SkillDialog {
             .map_or_else(|| "新建技能".into(), |n| format!("编辑技能：{n}"));
         let mut outcome = None;
         ui.dialog(DIALOG_ID).title(&title).children(|ui| {
-            ui.column().w_fill().gap(12.0).children(|ui| {
+            ui.column().w_fill().gap(14.0).children(|ui| {
                 if !is_editing {
                     form_fields::field(ui, "作用范围", None, |ui| {
                         let mut opts = vec![("global", "全局")];
@@ -64,19 +67,20 @@ impl SkillDialog {
                     "技能目录名",
                     Some("仅支持英文字母、数字、连字符与下划线，例如 code-review"),
                     |ui| {
-                        let input = ui
-                            .text_input(&mut self.slug)
+                        let input = form_controls::text_input(ui, &mut self.slug)
                             .placeholder("my-skill")
-                            .small()
-                            .w_fill()
                             .disabled(is_editing);
                         if !is_editing {
-                            let _ = input.autofocus();
+                            input.autofocus().show();
+                        } else {
+                            input.show();
                         }
                     },
                 );
                 form_fields::field(ui, "SKILL.md 内容", None, |ui| {
-                    ui.textarea(&mut self.content).multiline(10).w_fill();
+                    form_controls::textarea(ui, &mut self.content)
+                        .rows(10)
+                        .show();
                 });
                 outcome = form_fields::footer(ui, self.error.as_deref(), "保存");
             });

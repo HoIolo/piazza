@@ -2,7 +2,9 @@ use cpui::{Align, IconName, Side, Ui};
 
 pub use crate::sidebar_menu_ui::{compose_action, icon_action, menu_item, menu_sep, more_action};
 pub use crate::sidebar_session_menu::session_menu;
-use crate::{external, git, sidebar_state::SidebarState, sidebar_tree::TreeAction, skin};
+use crate::{
+    external, form_controls, git, sidebar_state::SidebarState, sidebar_tree::TreeAction, skin,
+};
 
 pub fn project_menu(
     state: &mut SidebarState,
@@ -94,11 +96,10 @@ fn worktree_form(state: &mut SidebarState, ui: &mut Ui<'_>, cwd: &str) -> Option
         .gap(8.0)
         .items_center()
         .children(|ui| {
-            let input = ui
-                .text_input(&mut state.worktree_branch)
+            let input = form_controls::text_input(ui, &mut state.worktree_branch)
                 .placeholder("新分支名")
-                .small()
-                .w_fill();
+                .compact()
+                .show();
             let confirm = input.submitted()
                 || ui
                     .button("创建")

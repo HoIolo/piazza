@@ -10,7 +10,7 @@ use super::{
     browser_address::Address,
     browser_host::{self, Navigation, err},
 };
-use crate::{data_dir, skin};
+use crate::{data_dir, form_controls, skin};
 
 #[derive(Default)]
 pub struct Browser {
@@ -62,10 +62,10 @@ impl Browser {
                     }
                 }
             }
-            if ui
-                .text_input(&mut self.addr)
+            if form_controls::text_input(ui, &mut self.addr)
                 .placeholder("输入网址或 HTML 路径")
-                .w_fill()
+                .compact()
+                .show()
                 .submitted()
             {
                 self.pending = Some(self.addr.clone());

@@ -7,7 +7,7 @@ pub use super::file_view::is_html;
 use crate::{
     background::Job,
     files::{self, WorkspaceEntry},
-    skin,
+    form_controls, skin,
 };
 
 enum Content {
@@ -76,10 +76,7 @@ impl Files {
             }
             match &self.content {
                 Some(Content::Directory(entries)) => {
-                    ui.text_input(&mut self.query)
-                        .placeholder("搜索当前目录")
-                        .small()
-                        .w_fill();
+                    form_controls::search_input(ui, &mut self.query, "搜索当前目录").show();
                     if let Some((path, directory)) =
                         file_view::directory_rows(ui, entries, &self.query)
                     {

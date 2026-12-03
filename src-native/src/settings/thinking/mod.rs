@@ -10,7 +10,7 @@ use self::{
     presets::match_preset,
 };
 use super::model_draft::ModelDraft;
-use crate::{chat_ui::motion::ease, skin, skin_tokens::px};
+use crate::{chat_ui::motion::ease, form_controls, skin, skin_tokens::px};
 
 /// Exact React `ThinkingLevelField.tsx`: preset matching, chip summary, collapsible per-level pills + raw map.
 pub(super) fn render(ui: &mut Ui<'_>, draft: &mut ModelDraft) {
@@ -105,11 +105,10 @@ pub(super) fn render(ui: &mut Ui<'_>, draft: &mut ModelDraft) {
                     });
                     ui.row().w_fill().gap(8.0).items_center().children(|ui| {
                         ui.text("映射值").text_size(11.5).text_color(colors.tertiary).no_shrink();
-                        raw_changed = ui
-                            .text_input(&mut draft.thinking_raw)
+                        raw_changed = form_controls::text_input(ui, &mut draft.thinking_raw)
                             .placeholder("留空表示不覆盖")
-                            .small()
-                            .w_fill()
+                            .compact()
+                            .show()
                             .changed();
                     });
                 });

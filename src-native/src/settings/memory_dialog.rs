@@ -1,7 +1,7 @@
 use cpui::Ui;
 
 use super::{form_fields, memory_edit, primitives};
-use crate::memory::MemoryItem;
+use crate::{form_controls, memory::MemoryItem};
 
 pub const DIALOG_ID: &str = "settings-memory";
 
@@ -71,7 +71,7 @@ impl MemoryDialog {
         let proj = project_name.map_or_else(|| "当前项目".into(), |n| format!("当前项目（{n}）"));
         let mut outcome = None;
         ui.dialog(DIALOG_ID).title(&heading).children(|ui| {
-            ui.column().w_fill().gap(12.0).children(|ui| {
+            ui.column().w_fill().gap(14.0).children(|ui| {
                 if self.editing_id.is_none() {
                     form_fields::field(ui, "作用范围", None, |ui| {
                         let mut opts = vec![("global", "全局（所有项目生效）")];
@@ -84,15 +84,17 @@ impl MemoryDialog {
                     });
                 }
                 form_fields::field(ui, "标题", None, |ui| {
-                    ui.text_input(&mut self.title)
+                    form_controls::text_input(ui, &mut self.title)
                         .placeholder("例如：统一使用 pnpm 安装依赖")
                         .autofocus()
-                        .small()
-                        .w_fill();
+                        .show();
                 });
                 form_fields::field(ui, "分类", None, |ui| {
                     let mut cur = self.category.as_str();
-                    if ui.select(&mut cur, &CATEGORIES).small().changed() {
+                    if form_controls::select(ui, &mut cur, &CATEGORIES)
+                        .full_width()
+                        .show()
+                    {
                         self.category = cur.to_owned();
                     }
                 });
@@ -101,10 +103,9 @@ impl MemoryDialog {
                     "一句话摘要",
                     Some("注入系统提示词索引时展示；留空则自动取正文首行"),
                     |ui| {
-                        ui.text_input(&mut self.summary)
+                        form_controls::text_input(ui, &mut self.summary)
                             .placeholder("可选，简明扼要概括这条记忆")
-                            .small()
-                            .w_fill();
+                            .show();
                     },
                 );
                 form_fields::field(
@@ -112,17 +113,16 @@ impl MemoryDialog {
                     "标签",
                     Some("用逗号或空格分隔，例如 pnpm, build"),
                     |ui| {
-                        ui.text_input(&mut self.tags)
+                        form_controls::text_input(ui, &mut self.tags)
                             .placeholder("pnpm, build")
-                            .small()
-                            .w_fill();
+                            .show();
                     },
                 );
                 form_fields::field(ui, "记忆内容（Markdown）", None, |ui| {
-                    ui.textarea(&mut self.content)
+                    form_controls::textarea(ui, &mut self.content)
                         .placeholder("记录偏好、架构决定、构建/测试命令或避坑经验…")
-                        .multiline(6)
-                        .w_fill();
+                        .rows(6)
+                        .show();
                 });
                 outcome = form_fields::footer(ui, self.error.as_deref(), "保存");
             });

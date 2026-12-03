@@ -6,6 +6,7 @@ use super::{
     model_draft::{ModelDraft, ModelSave, build_save, from_value},
     primitives,
 };
+use crate::form_controls;
 
 pub const DIALOG_ID: &str = "settings-model";
 
@@ -47,24 +48,22 @@ impl ModelDialog {
             API_OPTIONS[3],
         ];
         ui.dialog(DIALOG_ID).title(title).children(|ui| {
-            ui.column().w_fill().gap(12.0).children(|ui| {
+            ui.column().w_fill().gap(14.0).children(|ui| {
                 form_fields::field(
                     ui,
                     "模型 ID",
                     Some("请求时发给 API 的名字，须与服务端一致"),
                     |ui| {
-                        ui.text_input(&mut self.draft.id)
+                        form_controls::text_input(ui, &mut self.draft.id)
                             .placeholder("如 claude-opus-5")
                             .autofocus()
-                            .small()
-                            .w_fill();
+                            .show();
                     },
                 );
                 form_fields::field(ui, "显示名称", None, |ui| {
-                    ui.text_input(&mut self.draft.name)
+                    form_controls::text_input(ui, &mut self.draft.name)
                         .placeholder("留空则显示模型 ID")
-                        .small()
-                        .w_fill();
+                        .show();
                 });
                 form_fields::field(ui, "上下文窗口", None, |ui| {
                     let opts = [
@@ -78,17 +77,15 @@ impl ModelDialog {
                         self.draft.ctx_mode = pick.to_owned();
                     }
                     if self.draft.ctx_mode == "custom" {
-                        ui.text_input(&mut self.draft.ctx_custom)
+                        form_controls::text_input(ui, &mut self.draft.ctx_custom)
                             .placeholder("例如 256000")
-                            .small()
-                            .w_fill();
+                            .show();
                     }
                 });
                 form_fields::field(ui, "最大输出 token", None, |ui| {
-                    ui.text_input(&mut self.draft.max_tokens)
+                    form_controls::text_input(ui, &mut self.draft.max_tokens)
                         .placeholder("留空则按 16k 算")
-                        .small()
-                        .w_fill();
+                        .show();
                 });
                 form_fields::inline_field(ui, "支持推理", |ui| {
                     ui.switch(&mut self.draft.reasoning, "");
@@ -103,7 +100,10 @@ impl ModelDialog {
                     Some("一般跟随 Provider，只有个别模型走不同接口时才改"),
                     |ui| {
                         let mut cur = self.draft.api.as_str();
-                        if ui.select(&mut cur, &api_opts).small().changed() {
+                        if form_controls::select(ui, &mut cur, &api_opts)
+                            .full_width()
+                            .show()
+                        {
                             self.draft.api = cur.to_owned();
                         }
                     },

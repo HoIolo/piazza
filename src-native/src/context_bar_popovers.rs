@@ -2,7 +2,7 @@ use cpui::{Align, CursorIcon, IconName, Side, Ui};
 
 use crate::{
     app::Piazza,
-    codex_icons, git,
+    codex_icons, form_controls, git,
     sidebar_menu_ui::{check_row, group_label, menu_item, menu_sep},
     skin,
 };
@@ -100,11 +100,10 @@ fn worktree_form(app: &mut Piazza, ui: &mut Ui<'_>) -> Option<String> {
     let mut created = None;
     ui.column().w_fill().p(6.0).gap(6.0).children(|ui| {
         ui.row().w_fill().gap(6.0).items_center().children(|ui| {
-            let input = ui
-                .text_input(&mut app.ctx_bar.wt_branch)
+            let input = form_controls::text_input(ui, &mut app.ctx_bar.wt_branch)
                 .placeholder("新分支名")
-                .small()
-                .w_fill();
+                .compact()
+                .show();
             let ok = input.submitted()
                 || ui
                     .button("创建")

@@ -2,6 +2,7 @@ use cpui::Ui;
 use serde_json::{Map, Value, json};
 
 use super::form_fields::{self, API_OPTIONS};
+use crate::form_controls;
 
 pub const DIALOG_ID: &str = "settings-provider";
 
@@ -55,47 +56,47 @@ impl ProviderDialog {
         };
         let mut outcome = None;
         ui.dialog(DIALOG_ID).title(title).children(|ui| {
-            ui.column().w_fill().gap(12.0).children(|ui| {
+            ui.column().w_fill().gap(14.0).children(|ui| {
                 form_fields::field(ui, "显示名称", None, |ui| {
-                    ui.text_input(&mut self.name)
+                    form_controls::text_input(ui, &mut self.name)
                         .placeholder("如 我的中转站")
                         .autofocus()
-                        .small()
-                        .w_fill();
+                        .show();
                 });
                 form_fields::field(
                     ui,
                     "标识",
                     Some("写进 models.json 的键名，也是设置里「默认 Provider」要填的值"),
                     |ui| {
-                        ui.text_input(&mut self.key)
+                        form_controls::text_input(ui, &mut self.key)
                             .placeholder("如 my-proxy")
-                            .small()
-                            .w_fill();
+                            .show();
                     },
                 );
                 form_fields::field(ui, "API 类型", None, |ui| {
                     let mut cur = self.api.as_str();
-                    if ui.select(&mut cur, &API_OPTIONS).small().changed() {
+                    if form_controls::select(ui, &mut cur, &API_OPTIONS)
+                        .full_width()
+                        .show()
+                    {
                         self.api = cur.to_owned();
                     }
                 });
                 form_fields::field(ui, "Base URL", None, |ui| {
-                    ui.text_input(&mut self.base_url)
+                    form_controls::text_input(ui, &mut self.base_url)
                         .placeholder("https://api.example.com/v1")
-                        .small()
-                        .w_fill();
+                        .show();
                 });
                 form_fields::field(
                     ui,
                     "API Key",
                     Some("留空则用 /login 存下的凭据；支持 $环境变量 与 !命令 取值"),
                     |ui| {
-                        ui.text_input(&mut self.api_key)
+                        form_controls::text_input(ui, &mut self.api_key)
                             .password()
+                            .revealable()
                             .placeholder("sk-…")
-                            .small()
-                            .w_fill();
+                            .show();
                     },
                 );
                 outcome = form_fields::footer(ui, self.error.as_deref(), "保存");

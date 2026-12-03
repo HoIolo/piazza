@@ -1,6 +1,8 @@
 use cpui::Ui;
 use serde_json::{Value, json};
 
+use crate::form_controls;
+
 pub(super) fn prompt_ui(ui: &mut Ui<'_>, prompt: &Value, answer: &mut String) -> Option<Value> {
     let id = prompt["id"].as_str()?;
     let body = &prompt["prompt"];
@@ -17,13 +19,12 @@ pub(super) fn prompt_ui(ui: &mut Ui<'_>, prompt: &Value, answer: &mut String) ->
             })
             .map(str::to_owned)
     } else {
-        let input = ui
-            .text_input(answer)
-            .placeholder(body["placeholder"].as_str().unwrap_or_default());
+        let placeholder = body["placeholder"].as_str().unwrap_or_default();
+        let input = form_controls::text_input(ui, answer).placeholder(placeholder);
         let enter = if body["type"] == "secret" {
-            input.password().submitted()
+            input.password().revealable().show().submitted()
         } else {
-            input.submitted()
+            input.show().submitted()
         };
         (ui.button("提交").primary().clicked() || enter).then(|| std::mem::take(answer))
     };

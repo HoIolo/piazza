@@ -6,7 +6,7 @@ use std::{
 use cpui::{IconName, Ui};
 
 use super::primitives;
-use crate::{agent_resources, skin, skin_tokens::px};
+use crate::{agent_resources, form_controls, skin, skin_tokens::px};
 
 #[derive(Default)]
 pub(super) struct InstructionsPane {
@@ -32,9 +32,10 @@ impl InstructionsPane {
             let layout = skin::layout();
             ui.column().w_fill().pt(layout.medium).px(layout.gutter).pb(layout.gutter)
                 .children(|ui| {
-                    ui.textarea(&mut self.draft).multiline(19)
+                    form_controls::textarea(ui, &mut self.draft)
+                        .rows(19)
                         .placeholder("在此编写全局系统规范，例如：回复语言偏好、代码风格约定、提交规范等。Piazza 会在每个项目启动会话时自动加载。")
-                        .w_fill();
+                        .show();
                 });
         });
         save && self.save()

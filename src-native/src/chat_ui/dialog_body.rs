@@ -1,6 +1,6 @@
 use cpui::{CursorIcon, IconName, Ui};
 
-use crate::{chat::Chat, protocol::Answer, skin};
+use crate::{chat::Chat, form_controls, protocol::Answer, skin};
 
 pub fn render_method(
     chat: &mut Chat,
@@ -63,13 +63,16 @@ pub fn render_method(
         }
         _ => {
             let submitted = if method == "editor" {
-                ui.textarea(&mut chat.request_text).multiline(5).w_fill();
+                form_controls::textarea(ui, &mut chat.request_text)
+                    .rows(5)
+                    .autofocus()
+                    .show();
                 false
             } else {
-                ui.text_input(&mut chat.request_text)
+                form_controls::text_input(ui, &mut chat.request_text)
                     .placeholder(placeholder)
                     .autofocus()
-                    .w_fill()
+                    .show()
                     .submitted()
             };
             let can = !chat.request_text.trim().is_empty();

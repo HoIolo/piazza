@@ -2,7 +2,7 @@ use cpui::Ui;
 use serde_json::{Value, json};
 
 use super::primitives;
-use crate::{data_dir, external};
+use crate::{data_dir, external, form_controls};
 
 pub(super) fn execution_and_data_cards(ui: &mut Ui<'_>, settings: &mut Value) -> bool {
     let mut dirty = false;
@@ -38,7 +38,10 @@ pub(super) fn execution_and_data_cards(ui: &mut Ui<'_>, settings: &mut Value) ->
                 let mut count = settings["retry"]["maxRetries"].as_u64().unwrap_or(3);
                 let options = [(1, "1 次"), (2, "2 次"), (3, "3 次"), (5, "5 次")];
                 primitives::row(ui, "最大重试次数", None, |ui| {
-                    if ui.select(&mut count, &options).small().changed() {
+                    if form_controls::select(ui, &mut count, &options)
+                        .compact()
+                        .show()
+                    {
                         ensure_obj(settings, "retry")["maxRetries"] = json!(count);
                         dirty = true;
                     }

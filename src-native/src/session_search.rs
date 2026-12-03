@@ -2,6 +2,7 @@ use cpui::{IconName, Ui};
 
 use crate::{
     app::Piazza,
+    form_controls,
     palette_actions::{self, PaletteAction},
     skin,
 };
@@ -12,10 +13,12 @@ pub fn ui(app: &mut Piazza, ui: &mut Ui<'_>) {
     ui.dialog("sessions-search")
         .title("命令面板")
         .children(|ui| {
-            ui.text_input(&mut app.search)
+            form_controls::text_input(ui, &mut app.search)
                 .placeholder("搜索命令、会话或项目…")
+                .icon(IconName::Search)
+                .clearable()
                 .autofocus()
-                .w_fill();
+                .show();
             let q = app.search.trim().to_lowercase();
             let layout = skin::layout();
             let colors = skin::palette(dark);
