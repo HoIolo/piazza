@@ -3,7 +3,10 @@ use std::f32::consts::FRAC_PI_2;
 use cpui::{Color, CursorIcon, Font, IconName, Ui};
 
 use super::{
-    motion::ease, state::UiState, status_line::rotating_chevron, tool_icons::render_tool_icon,
+    motion::{ease, hash_str},
+    state::UiState,
+    status_line::rotating_chevron,
+    tool_icons::render_tool_icon,
 };
 use crate::{
     skin,
@@ -97,10 +100,18 @@ fn activity_label(ui: &mut Ui<'_>, item: &Activity<'_>, rest: Color, available: 
     let width = (before_arg + ui.text_width(Font::mono(desc), item.arg)).min(available);
     let sweep = activity_sweep(ui, item.running, width);
     let base = sweep.map_or(rest, |sweep| sweep.2);
+    let enter = if item.running {
+        let key = hash_str(&format!("{}|{}", item.title, item.arg));
+        ui.animate_from(("tool-refresh", item.key, key), 0.0, 1.0, 0.75)
+    } else {
+        1.0
+    };
     ui.row()
         .max_w(width)
         .items_baseline()
         .gap(0.0)
+        .opacity(enter)
+        .offset(0.0, 4.0 * (1.0 - enter))
         .children(|ui| {
             {
                 let title = ui.text(prefix).text_size(body).text_color(base);
@@ -134,20 +145,12 @@ fn activity_sweep(ui: &mut Ui<'_>, running: bool, width: f32) -> Option<(f32, f3
     let seconds: f32 = token("dur-shimmer", false)
         .trim_end_matches('s')
         .parse()
-        .expect("shimmer seconds");
+        .unwrap_or(2.0);
     ui.request_repaint();
     let phase = (ui.elapsed().as_secs_f32() / seconds).fract();
-    let phase = (phase * 48.0).floor() / 48.0;
-    let center = width * (-0.25 + 1.75 * (phase / 0.4).min(1.0));
+    let center = width * (-0.25 + 1.50 * (phase / 0.58).min(1.0));
     let dark = ui.theme().is_dark();
     let colors = skin::palette(dark);
-    let (base, tint) = if dark {
-        (colors.primary.alpha(0.45), Color::hex(0x000000).alpha(0.6))
-    } else {
-        (
-            colors.tertiary.alpha(0.75),
-            Color::hex(0xffffff).alpha(0.75),
-        )
-    };
-    Some((center, width * 0.5, base, tint))
+    let tint = colors.primary.alpha(if dark { 0.94 } else { 0.96 });
+    Some((center, (width * 0.45).max(72.0), colors.tertiary, tint))
 }
