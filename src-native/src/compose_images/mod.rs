@@ -62,7 +62,8 @@ impl Images {
         draft: &mut String,
         before: String,
     ) {
-        if !focused || !ui.shortcut_pressed(Shortcut::command('v')) || !self.can_add(busy) {
+        let paste = ui.input().shortcuts.contains(&Shortcut::command('v'));
+        if !focused || !paste || !self.can_add(busy) {
             return;
         }
         let pasted = match clipboard_image::read() {
@@ -129,15 +130,13 @@ impl Images {
         if let Some(paths) = ui.file_dialog_result(key) {
             self.queue_paths(ui, paths.to_vec());
         } else if !ui.dropped_files().is_empty() && self.can_add(busy) {
-            let imgs: Vec<PathBuf> = ui
+            let imgs = ui
                 .dropped_files()
                 .iter()
                 .filter(|p| is_image_path(p))
                 .cloned()
                 .collect();
-            if !imgs.is_empty() {
-                self.queue_paths(ui, imgs);
-            }
+            self.queue_paths(ui, imgs);
         }
         if let Some(result) = self.loading.as_ref().and_then(Job::poll) {
             self.loading = None;
