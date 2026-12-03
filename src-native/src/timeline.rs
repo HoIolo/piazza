@@ -13,7 +13,7 @@ use crate::{
         types::ToolExec,
     },
     skin,
-    timeline_live::{FADE_H, render_bottom_fade, render_jump_button},
+    timeline_live::{FADE_H, render_bottom_fade, render_jump_button, render_top_fade},
 };
 
 pub(crate) struct TimelineContent {
@@ -107,7 +107,8 @@ pub fn ui_in_stage(chat: &mut Chat, ui: &mut Ui<'_>, width: f32, stage_width: f3
     });
     let srect = ui.scroll_rect(&scroll_resp);
     let active_idx = chat.ui.history.update(ui, &scroll_resp, start, &rects);
-    if srect.w > 0.0 && srect.h > FADE_H {
+    if srect.w > 0.0 && srect.h > FADE_H * 2.0 {
+        render_top_fade(ui, srect, colors.canvas, &scroll_resp);
         render_bottom_fade(ui, srect, colors.canvas);
     }
     if render_jump_button(ui, srect, &scroll_resp) {
