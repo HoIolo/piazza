@@ -42,6 +42,56 @@
   overflow: hidden;
 }
 
+.chatStage {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.orchestrationStage,
+.agentStage {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: var(--bg-sidebar);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(var(--sp-1));
+  transition:
+    opacity var(--dur-base) var(--ease-out),
+    transform var(--dur-base) var(--ease-out),
+    visibility 0s var(--dur-base);
+}
+
+.orchestrationStage {
+  z-index: 2;
+}
+
+.orchestrationStage[data-open='true'],
+.agentStage[data-open='true'] {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition-delay: 0s;
+}
+
+@starting-style {
+  .orchestrationStage[data-open='true'],
+  .agentStage[data-open='true'] {
+    opacity: 0;
+    transform: translateY(var(--sp-1));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .orchestrationStage,
+  .agentStage {
+    transition: none;
+  }
+}
+
 .windowTools {
   position: absolute;
   inset: 0 var(--sp-2) auto auto;

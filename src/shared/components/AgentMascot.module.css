@@ -1,0 +1,48 @@
+.mascot {
+  display: inline-block;
+  flex: none;
+  inline-size: var(--sp-8);
+  aspect-ratio: 1;
+  vertical-align: middle;
+}
+
+.mascot img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  user-select: none;
+}
+
+.mascot:is([data-variant='avatar'], [data-variant='small']) {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--r-pill);
+  background: var(--agent-honey);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+.mascot[data-variant='small'] {
+  inline-size: var(--sp-5);
+}
+
+.mascot[data-role='coordinator']:is([data-variant='avatar'], [data-variant='small']) img {
+  transform: translate(-7%, 10%) scale(1.7);
+  transform-origin: 56% 27%;
+}
+
+.mascot[data-role='readOnly'] {
+  background: var(--agent-owl);
+}
+
+.mascot[data-role='workspaceCopy'] {
+  background: var(--agent-leaf);
+}
+
+.mascot[data-variant='portrait'] {
+  inline-size: calc(var(--sp-16) + var(--sp-8) + var(--sp-4));
+}
+
+.mascot[data-variant='welcome'] {
+  inline-size: calc(var(--sp-16) * 2.45);
+}

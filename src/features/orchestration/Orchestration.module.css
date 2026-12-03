@@ -1,0 +1,123 @@
+.workspace {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 0 var(--surface-gap) var(--surface-gap) 0;
+}
+
+.workspace[data-sidebar-open='false'] {
+  padding-left: var(--surface-gap);
+}
+
+.chrome {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex: none;
+  height: var(--titlebar-h);
+  padding: 0 calc(var(--sp-3) + var(--window-controls-w)) 0 var(--sp-3);
+}
+
+.chrome[data-sidebar-open='false'] {
+  padding-left: calc(var(--sp-2) + var(--sp-16));
+}
+
+[data-os='windows'] .chrome[data-sidebar-open='false'] {
+  padding-left: var(--sp-2);
+}
+
+.surface {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: var(--r-surface);
+  background: var(--bg-canvas);
+  box-shadow: var(--shadow-surface);
+}
+
+.header,
+.identity,
+.actions,
+.project {
+  display: flex;
+  align-items: center;
+}
+
+.header {
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: var(--sp-6) clamp(var(--sp-3), 3cqi, var(--sp-8));
+  border-bottom: 1px solid var(--border);
+}
+
+.identity {
+  gap: var(--sp-3);
+  min-width: 0;
+}
+
+.mark {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: var(--sp-10);
+  height: var(--sp-10);
+  border-radius: var(--r-surface);
+  background: var(--badge-input-bg);
+  color: var(--badge-input-text);
+}
+
+.heading {
+  min-width: 0;
+}
+
+.heading h1 {
+  font-size: var(--fs-brand);
+  font-weight: var(--fw-semibold);
+  line-height: 1.2;
+}
+
+.project {
+  gap: var(--sp-1);
+  margin-top: var(--sp-1);
+  font-size: var(--fs-code);
+  color: var(--text-secondary);
+}
+
+.project svg {
+  flex: none;
+}
+
+.project span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.actions {
+  flex: none;
+  gap: var(--sp-2);
+}
+
+.empty {
+  display: grid;
+  flex: 1;
+  justify-items: center;
+  align-content: center;
+  min-height: 0;
+  height: 100%;
+  gap: var(--sp-3);
+  padding: var(--sp-6);
+  text-align: center;
+  color: var(--text-secondary);
+}
+
+.empty h2 {
+  color: var(--text-primary);
+  font-size: var(--fs-section);
+}
+.empty p {
+  font-size: var(--fs-desc);
+}

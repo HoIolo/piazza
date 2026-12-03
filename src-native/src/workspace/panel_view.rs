@@ -1,0 +1,135 @@
+use cpui::Ui;
+
+use super::{
+    Panel,
+    panel_header::{self, HeaderAction},
+    panel_launcher,
+    panel_tabs::Kind,
+};
+use crate::{dialogs, skin};
+
+impl Panel {
+    #[allow(clippy::too_many_arguments)]
+    pub fn ui(
+        &mut self,
+        ui: &mut Ui<'_>,
+        cwd: &str,
+        session: Option<&str>,
+        trust: &str,
+        covered: bool,
+        extra_reserve: f32,
+    ) {
+        for tab in &mut self.tabs {
+            tab.poll();
+        }
+        if self.width < 1.0 {
+            return;
+        }
+        let layout = skin::layout();
+        let colors = skin::palette(ui.theme().is_dark());
+        let shown = ui.animate_curve(
+            "workspace-panel-opacity",
+            f32::from(self.open),
+            1.0,
+            crate::chat_ui::motion::ease,
+        );
+        let gap = crate::skin_tokens::px("surface-gap").min(self.width);
+        ui.column()
+            .w(gap)
+            .h_fill()
+            .pt(layout.titlebar)
+            .pb(layout.small)
+            .overflow_hidden()
+            .disabled(!self.open)
+            .opacity(shown)
+            .children(|ui| {
+                if gap >= 1.0 {
+                    self.sizing.handle(ui);
+                }
+            });
+        let right = gap.min((self.width - gap).max(0.0));
+        let surface_w = (self.width - gap - right).max(0.0);
+        let pad_surface = self
+            .tabs
+            .iter()
+            .find(|t| self.selected == Some(t.id))
+            .is_some_and(|t| !matches!(t.kind, Kind::SideChat | Kind::Terminal));
+        ui.column()
+            .w((self.width - gap).max(0.0))
+            .h_fill()
+            .pr(right)
+            .pb(layout.small)
+            .overflow_hidden()
+            .opacity(shown)
+            .disabled(!self.open)
+            .children(|ui| {
+                ui.row()
+                    .w_fill()
+                    .h(layout.titlebar)
+                    .gap(layout.tiny)
+                    .items_center()
+                    .children(|ui| self.header(ui, extra_reserve));
+                ui.column()
+                    .fill()
+                    .rounded(layout.surface)
+                    .bg(colors.canvas)
+                    .border(1, colors.border_subtle)
+                    .overflow_hidden()
+                    .disabled(self.sizing.dragging())
+                    .children(|ui| {
+                        ui.column()
+                            .fill()
+                            .p(if pad_surface { layout.small } else { 0.0 })
+                            .children(|ui| self.body(ui, cwd, session, trust, surface_w, covered));
+                    });
+            });
+        if let Some(id) = panel_header::confirm_close(ui, &mut self.closing) {
+            self.remove(id);
+        }
+    }
+
+    fn header(&mut self, ui: &mut Ui<'_>, extra_reserve: f32) {
+        match panel_header::render(ui, &self.tabs, self.selected, extra_reserve) {
+            Some(HeaderAction::Select(id)) => self.selected = Some(id),
+            Some(HeaderAction::Close(id, true)) => {
+                self.closing = Some(id);
+                ui.open_dialog("close-side-chat");
+            }
+            Some(HeaderAction::Close(id, false)) => self.remove(id),
+            Some(HeaderAction::NewTab) => self.selected = None,
+            Some(HeaderAction::AnotherSideChat) => {
+                self.open_tab(Kind::SideChat);
+            }
+            None => {}
+        }
+    }
+
+    fn body(
+        &mut self,
+        ui: &mut Ui<'_>,
+        cwd: &str,
+        session: Option<&str>,
+        trust: &str,
+        surface_w: f32,
+        covered: bool,
+    ) {
+        let mut preview = None;
+        let covered = covered || !self.open || self.sizing.dragging() || dialogs::covered(ui);
+        for tab in &mut self.tabs {
+            if self.selected == Some(tab.id) {
+                ui.key(tab.id, |ui| {
+                    preview = tab.ui(ui, cwd, session, trust, surface_w, covered);
+                });
+            } else {
+                tab.hide();
+            }
+        }
+        if let Some(path) = preview {
+            self.select_or_open(Kind::Browser).navigate(path);
+        } else if self.selected.is_none() {
+            if let Some(kind) = panel_launcher::new_tab_launcher(ui) {
+                self.select_or_open(kind);
+            }
+        }
+    }
+}

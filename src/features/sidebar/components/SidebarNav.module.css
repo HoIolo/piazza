@@ -20,6 +20,10 @@
   background: var(--bg-sidebar-hover);
 }
 
+.item[aria-expanded='true'] {
+  background: var(--bg-sidebar-selected);
+}
+
 .icon {
   flex: none;
   color: var(--text-primary);
@@ -35,7 +39,7 @@
 .hint {
   flex: none;
   font-family: inherit;
-  font-size: 12px;
+  font-size: var(--fs-code);
   color: var(--text-tertiary);
   opacity: 0;
   transition: opacity var(--dur-fast) var(--ease);
@@ -43,4 +47,37 @@
 
 .item:hover .hint {
   opacity: 1;
+}
+
+.development {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    grid-template-rows var(--dur-base) var(--ease),
+    opacity var(--dur-base) var(--ease-out),
+    visibility 0s var(--dur-base);
+}
+
+.development[data-open='true'] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+  transition-delay: 0s;
+}
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .item,
+  .hint,
+  .development {
+    transition: none;
+  }
 }

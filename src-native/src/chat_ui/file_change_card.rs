@@ -1,0 +1,81 @@
+use cpui::{CursorIcon, Ui};
+
+use super::{
+    file_change_collect::FileChange,
+    file_change_rows::{render_file_row, render_header},
+    motion,
+    state::UiState,
+};
+use crate::skin;
+
+const VISIBLE_COUNT: usize = 3;
+
+/// Exact React `FileChangeCard`: `已编辑 N 个文件 +X -Y`, `撤销` + `审核`, smooth row reveal.
+pub fn render(
+    ui: &mut Ui<'_>,
+    state: &mut UiState,
+    exchange_idx: usize,
+    changes: &[FileChange],
+) -> bool {
+    if changes.is_empty() {
+        return false;
+    }
+    let layout = skin::layout();
+    let colors = skin::palette(ui.theme().is_dark());
+    let expanded = state.expanded_files.contains(&exchange_idx);
+    let head = &changes[..changes.len().min(VISIBLE_COUNT)];
+    let tail = &changes[head.len()..];
+    let (mut open_review, mut expand_now) = (false, false);
+    motion::rise_in(ui, ("fcard", exchange_idx), |ui| {
+        ui.column().w_fill().py(layout.small).children(|ui| {
+            ui.column()
+                .w_fill()
+                .rounded(layout.card)
+                .border(1, colors.border)
+                .bg(colors.surface)
+                .children(|ui| {
+                    open_review |= render_header(ui, changes);
+                    super::divider(ui, colors.border);
+                    ui.scroll().w_fill().max_h(144.0).children(|ui| {
+                        for (idx, change) in head.iter().enumerate() {
+                            if idx > 0 {
+                                super::divider(ui, colors.border_subtle);
+                            }
+                            open_review |= render_file_row(ui, change);
+                        }
+                        if !tail.is_empty() {
+                            ui.reveal(("fchg", exchange_idx), expanded, |ui| {
+                                for change in tail {
+                                    super::divider(ui, colors.border_subtle);
+                                    open_review |= render_file_row(ui, change);
+                                }
+                            });
+                        }
+                    });
+                    if !tail.is_empty() && !expanded {
+                        super::divider(ui, colors.border_subtle);
+                        let (_, more) = ui
+                            .row()
+                            .w_fill()
+                            .h(36.0)
+                            .px(layout.gutter)
+                            .items_center()
+                            .hover(|s| s.bg(colors.hover))
+                            .children_with_response(|ui| {
+                                ui.text(format!("再显示 {} 个文件", tail.len()))
+                                    .text_size(14.0)
+                                    .text_color(colors.primary);
+                            });
+                        if more.hovered() {
+                            ui.set_cursor(CursorIcon::Pointer);
+                        }
+                        expand_now = more.clicked();
+                    }
+                });
+        });
+    });
+    if expand_now {
+        state.expanded_files.insert(exchange_idx);
+    }
+    open_review
+}

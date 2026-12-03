@@ -1,5 +1,8 @@
+#[cfg(target_os = "macos")]
 use base64::Engine;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+#[cfg(target_os = "macos")]
+use std::path::PathBuf;
 use std::process::Command;
 
 use serde::Serialize;
@@ -260,6 +263,7 @@ mod tests {
     }
 
     /// 图标提取依赖 plutil + sips 的实际行为，只有真跑一遍才知道对不对
+    #[cfg(target_os = "macos")]
     #[test]
     fn extracts_finder_icon() {
         let uri =

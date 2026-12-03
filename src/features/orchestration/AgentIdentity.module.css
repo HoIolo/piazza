@@ -1,0 +1,50 @@
+.identity {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  margin-inline: var(--sp-3);
+  padding-block: var(--sp-2);
+  border-bottom: 1px solid var(--border);
+}
+
+.profile {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.profile h2 {
+  font-size: var(--fs-desc);
+  font-weight: var(--fw-medium);
+}
+
+.identity p {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: var(--sp-1) var(--sp-2);
+  border-radius: var(--r-pill);
+  font-size: var(--fs-code);
+  line-height: 1.2;
+  color: var(--agent-good);
+  background: var(--agent-good-tint);
+}
+
+.identity p[data-working='true'] {
+  color: var(--agent-accent);
+  background: var(--agent-tint);
+}
+
+.identity p[data-attention='true'] {
+  color: var(--orange-access);
+  background: var(--bg-input);
+}
+
+.identity p span {
+  width: var(--sp-1);
+  height: var(--sp-1);
+  border-radius: var(--r-pill);
+  background: currentColor;
+}

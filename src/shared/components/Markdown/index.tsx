@@ -16,6 +16,7 @@ export interface MarkdownProps {
   caret?: boolean
   /** 当前项目目录，用于把相对路径链接补全成绝对路径 */
   cwd?: string | null
+  showImages?: boolean
 }
 
 const CLICKABLE_CODE_RE =
@@ -107,6 +108,7 @@ export const Markdown = memo(function Markdown({
   children,
   caret = false,
   cwd = null,
+  showImages = true,
 }: MarkdownProps) {
   /*
    * 在容器上统一代理链接点击，而不是给每个 <a> 挂 onClick：
@@ -137,9 +139,9 @@ export const Markdown = memo(function Markdown({
           </a>
         ),
       img: ({ src, alt }: { src?: string | Blob; alt?: string }) =>
-        typeof src === 'string' ? <MarkdownImage key={src} src={src} alt={alt} cwd={cwd} /> : null,
+        showImages && typeof src === 'string' ? <MarkdownImage key={src} src={src} alt={alt} cwd={cwd} /> : null,
     }),
-    [cwd],
+    [cwd, showImages],
   )
 
   return (

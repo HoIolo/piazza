@@ -1,0 +1,57 @@
+[package]
+name = "piazza-native"
+version = "0.2.0"
+edition = "2024"
+rust-version = "1.89"
+publish = false
+
+[dependencies]
+base64 = "0.22"
+cpui = { path = "vendor/cpui", features = ["png"] }
+dirs = "6"
+dunce = "1"
+fs2 = "0.4.3"
+open = "5"
+portable-pty = "0.9"
+pulldown-cmark = { version = "0.13", default-features = false }
+rusqlite = { version = "0.37", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+tokio = { version = "1", features = ["io-util", "macros", "net", "process", "rt-multi-thread", "sync", "time"] }
+url = "2"
+vt100 = "0.18.1"
+
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+raw-window-handle = "0.6"
+wry = "=0.57.3"
+
+[target.'cfg(windows)'.dependencies]
+png = "0.18"
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Gdi",
+    "Win32_Storage_Xps",
+    "Win32_System_DataExchange",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
+    "Win32_System_Threading",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-app-kit = "0.3"
+
+[target.'cfg(windows)'.build-dependencies]
+tauri-winres = "0.3"
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

@@ -3,29 +3,16 @@
 //! 用 PTY 而不是 `Command` + 管道，是因为管道下 shell 检测不到 tty，
 //! 会关掉提示符、颜色与交互式行为——那样只是个命令执行器，不是终端。
 //!
-//! 输出以 base64 传给前端而非字符串：一次 read 很可能切在多字节字符中间，
-//! 按 UTF-8 解码会产生替换字符且再也补不回来。原样传字节，交给 xterm 拼接。
+//! 输出保留原始字节，由各客户端的终端解析器拼接多字节字符。
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::sync::Mutex;
 
-use base64::Engine;
 use portable_pty::{CommandBuilder, NativePtySystem, PtySize, PtySystem};
-use tauri::{AppHandle, Emitter};
 
-pub const EVT_OUTPUT: &str = "terminal://output";
-pub const EVT_EXIT: &str = "terminal://exit";
-
-#[derive(Clone, serde::Serialize)]
-pub struct OutputPayload {
-    pub id: String,
-    /// base64 编码的原始字节
-    pub data: String,
-}
-
-#[derive(Clone, serde::Serialize)]
-pub struct ExitPayload {
-    pub id: String,
+pub enum TerminalEvent<'a> {
+    Output(&'a [u8]),
+    Exit,
 }
 
 struct Session {
@@ -85,13 +72,14 @@ fn build_command(shell: &str, cwd: Option<String>) -> CommandBuilder {
 impl TerminalState {
     pub fn open(
         &self,
-        app: &AppHandle,
         id: String,
         cwd: Option<String>,
         cols: u16,
         rows: u16,
+        mut on_event: impl FnMut(TerminalEvent<'_>) -> bool + Send + 'static,
     ) -> Result<(), String> {
-        if self.sessions.lock().unwrap().contains_key(&id) {
+        let mut sessions = self.sessions.lock().map_err(|_| "终端状态不可用")?;
+        if sessions.contains_key(&id) {
             return Ok(());
         }
 
@@ -107,11 +95,6 @@ impl TerminalState {
         let shell = user_shell();
         let cmd = build_command(&shell, cwd);
 
-        let child = pair
-            .slave
-            .spawn_command(cmd)
-            .map_err(|e| format!("启动 {shell} 失败：{e}"))?;
-
         let writer = pair
             .master
             .take_writer()
@@ -121,7 +104,8 @@ impl TerminalState {
             .try_clone_reader()
             .map_err(|e| format!("获取 PTY 输出端失败：{e}"))?;
 
-        self.sessions.lock().unwrap().insert(
+        let child = pair.slave.spawn_command(cmd).map_err(|e| format!("启动 {shell} 失败：{e}"))?;
+        sessions.insert(
             id.clone(),
             Session {
                 writer,
@@ -130,25 +114,14 @@ impl TerminalState {
             },
         );
 
-        let handle = app.clone();
-        let engine = base64::engine::general_purpose::STANDARD;
         std::thread::spawn(move || {
             let mut buf = [0u8; 8192];
-            loop {
-                match reader.read(&mut buf) {
-                    Ok(0) | Err(_) => break,
-                    Ok(n) => {
-                        let payload = OutputPayload {
-                            id: id.clone(),
-                            data: engine.encode(&buf[..n]),
-                        };
-                        if handle.emit(EVT_OUTPUT, payload).is_err() {
-                            break;
-                        }
-                    }
+            while let Ok(size) = reader.read(&mut buf) {
+                if size == 0 || !on_event(TerminalEvent::Output(&buf[..size])) {
+                    break;
                 }
             }
-            let _ = handle.emit(EVT_EXIT, ExitPayload { id });
+            on_event(TerminalEvent::Exit);
         });
 
         Ok(())
@@ -179,10 +152,22 @@ impl TerminalState {
     }
 
     pub fn close(&self, id: &str) {
-        if let Some(mut session) = self.sessions.lock().unwrap().remove(id) {
+        let session = self.sessions.lock().unwrap().remove(id);
+        if let Some(mut session) = session {
             // 先杀子进程，读线程随之读到 EOF 自行退出
             let _ = session.child.kill();
             let _ = session.child.wait();
+        }
+    }
+}
+
+impl Drop for TerminalState {
+    fn drop(&mut self) {
+        if let Ok(sessions) = self.sessions.get_mut() {
+            for session in sessions.values_mut() {
+                let _ = session.child.kill();
+                let _ = session.child.wait();
+            }
         }
     }
 }
@@ -233,14 +218,20 @@ mod tests {
             }
         });
 
-        writer.write_all(b"echo __pi_pty_ok__\n").expect("写入命令");
-        writer.flush().expect("刷新");
-
         // 登录 shell 会先打印一堆自己的东西，标记未必在第一段里
         let mut seen = String::new();
-        let deadline = Duration::from_secs(15);
-        while let Ok(chunk) = rx.recv_timeout(deadline) {
+        let deadline = std::time::Instant::now() + Duration::from_secs(15);
+        let mut answered = !cfg!(windows);
+        if answered {
+            writer.write_all(b"echo __pi_pty_ok__\n").expect("写入命令");
+        }
+        while let Ok(chunk) = rx.recv_timeout(deadline.saturating_duration_since(std::time::Instant::now())) {
             seen.push_str(&chunk);
+            if !answered && seen.contains("\x1b[6n") {
+                writer.write_all(b"\x1b[1;1Recho __pi_pty_ok__\r").expect("回应 ConPTY 光标请求并写入命令");
+                writer.flush().expect("刷新");
+                answered = true;
+            }
             // 命令回显本身也含这个词，出现两次才说明它被真正执行了
             if seen.matches("__pi_pty_ok__").count() >= 2 {
                 break;

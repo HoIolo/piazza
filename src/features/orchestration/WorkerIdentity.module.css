@@ -1,0 +1,31 @@
+.identity {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: var(--sp-2);
+  overflow-wrap: anywhere;
+}
+
+.label {
+  display: grid;
+  min-width: 0;
+}
+
+.title {
+  font-size: var(--fs-desc);
+  font-weight: var(--fw-medium);
+}
+
+.role {
+  color: var(--text-secondary);
+  font-size: var(--fs-code);
+}
+
+.identity[data-compact='true'] {
+  gap: var(--sp-1);
+}
+
+.identity[data-compact='true'] .title {
+  font-size: var(--fs-code);
+}

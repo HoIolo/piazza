@@ -1,0 +1,49 @@
+.workspaceGrid {
+  display: grid;
+  grid-template-columns: clamp(calc(var(--sp-16) * 3), 30cqi, calc(var(--sp-16) * 4.5)) minmax(
+      0,
+      1fr
+    );
+  flex: 1;
+  min-height: 0;
+}
+
+.details {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+}
+
+.view {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(var(--sp-1));
+  transition:
+    opacity var(--dur-base) var(--ease-out),
+    transform var(--dur-base) var(--ease-out),
+    visibility 0s var(--dur-base);
+}
+
+.view[data-open='true'] {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition-delay: 0s;
+}
+
+@container (max-width: 580px) {
+  .workspaceGrid {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(0, auto) minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .view {
+    transition: none;
+  }
+}

@@ -1,0 +1,62 @@
+.section {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  padding: var(--sp-3) var(--sp-2) var(--sp-1);
+  overflow-y: auto;
+}
+
+.section h2 {
+  padding: 0 var(--sp-2) var(--sp-1);
+  color: var(--text-tertiary);
+  font-size: var(--fs-group);
+  font-weight: var(--fw-medium);
+}
+
+.section p {
+  padding: var(--sp-1) var(--sp-2);
+  color: var(--text-secondary);
+  font-size: var(--fs-desc);
+}
+
+.section ul {
+  list-style: none;
+}
+
+.section button {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+  min-height: var(--sidebar-row-h);
+  padding: 0 var(--sp-2);
+  border-radius: var(--r-row);
+  text-align: start;
+  font-size: var(--fs-session);
+}
+
+.section button:hover,
+.section button[aria-current='page'] {
+  background: var(--bg-sidebar-hover);
+}
+
+.section button[aria-current='page'] {
+  background: var(--agent-tint);
+  color: var(--agent-accent);
+  font-weight: var(--fw-medium);
+}
+
+.section button[aria-current='page'] svg {
+  color: inherit;
+}
+
+.section svg {
+  flex: none;
+  color: var(--text-secondary);
+}
+
+.section button > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

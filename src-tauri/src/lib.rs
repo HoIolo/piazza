@@ -1,6 +1,7 @@
 mod agent_resources;
 mod attachments;
 mod browser;
+mod browser_preview;
 mod commands;
 mod computer_use;
 #[cfg(target_os = "windows")]
@@ -14,6 +15,10 @@ mod files;
 mod git;
 mod import;
 mod memory;
+mod orchestration;
+mod orchestration_commands;
+mod pi_process;
+mod pi_runtime_command;
 mod rpc;
 mod sessions;
 mod shells;
@@ -39,17 +44,35 @@ pub fn run() {
         .manage(AppState::default())
         .manage(browser::BrowserState::default())
         .manage(computer_use::ComputerUseState::new())
+        .manage(orchestration_commands::State::default())
+        .setup(|app| {
+            orchestration_commands::start(app.handle());
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
-            attachments::read_attachment,
+            commands::read_attachment,
             browser::browser_show,
             browser::browser_bounds,
             browser::browser_hide,
             browser::browser_reload,
-            attachments::store_attachment,
+            commands::store_attachment,
             commands::rpc_start,
             commands::rpc_send,
             commands::rpc_stop,
             commands::rpc_is_running,
+            orchestration_commands::orchestration_create,
+            orchestration_commands::orchestration_list,
+            orchestration_commands::orchestration_has_active_tasks,
+            orchestration_commands::orchestration_read,
+            orchestration_commands::orchestration_approve,
+            orchestration_commands::orchestration_cancel,
+            orchestration_commands::orchestration_retry,
+            orchestration_commands::orchestration_patch,
+            orchestration_commands::orchestration_approve_local_test,
+            orchestration_commands::super_agent_chats,
+            orchestration_commands::super_agent_turns,
+            orchestration_commands::super_agent_send,
+            orchestration_commands::super_agent_live_replies,
             commands::scan_sessions,
             commands::trash_session,
             commands::truncate_session_before,

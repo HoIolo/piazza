@@ -1,5 +1,4 @@
 use std::collections::{HashMap, VecDeque};
-use std::process::Stdio;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
@@ -7,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use tauri::ipc::{Channel as IpcChannel, InvokeResponseBody};
 use tauri::{path::BaseDirectory, AppHandle, Emitter, Manager};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
-use tokio::process::{Child, ChildStdin, Command};
+use tokio::process::{Child, ChildStdin};
 use tokio::sync::Mutex;
 use tokio::time::{timeout, Duration};
 
@@ -154,25 +153,6 @@ impl RpcState {
             let _ = previous.child.kill().await;
         }
 
-        let runtime = app
-            .path()
-            .resolve("resources/pi-runtime", BaseDirectory::Resource)
-            .map_err(|e| format!("无法定位内置 Pi 运行时：{e}"))?;
-        // Node 的入口和模块解析无法处理 Tauri 在 Windows 返回的 \\?\ 盘符路径。
-        let runtime = dunce::simplified(&runtime);
-        let bin = runtime.join("bin");
-        // Windows 的 node 可执行文件带扩展名，路径拼错就变成「缺少内置运行时」
-        let node = bin.join(if cfg!(windows) { "node.exe" } else { "node" });
-        let worker = runtime.join("worker.mjs");
-        if !node.is_file() || !worker.is_file() {
-            return Err("Piazza 安装包缺少内置 Pi 运行时".into());
-        }
-        let inherited_path = std::env::var_os("PATH").unwrap_or_default();
-        let path = std::env::join_paths(
-            std::iter::once(bin).chain(std::env::split_paths(&inherited_path)),
-        )
-        .map_err(|e| format!("无法设置内置运行时路径：{e}"))?;
-
         let mut extra: Vec<String> = Vec::new();
         if self.channel.message == ACCOUNTS.message {
             extra.push("--accounts".into());
@@ -221,27 +201,16 @@ impl RpcState {
             extra.push(level);
         }
 
-        /*
-         * 把 pi 的 agent 目录指到应用自己的位置：凭据、设置、技能、扩展与会话
-         * 都跟 CLI 分开，两边同时跑不会互相覆写（对齐 PI-Desktop 的数据隔离）。
-         * SDK 认这个环境变量，worker 里的 getAgentDir() 会自动跟上。
-         */
-        let agent_dir = crate::data_dir::agent_dir()?;
-        let cwd = spawn_cwd(&opts.cwd)?;
-        let mut command = Command::new(node);
-        // Windows 上不给这个标志，切会话时就会弹出一个黑框窗口
-        crate::win_console::hide_console_tokio(&mut command);
-        command
-            .arg(worker)
-            .args(&extra)
-            .env("PATH", path)
-            .env("PI_CODING_AGENT_DIR", agent_dir)
-            .env_remove("NODE_PATH")
-            .env_remove("NODE_OPTIONS");
+        let mut command =
+            crate::pi_process::Runtime::from_app(&app)?.command("worker.mjs", &opts.cwd)?;
+        command.args(&extra);
         if self.channel.message == MAIN.message {
             let (ocu_enabled, ocu_cursor) = crate::config::computer_use_settings();
             command.env("PIAZZA_OCU_ENABLED", if ocu_enabled { "1" } else { "0" });
-            command.env("PIAZZA_OCU_VISUAL_CURSOR", if ocu_cursor { "1" } else { "0" });
+            command.env(
+                "PIAZZA_OCU_VISUAL_CURSOR",
+                if ocu_cursor { "1" } else { "0" },
+            );
             if let Ok(ocu_dir) = crate::computer_use::resolve_runtime_dir(&app) {
                 command.env("PIAZZA_OCU_RUNTIME_DIR", ocu_dir);
             }
@@ -252,14 +221,7 @@ impl RpcState {
                 }
             }
         }
-        if let Some(dir) = cwd {
-            command.current_dir(dir);
-        }
         let mut child = command
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .kill_on_drop(true)
             .spawn()
             .map_err(|e| format!("启动内置 Pi SDK 失败：{e}"))?;
 
@@ -331,26 +293,6 @@ impl RpcState {
         let running = handle.inner.lock().await.is_some();
         running
     }
-}
-
-/// 决定子进程的工作目录。
-///
-/// 空串必须当成「不用改」，不能直接交给 `Command::current_dir`：
-/// 空路径会让 chdir 失败，整个 spawn 报 ENOENT——macOS 上是
-/// "No such file or directory"，Windows 上是「系统找不到指定的文件」，
-/// 用户看到的却只是「pi 进程找不到」。账号授权那条通道本来就不关心 cwd，
-/// 传的就是空串。
-///
-/// 非空但目录已不存在（例如从 mac 导入的会话在 Windows 上打开），
-/// 直接报清楚是哪个目录，比冒一句 ENOENT 强。
-fn spawn_cwd(cwd: &str) -> Result<Option<&str>, String> {
-    if cwd.is_empty() {
-        return Ok(None);
-    }
-    if !std::path::Path::new(cwd).is_dir() {
-        return Err(format!("项目目录不存在：{cwd}"));
-    }
-    Ok(Some(cwd))
 }
 
 fn spawn_frame_reader(app: AppHandle, stdout: tokio::process::ChildStdout, ctx: ExitContext) {
@@ -511,7 +453,8 @@ fn spawn_stderr_reader(
 
 #[cfg(test)]
 mod tests {
-    use super::{clip_tail, spawn_cwd, wait_code, EXIT_WAIT, READ_CHUNK, STDERR_TAIL_CHARS};
+    use super::{clip_tail, wait_code, EXIT_WAIT, READ_CHUNK, STDERR_TAIL_CHARS};
+    use crate::pi_process::spawn_cwd;
     use std::process::Stdio;
     use tokio::io::{AsyncBufReadExt, BufReader};
     use tokio::process::Command;
@@ -561,8 +504,16 @@ mod tests {
     /// 调用点就会一直攥着会话锁，之后每一条 RPC 命令都被拖死。
     #[tokio::test]
     async fn gives_up_waiting_on_a_live_child() {
-        let mut child = Command::new("sleep")
-            .arg("30")
+        let mut command = if cfg!(windows) {
+            let mut c = Command::new("powershell");
+            c.args(["-NoProfile", "-Command", "Start-Sleep -Seconds 30"]);
+            c
+        } else {
+            let mut c = Command::new("sleep");
+            c.arg("30");
+            c
+        };
+        let mut child = command
             .stdout(Stdio::null())
             .kill_on_drop(true)
             .spawn()
@@ -582,12 +533,20 @@ mod tests {
     /// 正常退出的进程仍要能拿到真实退出码，别为了防挂起把功能也砍了
     #[tokio::test]
     async fn still_reports_a_real_exit_code() {
-        let mut child = Command::new("sh")
-            .args(["-c", "exit 7"])
+        let mut command = if cfg!(windows) {
+            let mut c = Command::new("cmd");
+            c.args(["/C", "exit 7"]);
+            c
+        } else {
+            let mut c = Command::new("sh");
+            c.args(["-c", "exit 7"]);
+            c
+        };
+        let mut child = command
             .stdout(Stdio::null())
             .kill_on_drop(true)
             .spawn()
-            .expect("spawn sh");
+            .expect("spawn exit");
 
         assert_eq!(wait_code(&mut child).await, Some(7));
     }

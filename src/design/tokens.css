@@ -152,6 +152,25 @@
   --content-max-w: 800px;
   --content-inner-w: calc(var(--content-max-w) - var(--sp-4) * 2);
 
+  /* Super Agent */
+  --agent-activity-w: 276px;
+  --agent-content-w: 704px;
+  --agent-oat: #ede2d2;
+  --agent-honey: #f7d9af;
+  --agent-leaf: #c4d8c8;
+  --agent-owl: #d4e1ec;
+  --agent-leaf-ink: #35634f;
+  --agent-sidebar: color-mix(in srgb, var(--bg-sidebar) 57%, var(--agent-oat));
+  --agent-canvas: color-mix(in srgb, var(--bg-canvas) 78%, var(--agent-oat));
+  --agent-panel: color-mix(in srgb, var(--bg-surface) 61%, var(--agent-oat));
+  --agent-accent: color-mix(in srgb, var(--agent-leaf-ink) 89%, var(--text-primary));
+  --agent-tint: color-mix(in srgb, var(--agent-panel) 89%, var(--agent-accent));
+  --agent-tint-border: color-mix(in srgb, var(--agent-panel) 77%, var(--agent-accent));
+  --agent-good: color-mix(in srgb, var(--diff-add) 64%, var(--text-primary));
+  --agent-good-tint: color-mix(in srgb, var(--agent-canvas) 92%, var(--agent-good));
+  --agent-good-border: color-mix(in srgb, var(--agent-canvas) 83%, var(--agent-good));
+  --agent-shadow: var(--shadow-surface), var(--shadow-segment);
+
   /* ---------- 阴影（Codex --elevation-composer 等） ---------- */
   --shadow-input:
     0 0 0 1px rgba(0, 0, 0, 0.04), 0 2px 8px rgba(0, 0, 0, 0.04),
@@ -217,6 +236,11 @@
 }
 
 [data-theme='dark'] {
+  --agent-oat: #382e25;
+  --agent-honey: #644730;
+  --agent-leaf: #34493d;
+  --agent-owl: #303d4e;
+  --agent-leaf-ink: #a1c9ad;
   color-scheme: dark;
   /* ---------- 深色表面（Codex Electron 纯中性灰阶） ---------- */
   --sidebar-text: #dfdfdf;

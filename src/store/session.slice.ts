@@ -1,3 +1,5 @@
+export type ChatMode = 'development' | 'orchestration'
+
 export interface SessionState {
   /** 当前工作目录，即 pi 的 cwd */
   currentCwd: string | null
@@ -15,16 +17,30 @@ export interface SessionState {
   sessionNonce: number
   /** 显式重连计数：仅在点击「重连」时自增，强制冷重启 pi 进程 */
   reconnectNonce: number
+  orchestrationOpen: boolean
+  orchestrationMounted: boolean
+  orchestrationTarget: { workspace: string; runId: number } | null
+  agentChatId: string | null
+  agentWorkspace: string | null
+  agentChatOpen: boolean
 }
 
 export interface SessionActions {
   selectProject: (cwd: string) => void
   selectSession: (cwd: string, sessionPath: string) => void
   startNewSession: () => void
+  startNewConversation: () => void
+  switchChatMode: (mode: ChatMode) => void
+  initializeWorkspace: (cwd: string) => void
+  selectAgentChat: (id: string, cwd?: string | null) => void
+  setAgentWorkspace: (id: string, cwd: string) => void
   /** 记下 pi 报回来的会话文件，供侧栏标出当前会话 */
   setLiveSession: (path: string | null) => void
   /** 重新拉起 pi 会话，用于进程意外退出后的恢复 */
   reconnectSession: () => void
+  toggleOrchestration: () => void
+  openOrchestrationAt: (workspace: string, runId: number) => void
+  closeOrchestration: () => void
 }
 
 type Setter = (updater: (state: SessionState) => Partial<SessionState>) => void
@@ -35,6 +51,12 @@ export const sessionInitialState: SessionState = {
   liveSessionPath: null,
   sessionNonce: 0,
   reconnectNonce: 0,
+  orchestrationOpen: false,
+  orchestrationMounted: false,
+  orchestrationTarget: null,
+  agentChatId: null,
+  agentWorkspace: null,
+  agentChatOpen: false,
 }
 
 /**
@@ -48,17 +70,77 @@ function newSession(s: SessionState): Partial<SessionState> {
   return { currentSessionPath: null, liveSessionPath: null, sessionNonce: s.sessionNonce + 1 }
 }
 
+function openAgentChat(
+  s: SessionState,
+  id: string,
+  workspace: string | null,
+): Partial<SessionState> {
+  return {
+    agentChatId: id,
+    ...agentWorkspacePatch(s, workspace),
+    agentChatOpen: true,
+    orchestrationOpen: false,
+  }
+}
+
+function agentWorkspacePatch(s: SessionState, workspace: string | null): Partial<SessionState> {
+  // 首次选择项目时，引导现有 Pi 会话启动并加载已配置的模型。
+  return { agentWorkspace: workspace, currentCwd: s.currentCwd ?? workspace }
+}
+
+function reactivateAgentChat(s: SessionState): Partial<SessionState> {
+  if (s.agentChatId) return { agentChatOpen: true, orchestrationOpen: false }
+  return openAgentChat(s, crypto.randomUUID(), s.currentCwd)
+}
+
+type AgentChatActions = Pick<
+  SessionActions,
+  'startNewConversation' | 'switchChatMode' | 'selectAgentChat' | 'setAgentWorkspace'
+>
+
+function createAgentChatActions(set: Setter): AgentChatActions {
+  return {
+    startNewConversation: () =>
+      set((s) =>
+        s.agentChatOpen
+          ? openAgentChat(s, crypto.randomUUID(), s.agentWorkspace ?? s.currentCwd)
+          : { ...newSession(s), orchestrationOpen: false },
+      ),
+    switchChatMode: (mode) =>
+      set((s) =>
+        mode === 'orchestration'
+          ? reactivateAgentChat(s)
+          : { agentChatOpen: false, orchestrationOpen: false },
+      ),
+    selectAgentChat: (id, cwd) =>
+      set((s) =>
+        openAgentChat(s, id, cwd === undefined ? (s.agentWorkspace ?? s.currentCwd) : cwd),
+      ),
+    setAgentWorkspace: (id, cwd) =>
+      set((s) => (s.agentChatId === id ? agentWorkspacePatch(s, cwd) : s)),
+  }
+}
+
 export function createSessionActions(set: Setter): SessionActions {
   return {
+    ...createAgentChatActions(set),
     // 切换项目时清空会话选择，避免把上一个项目的会话带过来
-    selectProject: (cwd) => set((s) => ({ ...newSession(s), currentCwd: cwd })),
+    selectProject: (cwd) =>
+      set((s) => ({
+        ...newSession(s),
+        currentCwd: cwd,
+        agentChatOpen: false,
+        orchestrationTarget: null,
+      })),
 
     selectSession: (cwd, sessionPath) =>
       set((s) =>
         // 点的就是眼下开着的这条：重开一遍等于杀掉 pi 再原样拉起来，纯属白折腾
         s.currentCwd === cwd && (s.liveSessionPath ?? s.currentSessionPath) === sessionPath
-          ? {}
+          ? { orchestrationOpen: false, agentChatOpen: false }
           : {
+              orchestrationOpen: false,
+              agentChatOpen: false,
               currentCwd: cwd,
               currentSessionPath: sessionPath,
               liveSessionPath: null,
@@ -66,7 +148,30 @@ export function createSessionActions(set: Setter): SessionActions {
             },
       ),
 
-    startNewSession: () => set(newSession),
+    startNewSession: () =>
+      set((s) => ({ ...newSession(s), orchestrationOpen: false, agentChatOpen: false })),
+
+    initializeWorkspace: (cwd) =>
+      set((s) => ({
+        currentCwd: s.currentCwd ?? cwd,
+        agentWorkspace: s.agentWorkspace ?? cwd,
+      })),
+
+    toggleOrchestration: () =>
+      set((s) => ({
+        orchestrationOpen: !s.orchestrationOpen,
+        orchestrationMounted: true,
+        orchestrationTarget: null,
+      })),
+
+    openOrchestrationAt: (workspace, runId) =>
+      set(() => ({
+        orchestrationOpen: true,
+        orchestrationMounted: true,
+        orchestrationTarget: { workspace, runId },
+      })),
+
+    closeOrchestration: () => set(() => ({ orchestrationOpen: false })),
 
     setLiveSession: (liveSessionPath) => set(() => ({ liveSessionPath })),
 

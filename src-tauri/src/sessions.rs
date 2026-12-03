@@ -120,8 +120,13 @@ pub fn trash(path: &str) -> Result<(), String> {
         return Err("只能删除会话记录文件".into());
     }
 
+    let trash = trash_dir()?;
+    move_to_trash(&target, &trash)
+}
+
+fn move_to_trash(target: &Path, trash: &Path) -> Result<(), String> {
     let name = target.file_name().ok_or("会话路径无效")?;
-    let trash = dirs::home_dir().ok_or("无法定位用户主目录")?.join(".Trash");
+    std::fs::create_dir_all(trash).map_err(|e| e.to_string())?;
     let mut dest = trash.join(name);
     if dest.exists() {
         // 废纸篓里已有同名文件时补上时间戳，不覆盖先前删掉的那份
@@ -130,7 +135,18 @@ pub fn trash(path: &str) -> Result<(), String> {
             .map_or(0, |d| d.as_millis());
         dest = trash.join(format!("{stamp}-{}", name.to_string_lossy()));
     }
-    std::fs::rename(&target, &dest).map_err(|e| e.to_string())
+    if let Err(err) = std::fs::rename(target, &dest) {
+        std::fs::copy(target, &dest).map_err(|_| err.to_string())?;
+        std::fs::remove_file(target).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+fn trash_dir() -> Result<PathBuf, String> {
+    if cfg!(target_os = "macos") {
+        return Ok(dirs::home_dir().ok_or("无法定位用户主目录")?.join(".Trash"));
+    }
+    Ok(crate::data_dir::agent_dir()?.join("trash"))
 }
 
 /// 原地截断会话文件，只保留 session 头与 `entry_id` 之前的祖先链路，
@@ -889,5 +905,27 @@ mod tests {
         assert_eq!(snapshot.messages[1]["completedAt"], "2026-01-01T00:00:48Z");
         // 开始时刻原样保留
         assert_eq!(snapshot.messages[1]["timestamp"], 1_767_225_602_000i64);
+    }
+
+    #[test]
+    fn move_to_trash_creates_missing_trash_dir_and_preserves_duplicates() {
+        let root = std::env::temp_dir().join("piazza-trash-test");
+        let _ = std::fs::remove_dir_all(&root);
+        let sessions = root.join("sessions");
+        let trash = root.join("trash");
+        std::fs::create_dir_all(&sessions).unwrap();
+        let file = sessions.join("demo.jsonl");
+        std::fs::write(&file, "{}\n").unwrap();
+
+        super::move_to_trash(&file, &trash).unwrap();
+        assert!(!file.exists());
+        assert!(trash.join("demo.jsonl").exists());
+
+        std::fs::write(&file, "{\"v\":2}\n").unwrap();
+        super::move_to_trash(&file, &trash).unwrap();
+        assert!(!file.exists());
+        assert_eq!(std::fs::read_dir(&trash).unwrap().count(), 2);
+
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

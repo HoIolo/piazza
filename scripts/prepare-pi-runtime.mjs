@@ -35,6 +35,13 @@ const runtimeSources = [
   'package.json',
   'package-lock.json',
   'worker.mjs',
+  'orchestration-worker.mjs',
+  'orchestration-router.mjs',
+  'orchestration-tools.mjs',
+  'orchestration-workspace.mjs',
+  'orchestration-verify.mjs',
+  'orchestration-local-test.mjs',
+  'orchestration-inbox.mjs',
   'accounts.mjs',
   'title.mjs',
   'resume.mjs',
@@ -157,6 +164,26 @@ async function main() {
     existsSync(ready) &&
     readFileSync(ready, 'utf8').trim() === stamp
   ) {
+    return
+  }
+
+  // Node 与 node_modules 已经就位且依赖锁文件未变时，只同步脚本源码，免去重复下载与 npm ci
+  const prefix = `${wanted.join('+')} ${NODE_VERSION} `
+  const sameDeps =
+    existsSync(join(output, 'bin', nodeName)) &&
+    existsSync(join(output, 'node_modules')) &&
+    existsSync(ready) &&
+    readFileSync(ready, 'utf8').startsWith(prefix) &&
+    ['package.json', 'package-lock.json'].every(
+      (name) =>
+        existsSync(join(output, name)) &&
+        readFileSync(join(output, name)).equals(readFileSync(join(root, 'pi-runtime', name))),
+    )
+  if (sameDeps) {
+    for (const name of runtimeSources) {
+      copyFileSync(join(root, 'pi-runtime', name), join(output, name))
+    }
+    writeFileSync(ready, `${stamp}\n`)
     return
   }
 

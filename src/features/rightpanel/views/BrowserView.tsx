@@ -19,7 +19,7 @@ export function BrowserView({ tabId }: { tabId?: string }) {
   const b = useBrowserNavigation()
   const frameRef = useRef<HTMLDivElement>(null)
   const [nativeError, setNativeError] = useState('')
-  const rightPanelOpen = useAppStore((s) => s.rightPanelOpen)
+  const rightPanelOpen = useAppStore((s) => s.rightPanelOpen && !s.orchestrationOpen)
   const sidebarOpen = useAppStore((s) => s.sidebarOpen)
   const activeTabId = useAppStore((s) => s.activeTabId)
   const settingsOpen = useAppStore((s) => s.settingsOpen)

@@ -2,6 +2,7 @@
 node_modules/
 dist/
 src-tauri/target/
+src-native/target/
 # tauri-build 每次构建都会重新生成
 src-tauri/gen/schemas/
 

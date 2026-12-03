@@ -1,0 +1,137 @@
+use serde::Deserialize;
+use serde_json::Value;
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ToolSummary {
+    pub id: String,
+    pub name: String,
+    pub summary: String,
+    pub args_json: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct MessageSegment {
+    pub kind: String,
+    pub text: String,
+    pub id: String,
+    pub name: String,
+    pub summary: String,
+    pub args_json: String,
+    pub command_arg: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ToolDetailsMeta {
+    pub diff: String,
+    pub additions: Option<u32>,
+    pub deletions: Option<u32>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Message {
+    pub role: String,
+    pub text: String,
+    pub thinking: String,
+    pub tools: Vec<ToolSummary>,
+    pub segments: Vec<MessageSegment>,
+    pub tool_call_id: Option<String>,
+    pub tool_name: Option<String>,
+    pub is_error: bool,
+    pub error_message: Option<String>,
+    pub stop_reason: Option<String>,
+    pub completed_at: Option<String>,
+    pub steered: bool,
+    pub command: Option<String>,
+    pub exit_code: Option<i32>,
+    pub truncated: bool,
+    pub details: Option<ToolDetailsMeta>,
+    pub timestamp: Option<u64>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct ToolExec {
+    pub id: String,
+    pub name: String,
+    pub summary: String,
+    pub args_json: String,
+    pub command_arg: Option<String>,
+    pub output: String,
+    pub running: bool,
+    pub is_error: bool,
+    pub diff: String,
+    pub additions: Option<u32>,
+    pub deletions: Option<u32>,
+}
+
+pub fn summarize_args_value(tool_name: &str, args: &Value) -> String {
+    let Some(obj) = args.as_object() else {
+        return String::new();
+    };
+    let pick = |keys: &[&str]| -> Option<String> {
+        keys.iter().find_map(|k| {
+            obj.get(*k)
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned)
+        })
+    };
+    let raw = if tool_name == "bash" {
+        pick(&["command"])
+    } else if tool_name.starts_with("memory_") {
+        pick(&["title", "query", "id", "summary", "scope"])
+    } else {
+        pick(&["file_path", "path", "filePath", "pattern", "query", "url"])
+    };
+    let text = raw.unwrap_or_else(|| {
+        obj.keys()
+            .map(String::as_str)
+            .collect::<Vec<_>>()
+            .join(", ")
+    });
+    let compact: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if compact.chars().count() > 160 {
+        format!("{}…", compact.chars().take(160).collect::<String>())
+    } else {
+        compact
+    }
+}
+
+pub fn extract_result_text(result: &Value) -> String {
+    result
+        .get("content")
+        .and_then(Value::as_array)
+        .map(|arr| {
+            arr.iter()
+                .filter(|b| b.get("type").and_then(Value::as_str) == Some("text"))
+                .filter_map(|b| b.get("text").and_then(Value::as_str))
+                .collect::<Vec<_>>()
+                .join("\n")
+        })
+        .unwrap_or_default()
+}
+
+pub fn extract_details_meta(result: &Value) -> ToolDetailsMeta {
+    let Some(details) = result.get("details").and_then(Value::as_object) else {
+        return ToolDetailsMeta::default();
+    };
+    let diff = details
+        .get("patch")
+        .or_else(|| details.get("diff"))
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_owned();
+    let num = |keys: &[&str]| {
+        keys.iter()
+            .find_map(|k| details.get(*k).and_then(Value::as_u64).map(|v| v as u32))
+    };
+    ToolDetailsMeta {
+        diff,
+        additions: num(&["additions", "added", "linesAdded"]),
+        deletions: num(&["deletions", "removed", "linesRemoved"]),
+    }
+}

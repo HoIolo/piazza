@@ -1,0 +1,245 @@
+@import '../../design/keyframes/fade-in.css';
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  width: 0;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateX(var(--sp-2));
+  transition:
+    width var(--dur-base) var(--ease),
+    opacity var(--dur-base) var(--ease-out),
+    transform var(--dur-base) var(--ease-out),
+    visibility 0s var(--dur-base);
+}
+
+.panel[data-open='true'] {
+  width: min(44%, var(--agent-activity-w));
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition-delay: 0s;
+}
+
+.clip {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-inline-start: 1px solid var(--border);
+  background: var(--bg-surface);
+  overflow: hidden;
+}
+
+.header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding: var(--sp-4) var(--sp-3) var(--sp-1);
+  white-space: nowrap;
+}
+
+.header h3 {
+  font-size: var(--fs-desc);
+  font-weight: var(--fw-semibold);
+}
+
+.footer button,
+.footer > span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  font-size: var(--fs-code);
+  color: var(--text-secondary);
+}
+
+.footer {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding: var(--sp-3);
+  border-top: 1px solid var(--border);
+}
+
+.footer > span {
+  min-width: 0;
+}
+
+.footer > span span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.footer svg,
+.footer button {
+  flex: none;
+}
+
+.footer button:hover {
+  color: var(--agent-accent);
+}
+
+.scope {
+  display: flex;
+  gap: var(--sp-1);
+  padding: var(--sp-1);
+  border-radius: var(--r-item);
+  background: var(--bg-hover);
+}
+
+.scope button {
+  padding: var(--sp-1) var(--sp-2);
+  border-radius: var(--r-tree);
+  color: var(--text-secondary);
+  font-size: var(--fs-code);
+  transition: background var(--dur-fast) var(--ease);
+}
+
+.scope button:hover {
+  color: var(--text-primary);
+}
+
+.scope button[aria-pressed='true'] {
+  background: var(--bg-input);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-segment);
+}
+
+.list {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-height: 0;
+  overflow: auto;
+  padding: var(--sp-3) var(--sp-3) var(--sp-4);
+  animation: fade-in var(--dur-base) var(--ease-out);
+}
+
+.list > p,
+.message {
+  font-size: var(--fs-desc);
+  color: var(--text-secondary);
+}
+
+.message {
+  align-self: start;
+  padding: var(--sp-2) var(--sp-4);
+}
+
+.run {
+  flex-shrink: 0;
+  border-radius: var(--r-card);
+  background: transparent;
+  box-shadow: var(--shadow-surface);
+}
+
+.run:has(li [data-status='running']) {
+  box-shadow: 0 0 0 1px var(--agent-tint-border);
+}
+
+.run:has(li [data-status='succeeded']):not(:has(li [data-status]:not([data-status='succeeded']))) {
+  box-shadow: 0 0 0 1px var(--agent-good-border);
+}
+
+.run > button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  width: 100%;
+  padding: var(--sp-2);
+  text-align: start;
+  overflow-wrap: anywhere;
+  font-size: var(--fs-desc);
+}
+
+.run > button strong {
+  min-width: 0;
+  font-weight: var(--fw-semibold);
+}
+
+.runMeta {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-code);
+  color: var(--text-secondary);
+  min-width: 0;
+  max-width: 56%;
+}
+
+.runMeta > span[title] {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.runMeta > svg {
+  flex: none;
+  margin-inline-start: auto;
+}
+
+.run ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  list-style: none;
+  padding: 0 var(--sp-1) var(--sp-1);
+}
+
+.run li {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: var(--sp-1);
+  border-radius: var(--r-item);
+  background: var(--bg-hover);
+  overflow-wrap: anywhere;
+  font-size: var(--fs-code);
+  transition: background var(--dur-base) var(--ease);
+}
+
+.run li:has([data-status='running'], [data-status='queued']) {
+  background: var(--agent-tint);
+}
+
+.run li:has([data-status='succeeded']) {
+  background: var(--agent-good-tint);
+}
+
+.run li [data-status='succeeded'] {
+  color: var(--agent-good);
+}
+
+@container (max-width: 700px) {
+  .panel {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 0;
+    z-index: 3;
+  }
+
+  .panel[data-open='true'] {
+    width: min(85%, var(--agent-activity-w));
+    box-shadow: var(--shadow-popover);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel,
+  .scope button,
+  .list,
+  .run li {
+    transition: none;
+    animation: none;
+  }
+}

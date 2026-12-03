@@ -15,7 +15,7 @@ function isMod(e: KeyboardEvent): boolean {
 const META_ACTIONS: Record<string, (store: AppStore) => void> = {
   k: (store) => store.setPaletteOpen(!store.paletteOpen),
   ',': (store) => store.openSettings(),
-  n: (store) => store.startNewSession(),
+  n: (store) => store.startNewConversation(),
   b: (store) => store.toggleSidebar(),
   '\\': (store) => store.toggleRightPanel(),
   t: (store) => store.toggleTerminal(),
@@ -43,6 +43,12 @@ function handleControlShift(e: KeyboardEvent, store: AppStore): boolean {
   return true
 }
 
+function handleEscape(store: AppStore): void {
+  if (store.settingsOpen) store.closeSettings()
+  else if (store.orchestrationOpen) store.closeOrchestration()
+  else if (!store.agentChatOpen) requestStop()
+}
+
 export function useGlobalShortcuts(): void {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -54,12 +60,7 @@ export function useGlobalShortcuts(): void {
        * 关个菜单不该顺手把运行也停了。
        */
       if (e.key === 'Escape' && !store.paletteOpen) {
-        if (e.defaultPrevented) return
-        if (store.settingsOpen) {
-          store.closeSettings()
-          return
-        }
-        requestStop()
+        if (!e.defaultPrevented) handleEscape(store)
         return
       }
 

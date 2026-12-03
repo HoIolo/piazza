@@ -12,8 +12,14 @@
   height: 100%;
   overflow: visible;
   transition:
+    width var(--dur-base) var(--ease),
+    background-color var(--dur-base) var(--ease),
     margin-left var(--dur-slow) var(--ease),
     opacity var(--dur-base) var(--ease);
+}
+
+.sidebar[data-agent='true'] {
+  background-color: var(--agent-sidebar);
 }
 
 /* 拖拽调宽期间关闭过渡，防止跟手滞后 */
@@ -75,9 +81,34 @@
   color: var(--text-tertiary);
 }
 
+.views {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.view {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity var(--dur-base) var(--ease-out),
+    visibility 0s var(--dur-base);
+}
+
+.view[data-open='true'] {
+  visibility: visible;
+  opacity: 1;
+  transition-delay: 0s;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .sidebar,
-  .resize::before {
+  .resize::before,
+  .view {
     transition: none;
   }
 }

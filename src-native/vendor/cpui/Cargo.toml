@@ -1,0 +1,53 @@
+[package]
+name = "cpui"
+description = "An immediate-mode UI framework rendered on the CPU (local Piazza patch)."
+version = "0.1.1"
+edition = "2024"
+rust-version = "1.89"
+publish = false
+license = "Apache-2.0"
+
+[dependencies]
+cpui-render = { path = "../cpui-render" }
+cpui-icons = { git = "https://github.com/DEEIX-AI/cpui.git", rev = "922cd662cdab23770660b72ab03c3bdd442a0c31", default-features = false }
+winit = "0.30"
+unicode-segmentation = "1"
+sys-locale = "0.3"
+accesskit = "0.25"
+accesskit_winit = "0.34"
+png = { version = "0.18", optional = true }
+zune-jpeg = { version = "0.5", default-features = false, features = ["std", "neon", "x86"], optional = true }
+
+[features]
+default = []
+png = ["dep:png"]
+jpeg = ["dep:zune-jpeg"]
+i18n = []
+word-break = []
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(target_vendor = "apple")'.dependencies]
+objc2 = "0.6"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_System_Com",
+    "Win32_System_DataExchange",
+    "Win32_System_Memory",
+    "Win32_System_Registry",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_UI_Controls",
+    "Win32_UI_Controls_Dialogs",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_Shell_Common",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[target.'cfg(all(unix, not(any(target_vendor = "apple", target_os = "android"))))'.dependencies]
+x11rb = { version = "0.13", default-features = false }

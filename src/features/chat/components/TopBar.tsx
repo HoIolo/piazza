@@ -4,6 +4,7 @@ import { IconButton } from '@/design/primitives/IconButton'
 import { useImeGuard } from '@/shared/hooks/useImeGuard'
 import { EnvMenu } from './EnvMenu'
 import { OpenLocationButton } from './OpenLocationButton'
+import { OrchestrationButton } from '@/shared/components/OrchestrationButton'
 import { SessionMenu } from './SessionMenu'
 import styles from './TopBar.module.css'
 import { shortcut } from '@/shared/utils/platform'
@@ -89,6 +90,7 @@ export function TopBar({
       )}
 
       <div className={styles.right}>
+        {!sidebarOpen && <OrchestrationButton className={styles.orchestration} />}
         {title && (
           <>
             <OpenLocationButton target={cwd} />

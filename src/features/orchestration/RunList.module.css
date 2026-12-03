@@ -1,0 +1,138 @@
+@import '../../design/keyframes/spin.css';
+
+.rail {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: var(--sp-4) var(--sp-2);
+  background: var(--bg-sidebar);
+  border-right: 1px solid var(--border);
+}
+
+.railHeader {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 0 var(--sp-2) var(--sp-3);
+  color: var(--text-secondary);
+}
+
+.railHeader h2 {
+  font-size: var(--fs-desc);
+  font-weight: var(--fw-medium);
+}
+
+.total {
+  margin-left: auto;
+  font-size: var(--fs-code);
+  font-variant-numeric: tabular-nums;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-height: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.list li {
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+  padding: var(--sp-2);
+  border-radius: var(--r-item);
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease);
+}
+
+.item:hover {
+  background: var(--bg-hover);
+}
+.item[aria-pressed='true'] {
+  background: var(--bg-selected);
+}
+
+.info {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: var(--sp-1);
+}
+
+.title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-desc);
+  font-weight: var(--fw-medium);
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  align-items: center;
+  color: var(--text-secondary);
+  font-size: var(--fs-code);
+}
+
+.meta > span:last-child {
+  border-left: 1px solid var(--border-strong);
+  padding-left: var(--sp-2);
+}
+
+.chevron {
+  flex: none;
+  color: var(--text-tertiary);
+}
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  white-space: nowrap;
+}
+
+.status[data-state='draft'],
+.status[data-state='review'] {
+  color: var(--orange-access);
+}
+.status[data-state='failed'] {
+  color: var(--text-error);
+}
+.status[data-state='running'] {
+  color: var(--blue-link);
+}
+.status[data-state='done'] {
+  color: var(--diff-add);
+}
+.status[data-state='running'] svg {
+  animation: spin var(--dur-spin) linear infinite;
+}
+
+@container (max-width: 580px) {
+  .rail {
+    max-height: calc(var(--sp-16) * 2.5);
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .item {
+    transition: none;
+  }
+  .status[data-state='running'] svg {
+    animation: none;
+  }
+}

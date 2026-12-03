@@ -1,0 +1,136 @@
+.workspace {
+  position: relative;
+  margin-bottom: var(--sp-2);
+}
+
+.row,
+.menu button {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2);
+  text-align: start;
+}
+
+.row {
+  border-radius: var(--r-item);
+  background: var(--bg-hover);
+}
+
+.row[data-empty='true'] {
+  background: var(--agent-tint);
+}
+
+.icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--sp-6);
+  height: var(--sp-6);
+  border-radius: var(--r-item);
+  background: var(--agent-tint);
+  color: var(--agent-accent);
+}
+
+.context {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.context strong {
+  font-weight: var(--fw-medium);
+  font-size: var(--fs-desc);
+}
+
+.context > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-code);
+  color: var(--text-secondary);
+}
+
+.trigger {
+  display: inline-flex;
+  flex: none;
+  gap: var(--sp-1);
+  align-items: center;
+  padding: var(--sp-1);
+  border-radius: var(--r-item);
+  color: var(--agent-accent);
+  font-size: var(--fs-code);
+}
+
+.trigger:hover:not(:disabled),
+.trigger[aria-expanded='true'] {
+  background: var(--agent-tint);
+}
+
+.trigger:disabled {
+  color: var(--text-secondary);
+}
+
+.menu {
+  position: absolute;
+  inset: auto 0 calc(100% + var(--sp-1));
+  z-index: 40;
+  max-height: clamp(
+    0px,
+    calc(var(--workspace-room) - var(--titlebar-h) - var(--sp-2)),
+    calc(var(--sp-16) * 5)
+  );
+  overflow-y: auto;
+  padding: var(--sp-1);
+  border-radius: var(--r-card);
+  border: 1px solid var(--border);
+  background: var(--bg-input);
+  box-shadow: var(--shadow-popover);
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(var(--sp-1));
+  transition:
+    opacity var(--dur-base) var(--ease-out),
+    transform var(--dur-base) var(--ease-out),
+    visibility 0s var(--dur-base);
+}
+
+.menu[data-open='true'] {
+  visibility: visible;
+  opacity: 1;
+  transform: none;
+  transition-delay: 0s;
+}
+
+.menu p,
+.error {
+  padding: var(--sp-2);
+  font-size: var(--fs-code);
+  color: var(--text-secondary);
+}
+
+.error {
+  color: var(--text-error);
+}
+
+.menu button {
+  border-radius: var(--r-item);
+  font-size: var(--fs-desc);
+}
+
+.menu button:hover {
+  background: var(--agent-tint);
+}
+
+.menu svg {
+  flex: none;
+  color: var(--agent-accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .menu {
+    transition: none;
+  }
+}

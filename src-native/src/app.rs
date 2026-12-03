@@ -1,0 +1,149 @@
+use cpui::{App, Place, Shortcut, Ui};
+
+use crate::{
+    background::Job, chat::Chat, external::ExternalApp, git::GitBranch, model_form::ModelForm,
+    projects::Projects, sidebar, view, window_chrome,
+};
+
+#[derive(Default)]
+pub struct Piazza {
+    pub(crate) projects: Projects,
+    pub(crate) chat: Chat,
+    pub(crate) cwd: String,
+    pub(crate) selected: Option<String>,
+    pub(crate) title: String,
+    pub(crate) renaming: bool,
+    pub(crate) rename_draft: String,
+    pub(crate) model_form: ModelForm,
+    pub(crate) search: String,
+    pub(crate) project_trust: String,
+    pub(crate) agent_mode: bool,
+    pub(crate) panel: crate::workspace::Panel,
+    pub(crate) bottom_terminal: crate::bottom_terminal::BottomTerminal,
+    pub(crate) terminal_open: bool,
+    pub(crate) terminal_height: f32,
+    pub(crate) terminal_dragging: bool,
+    pub(crate) sidebar: crate::sidebar_state::SidebarState,
+    pub(crate) workbench: crate::workbench::Workbench,
+    pub(crate) settings: crate::settings::Settings,
+    pub(crate) external_apps: Vec<ExternalApp>,
+    pub(crate) preferred_app: usize,
+    pub(crate) git_branch: Option<String>,
+    pub(crate) branch_job: Option<Job<Option<String>>>,
+    pub(crate) branches: Vec<GitBranch>,
+    pub(crate) branches_cwd: String,
+    pub(crate) diff_stat: Option<(u32, u32)>,
+    pub(crate) diff_stat_cwd: String,
+    pub(crate) ctx_bar: crate::context_bar::ContextBarState,
+    pub(crate) cu: crate::computer_use::ComputerUse,
+}
+
+impl App for Piazza {
+    fn ui(&mut self, ui: &mut Ui<'_>) {
+        let waker = ui.waker();
+        self.poll_background(ui, &waker);
+        if self.settings.take_runtime_change(!self.chat.busy()) {
+            self.project_trust = crate::config::project_trust_level().unwrap_or_default();
+            self.reconnect(&waker);
+        }
+        self.render_scene(ui);
+        crate::window_resize::resize_edges(ui);
+    }
+}
+
+impl Piazza {
+    pub(crate) fn render_scene(&mut self, ui: &mut Ui<'_>) {
+        if !self.settings.open
+            && !crate::dialogs::covered(ui)
+            && !self.agent_mode
+            && !self.workbench.open
+        {
+            if ui.shortcut_pressed(Shortcut::command('p')) {
+                self.panel.open_files();
+            }
+            if ui.shortcut_pressed(Shortcut::new('g').ctrl().shift()) {
+                self.panel.open_review();
+            }
+        }
+        let right_allowed = !self.agent_mode && !self.workbench.open;
+        self.sidebar
+            .update_width(ui, self.panel.open && right_allowed);
+        let settings = self.settings.progress(ui);
+        let covered = settings > 0.0 || self.settings.open;
+        if covered || !right_allowed {
+            self.panel.hide_browsers();
+        }
+        self.panel
+            .update_width(ui, self.sidebar.width, right_allowed);
+        if settings < 1.0 {
+            ui.row()
+                .fill()
+                .opacity(1.0 - settings)
+                .disabled(self.settings.open)
+                .children(|ui| {
+                    sidebar::ui(self, ui);
+                    view::workspace(self, ui);
+                    if right_allowed {
+                        let extra = crate::topbar::workspace_controls::extra_width(self);
+                        self.panel.ui(
+                            ui,
+                            &self.cwd,
+                            self.chat.session_file.as_deref(),
+                            &self.project_trust,
+                            covered,
+                            extra,
+                        );
+                    }
+                });
+        }
+        self.settings.layer(ui, &self.cwd, settings);
+        crate::dialogs::ui(self, ui);
+        if !self.settings.open {
+            self.cu.overlay(ui);
+        }
+        let cw = window_chrome::controls_width();
+        let right_tools = !self.settings.open && !self.agent_mode && !self.workbench.open;
+        if right_tools {
+            let tw = crate::topbar::workspace_controls::width(self);
+            let gap = crate::skin::layout().small;
+            let x = (ui.window_size().0 - cw - gap - tw).max(0.0);
+            ui.overlay(Place::Exact(x, 0.0))
+                .children(|ui| crate::topbar::workspace_controls::render(self, ui));
+        }
+        if cw > 0.0 {
+            let x = (ui.window_size().0 - cw).max(0.0);
+            ui.overlay(Place::Exact(x, 0.0))
+                .children(|ui| window_chrome::controls(ui));
+        }
+    }
+}
+
+pub(crate) fn launch() -> Result<(), cpui::Error> {
+    let settings = crate::config::settings_path()
+        .and_then(|path| crate::config::read_json(&path))
+        .unwrap_or_default();
+    crate::skin::set_customization(&crate::skin_presets::Customization::from_value(
+        &settings["appearance"],
+    ));
+    let appearance = match settings["theme"].as_str() {
+        Some("dark") => cpui::Appearance::Dark,
+        Some("light") => cpui::Appearance::Light,
+        _ => cpui::Appearance::System,
+    };
+    let font_size = crate::skin_theme::font_size(settings["fontSize"].as_str().unwrap_or_default());
+    let mut options = cpui::Options::new("Piazza")
+        .size(1200, 820)
+        .min_size(900, 600)
+        .decorations(false)
+        .themes(
+            crate::skin::theme_with_scale(false, font_size),
+            crate::skin::theme_with_scale(true, font_size),
+        )
+        .appearance(appearance)
+        .locale(cpui::Locale::zh_cn());
+    if let Ok(icon) = cpui::Bitmap::from_png(include_bytes!("../../src-tauri/icons/128x128@2x.png"))
+    {
+        options = options.icon(icon);
+    }
+    cpui::run(options, Piazza::new())
+}

@@ -10,10 +10,10 @@ const MAX_BYTES: u64 = 20 * 1024 * 1024;
 #[serde(rename_all = "camelCase")]
 pub struct Attachment {
     path: String,
-    name: String,
+    pub name: String,
     size: u64,
-    mime_type: Option<&'static str>,
-    data: Option<String>,
+    pub mime_type: Option<&'static str>,
+    pub data: Option<String>,
 }
 
 fn image_mime(bytes: &[u8]) -> Option<&'static str> {
@@ -30,7 +30,6 @@ fn image_mime(bytes: &[u8]) -> Option<&'static str> {
     }
 }
 
-#[tauri::command]
 pub fn read_attachment(path: String) -> Result<Attachment, String> {
     let path = std::fs::canonicalize(&path).map_err(|e| format!("无法打开附件：{e}"))?;
     let metadata = std::fs::metadata(&path).map_err(|e| e.to_string())?;
@@ -73,7 +72,6 @@ pub fn read_attachment(path: String) -> Result<Attachment, String> {
     Ok(attachment)
 }
 
-#[tauri::command]
 pub fn store_attachment(name: String, data: String) -> Result<Attachment, String> {
     if data.len() as u64 > (MAX_BYTES * 4 / 3 + 4) {
         return Err("附件不能超过 20 MB".into());

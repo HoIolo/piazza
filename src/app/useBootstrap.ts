@@ -13,7 +13,7 @@ export function useBootstrap(): void {
   const setTheme = useAppStore((s) => s.setTheme)
   const setAppearance = useAppStore((s) => s.setAppearance)
   const setModelContextWindows = useAppStore((s) => s.setModelContextWindows)
-  const selectProject = useAppStore((s) => s.selectProject)
+  const initializeWorkspace = useAppStore((s) => s.initializeWorkspace)
 
   useEffect(() => {
     const savedFont = localStorage.getItem('piazza.fontSize')
@@ -41,8 +41,8 @@ export function useBootstrap(): void {
        * 先扫再判断，别把扫描挡在 early return 后面。
        */
       const projects = await useProjectsStore.getState().refresh()
-      if (useAppStore.getState().currentCwd) return
-      if (projects.length > 0) selectProject(projects[0].cwd)
+      const cwd = projects[0]?.cwd
+      if (cwd) initializeWorkspace(cwd)
     })()
-  }, [setTheme, setAppearance, setModelContextWindows, selectProject])
+  }, [setTheme, setAppearance, setModelContextWindows, initializeWorkspace])
 }

@@ -138,9 +138,9 @@ pub fn search_files(cwd: &str, query: &str, limit: usize) -> Vec<FileHit> {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkspaceEntry {
-    name: String,
-    path: String,
-    directory: bool,
+    pub name: String,
+    pub path: String,
+    pub directory: bool,
 }
 
 fn workspace_path(cwd: &str, path: &str) -> Result<PathBuf, String> {

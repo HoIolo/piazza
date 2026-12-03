@@ -130,7 +130,21 @@ Codex 桌面版有、而 pi 没有的入口，Piazza 一律**不做占位按钮*
 
 缺的能力走 pi 的扩展体系补，而不是在 GUI 里假装存在。
 
-## 开发
+## CPUI 桌面客户端
+
+Piazza 的默认开发入口使用 CPUI。主窗口以 Rust 原生控件绘制，直接与内置 Pi worker 通信，沿用
+`~/.piazza` 下的模型配置和会话。可通过 `PIAZZA_DATA_DIR` 指定独立的开发数据目录。
+
+```bash
+npm run dev:app
+npm run build:native
+```
+
+构建输出在 `src-native/target/release/`。分发时把 `piazza-native`（Windows 为
+`piazza-native.exe`）与同级的 `resources/` 一起复制。目前原生入口支持项目与历史、模型设置、
+Pi 流式对话和扩展提问。内置浏览器、终端及任务编排可在 WebView 客户端使用。
+
+## WebView 客户端开发
 
 | 依赖                        | 说明               |
 | --------------------------- | ------------------ |
@@ -141,13 +155,13 @@ Codex 桌面版有、而 pi 没有的入口，Piazza 一律**不做占位按钮*
 
 ```bash
 npm install
-npm run dev:app        # 带壳开发模式（macOS 会自动签名，见下）
+npm run dev:webview    # WebView 开发模式（macOS 会自动签名，见下）
 npm run build:mac      # macOS：universal dmg + 更新包
 npm run tauri build    # 其他平台，或不需要签名的构建
 ```
 
 **关于签名**：macOS 上 ad-hoc 签名会让 TCC 把每次构建当成新 app，「允许访问桌面文件夹」于是反复弹。
-`dev:app` 与 `build:mac` 会自动从钥匙串挑一张可用证书（Developer ID Application 优先，其次 Apple Development）签名，
+`dev:webview` 与 `build:mac` 会自动从钥匙串挑一张可用证书（Developer ID Application 优先，其次 Apple Development）签名，
 授权一次即长期有效。CI 发布的包用同一张 Apple Distribution 证书，所以本地构建和下载版对系统来说也是同一个 app。
 
 首次构建会下载并校验固定版本的 Node.js，再按锁文件安装 Pi SDK。这段逻辑在

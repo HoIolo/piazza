@@ -1,0 +1,87 @@
+@import '../../design/keyframes/spin.css';
+
+.taskHeader,
+.taskActions {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.task {
+  padding: var(--sp-3);
+}
+.task + .task {
+  border-top: 1px solid var(--border);
+}
+
+.taskActions {
+  flex: none;
+}
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  color: var(--text-secondary);
+  white-space: nowrap;
+  font-size: var(--fs-code);
+  transition: color var(--dur-fast) var(--ease);
+}
+
+.status[data-status='succeeded'] {
+  color: var(--diff-add);
+}
+.status[data-status='failed'] {
+  color: var(--text-error);
+}
+.status[data-review='true'] {
+  color: var(--orange-access);
+}
+.status:is([data-status='running'], [data-status='cancelling']) {
+  color: var(--blue-link);
+}
+.status:is([data-status='running'], [data-status='cancelling']) > svg {
+  animation: spin var(--dur-spin) linear infinite;
+}
+
+.resultAction,
+.result {
+  margin-left: calc(var(--sp-8) + var(--sp-2));
+}
+
+.result {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition:
+    grid-template-rows var(--dur-base) var(--ease),
+    opacity var(--dur-base) var(--ease-out);
+}
+
+.result[data-open='false'] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+.clip {
+  min-height: 0;
+  overflow: hidden;
+}
+.result p {
+  padding: var(--sp-2);
+  border-radius: var(--r-item);
+  background: var(--bg-code);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  font-size: var(--fs-desc);
+  line-height: 1.55;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .result,
+  .status {
+    transition: none;
+  }
+  .status:is([data-status='running'], [data-status='cancelling']) > svg {
+    animation: none;
+  }
+}

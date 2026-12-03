@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { trashSession } from '@/shared/api/sessions'
 import { errorMessage } from '@/shared/utils/error'
 import { useAppStore } from '@/store/app.store'
@@ -15,14 +15,20 @@ import { ProjectTreeSkeleton } from './components/ProjectTreeSkeleton'
 import { SidebarFooter } from './components/SidebarFooter'
 import { SidebarHeader } from './components/SidebarHeader'
 import { SidebarNav } from './components/SidebarNav'
+import { SidebarModeSwitch } from './components/SidebarModeSwitch'
 import { addProject } from '@/shared/utils/addProject'
 import { usePendingSession, withPendingSessions } from './pendingSession'
 import { applyProjectOrder } from './projectOrder'
 import { useSidebarWidth } from './useSidebarWidth'
 import styles from './Sidebar.module.css'
 
-/** 左侧栏容器：只做组装与事件转接，具体渲染交给四个子组件 */
-export function Sidebar() {
+interface SidebarProps {
+  agentHistory: ReactNode
+  agentActive: boolean
+}
+
+/** 左侧栏容器：编排会话和项目树各自保持挂载。 */
+export function Sidebar({ agentHistory, agentActive }: SidebarProps) {
   const projects = useProjectsStore((s) => s.projects)
   const loading = useProjectsStore((s) => s.loading)
   const error = useProjectsStore((s) => s.error)
@@ -39,6 +45,7 @@ export function Sidebar() {
   const selectProject = useAppStore((s) => s.selectProject)
   const selectSession = useAppStore((s) => s.selectSession)
   const startNewSession = useAppStore((s) => s.startNewSession)
+  const agentChatOpen = useAppStore((s) => s.agentChatOpen)
   const setPaletteOpen = useAppStore((s) => s.setPaletteOpen)
   const sidebarOpen = useAppStore((s) => s.sidebarOpen)
   const toggleSidebar = useAppStore((s) => s.toggleSidebar)
@@ -68,7 +75,8 @@ export function Sidebar() {
    * 高亮以 pi 实际打开的那条为准，还不知道时才退回请求的那条。
    * 新会话请求时是 null，得等 pi 回报文件名才知道落在哪一条上。
    */
-  const activeSessionPath = liveSessionPath ?? currentSessionPath
+  const selectedSessionPath = liveSessionPath ?? currentSessionPath
+  const activeSessionPath = agentChatOpen ? null : selectedSessionPath
 
   const deleteSession = async (path: string) => {
     try {
@@ -76,7 +84,7 @@ export function Sidebar() {
       await trashSession(path)
       evictCachedSession(path)
       // 删的正是开着的这条：pi 还攥着那个文件，得先切到新会话，否则它下一轮又把文件写回来
-      if (path === activeSessionPath) startNewSession()
+      if (path === selectedSessionPath) startNewSession()
       await useProjectsStore.getState().refresh()
     } catch (e) {
       useChatStore.getState().setError(`删除对话失败：${errorMessage(e)}`)
@@ -107,25 +115,28 @@ export function Sidebar() {
       className={styles.sidebar}
       data-open={sidebarOpen}
       data-dragging={resize.dragging}
+      data-agent={agentChatOpen}
       style={{ '--sidebar-w': `${resize.width}px` } as CSSProperties}
       inert={!sidebarOpen}
     >
       <SidebarHeader onSearch={() => setPaletteOpen(true)} onToggleSidebar={toggleSidebar} />
-      <SidebarNav onNewChat={startNewSession} onOpenPackages={() => openSettings('packages')} />
-
-      {/*
-        有内容就先把树摆出来。列表现在每轮对话结束都会重扫，
-        偶尔一次失败不该把好端端的树换成一行报错。
-      */}
-      {loading && visible.length === 0 ? (
-        <ProjectTreeSkeleton />
-      ) : (
-        <>
-          {/* 扫描失败也照样摆树：标题行右端的「添加项目」还得能用 */}
-          {error && <div className={styles.hint}>读取会话失败：{error}</div>}
-          {tree(visible)}
-        </>
-      )}
+      <SidebarModeSwitch backgroundActive={agentActive} />
+      <SidebarNav orchestration={agentChatOpen} onOpenPackages={() => openSettings('packages')} />
+      <div className={styles.views}>
+        <div className={styles.view} data-open={!agentChatOpen} inert={agentChatOpen}>
+          {loading && visible.length === 0 ? (
+            <ProjectTreeSkeleton />
+          ) : (
+            <>
+              {error && <div className={styles.hint}>读取会话失败：{error}</div>}
+              {tree(visible)}
+            </>
+          )}
+        </div>
+        <div className={styles.view} data-open={agentChatOpen} inert={!agentChatOpen}>
+          {agentHistory}
+        </div>
+      </div>
 
       <SidebarFooter onOpenSettings={() => openSettings()} />
       {sidebarOpen && <div className={styles.resize} {...resize.handle} />}

@@ -10,16 +10,16 @@ export function CommandPalette() {
   const open = useAppStore((s) => s.paletteOpen)
   const setOpen = useAppStore((s) => s.setPaletteOpen)
   const toggleRightPanel = useAppStore((s) => s.toggleRightPanel)
-  const startNewSession = useAppStore((s) => s.startNewSession)
+  const startNewConversation = useAppStore((s) => s.startNewConversation)
   const openSettings = useAppStore((s) => s.openSettings)
 
   const builtins = useMemo<PaletteItem[]>(
     () => [
       { id: 'settings', label: '设置', shortcut: shortcut(','), run: () => openSettings() },
-      { id: 'new', label: '新建对话', shortcut: shortcut('N'), run: startNewSession },
+      { id: 'new', label: '新建对话', shortcut: shortcut('N'), run: startNewConversation },
       { id: 'panel', label: '切换右侧面板', shortcut: shortcut('\\'), run: toggleRightPanel },
     ],
-    [openSettings, startNewSession, toggleRightPanel],
+    [openSettings, startNewConversation, toggleRightPanel],
   )
 
   if (!open) return null

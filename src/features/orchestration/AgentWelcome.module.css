@@ -1,0 +1,91 @@
+@import '../../design/keyframes/rise-in.css';
+
+.welcome {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--sp-2);
+  min-height: 100%;
+  padding: var(--sp-6) var(--sp-4);
+  text-align: center;
+}
+
+.scene {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  inline-size: min(100%, calc(var(--sp-16) * 3));
+  margin-block-end: var(--sp-2);
+  animation: rise-in var(--dur-slow) var(--ease-out) both;
+}
+
+.scene::before {
+  position: absolute;
+  z-index: -1;
+  inset: var(--sp-3) 0 var(--sp-1);
+  background: radial-gradient(ellipse 48% 51% at 48% 54%, var(--agent-panel), transparent);
+  content: '';
+}
+
+.welcome h1 {
+  font-size: clamp(var(--fs-brand), 4.8cqi, var(--fs-settings-title));
+  font-weight: var(--fw-semibold);
+  line-height: 1.25;
+}
+
+.welcome p {
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.starters {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--sp-2);
+  margin-block-start: var(--sp-3);
+}
+
+.starters button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-item);
+  background: transparent;
+  font-size: var(--fs-desc);
+  transition:
+    background var(--dur-fast) var(--ease),
+    border-color var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease);
+}
+
+.starters button svg {
+  flex: none;
+  color: var(--agent-accent);
+}
+
+.starters button:hover {
+  background: var(--agent-tint);
+  border-color: var(--agent-tint-border);
+  transform: translateY(calc(var(--sp-1) / -2));
+}
+
+.starters button:focus-visible {
+  outline: 2px solid var(--agent-accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scene,
+  .starters button {
+    animation: none;
+    transition: none;
+  }
+
+  .starters button:hover {
+    transform: none;
+  }
+}

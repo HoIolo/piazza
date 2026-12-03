@@ -13,10 +13,20 @@ import { useChatStore } from '@/store/chat'
  * 放成独立函数而不是组件里的闭包：侧栏标题行的「+」和 ⌘O 是同一个动作，
  * 两处各写一遍选择目录、解除隐藏、切换项目的顺序，迟早会写出两个不一样的版本。
  */
-export async function addProject(): Promise<void> {
-  const picked = await pickProjectDirectories(useAppStore.getState().currentCwd ?? undefined).catch(
+export async function addProject(
+  onSelect = useAppStore.getState().selectProject,
+  options: {
+    defaultPath?: string | null
+    multiple?: boolean
+    onError?: (message: string) => void
+  } = {},
+): Promise<void> {
+  const defaultPath =
+    options.defaultPath === undefined ? useAppStore.getState().currentCwd : options.defaultPath
+  const onError = options.onError ?? useChatStore.getState().setError
+  const picked = await pickProjectDirectories(defaultPath ?? undefined, options.multiple).catch(
     (e: unknown) => {
-      useChatStore.getState().setError(`选择目录失败：${errorMessage(e)}`)
+      onError(`选择目录失败：${errorMessage(e)}`)
       return []
     },
   )
@@ -25,5 +35,5 @@ export async function addProject(): Promise<void> {
   // 曾经被「从列表移除」过的目录要先解除隐藏，否则加回来了也看不见
   for (const cwd of picked) useAppStore.getState().showProject(cwd)
   useProjectsStore.getState().addProjects(picked)
-  useAppStore.getState().selectProject(picked[0])
+  onSelect(picked[0])
 }

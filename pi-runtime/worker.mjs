@@ -1,12 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
-import { createComputerUseExtension } from './computer-use.mjs'
-import { applySavedContextWindow, createContextWindowExtension } from './context-window.mjs'
-import { createMemoryExtension } from './memory.mjs'
-import { resumeExtension } from './resume.mjs'
-import { nameNewSession } from './title.mjs'
-import { runAccounts } from './accounts.mjs'
 import { parseArgs } from 'node:util'
 
 /*
@@ -79,23 +73,23 @@ const {
   SessionManager,
   SettingsManager,
 } = await import(bundle)
-/*
- * 只取真正用得上的三个内置扩展，不走 extensions/index.js。
- *
- * 那个 index 会静态导入 llama 扩展，而 llama 的 ui.js 又拉进 pi-tui 与
- * modes/interactive（约 3.9MB 的 TUI 层）——RPC 模式一行 TUI 都不画，
- * 却要为它付 180ms 的模块解析时间。这里按需并行取三个，实测省下这部分。
- */
-const builtInExtensions = await Promise.all(
-  ['codemode', 'mcp', 'tool-search'].map(async (name) => ({
-    name,
-    factory: (await import(new URL(`./extensions/${name}/index.js`, sdk))).default,
-    replaceable: true,
-    builtin: true,
-  })),
-)
 const { applyHttpProxySettings, configureHttpDispatcher } = await import(new URL('./core/http-dispatcher.js', sdk))
 const { resolveProjectTrusted } = await import(new URL('./core/project-trust.js', sdk))
+
+let idleGcTimer = null
+function scheduleIdleGc(delayMs = 1500) {
+  if (typeof globalThis.gc !== 'function') return
+  if (idleGcTimer) clearTimeout(idleGcTimer)
+  idleGcTimer = setTimeout(() => {
+    idleGcTimer = null
+    try {
+      globalThis.gc()
+    } catch {
+      // ignore
+    }
+  }, delayMs)
+  idleGcTimer.unref?.()
+}
 
 /**
  * 「每次询问」需要一个真的能问出口的上下文。
@@ -182,7 +176,7 @@ const { values } = parseArgs({
     model: { type: 'string' },
     session: { type: 'string' },
     'no-session': { type: 'boolean' },
-    extension: { type: 'string' },
+    extension: { type: 'string', multiple: true },
     'auto-title': { type: 'boolean' },
     /*
      * 宿主传来的项目信任档位，覆盖 settings.json 里的 defaultProjectTrust。
@@ -209,17 +203,47 @@ applyHttpProxySettings(bootstrapSettings.getGlobalSettings().httpProxy)
 configureHttpDispatcher(bootstrapSettings.getHttpIdleTimeoutMs())
 
 if (values.accounts) {
+  const { runAccounts } = await import('./accounts.mjs')
   const models = await ModelRuntime.create({
     authPath: join(agentDir, 'auth.json'),
     modelsPath: join(agentDir, 'models.json'),
     signal: AbortSignal.timeout(15_000),
   })
+  scheduleIdleGc(1000)
   await runAccounts(models, bootstrapSettings)
 } else {
   await runSession()
 }
 
 async function runSession() {
+  /*
+   * 按需加载会话期扩展，避免 --accounts 进程和临时侧边会话背上用不到的模块。
+   */
+  const ocuEnabled = process.env.PIAZZA_OCU_ENABLED !== '0'
+  const persistMemory = !values['no-session']
+  const autoTitle = Boolean(values['auto-title'])
+  const [
+    builtInExtensions,
+    { applySavedContextWindow, createContextWindowExtension },
+    ocuMod,
+    memoryMod,
+    resumeMod,
+    titleMod,
+  ] = await Promise.all([
+    Promise.all(
+      ['codemode', 'mcp', 'tool-search'].map(async (name) => ({
+        name,
+        factory: (await import(new URL(`./extensions/${name}/index.js`, sdk))).default,
+        replaceable: true,
+        builtin: true,
+      })),
+    ),
+    import('./context-window.mjs'),
+    ocuEnabled ? import('./computer-use.mjs') : Promise.resolve(null),
+    persistMemory ? import('./memory.mjs') : Promise.resolve(null),
+    autoTitle ? import('./resume.mjs') : Promise.resolve(null),
+    autoTitle ? import('./title.mjs') : Promise.resolve(null),
+  ])
   const sessionManager = values['no-session']
     ? createInMemorySession(cwd, values.session)
     : values.session ? SessionManager.open(values.session) : SessionManager.create(cwd)
@@ -239,6 +263,26 @@ async function runSession() {
       getSession: () => currentSession,
       settingsManager,
     })
+    const extraExtensions = []
+    if (ocuMod) extraExtensions.push(ocuMod.createComputerUseExtension())
+    extraExtensions.push(contextWindowExtension)
+    if (memoryMod) {
+      extraExtensions.push(
+        memoryMod.createMemoryExtension({
+          cwd,
+          agentDir,
+          settingsManager,
+          getSessionId: () => currentSession?.sessionManager?.getSessionId?.() ?? null,
+          getSession: () => currentSession,
+          getModelRuntime: () => currentModelRuntime,
+          isPersisted: () => currentSession?.sessionManager?.isPersisted?.() ?? !values['no-session'],
+          onController: (ctrl) => {
+            memoryController = ctrl
+          },
+        }),
+      )
+    }
+    if (resumeMod) extraExtensions.push(resumeMod.resumeExtension)
     const services = await createAgentSessionServices({
       cwd,
       agentDir,
@@ -246,25 +290,8 @@ async function runSession() {
       modelRuntimeSignal: AbortSignal.timeout(15_000),
       resourceLoaderOptions: {
         packageCommandOutput: 'capture',
-        extensionFactories: [
-          ...builtInExtensions,
-          createComputerUseExtension(),
-          contextWindowExtension,
-          createMemoryExtension({
-            cwd,
-            agentDir,
-            settingsManager,
-            getSessionId: () => currentSession?.sessionManager?.getSessionId?.() ?? null,
-            getSession: () => currentSession,
-            getModelRuntime: () => currentModelRuntime,
-            isPersisted: () => currentSession?.sessionManager?.isPersisted?.() ?? !values['no-session'],
-            onController: (ctrl) => {
-              memoryController = ctrl
-            },
-          }),
-          ...(values['auto-title'] ? [resumeExtension] : []),
-        ],
-        additionalExtensionPaths: values.extension ? [values.extension] : [],
+        extensionFactories: [...builtInExtensions, ...extraExtensions],
+        additionalExtensionPaths: values.extension ?? [],
       },
       resourceLoaderReloadOptions: hasProjectResources && rememberedTrust === undefined ? {
         resolveProjectTrust: async ({ extensionsResult }) => {
@@ -294,11 +321,14 @@ async function runSession() {
     currentSession = created.session
     created.session._piazzaMemoryController = memoryController
     applySavedContextWindow(created.session, settingsManager)
-    if (values['auto-title']) {
-      nameNewSession(created.session, modelRuntime, () => runtime.session === created.session, (pending) => {
+    if (titleMod) {
+      titleMod.nameNewSession(created.session, modelRuntime, () => runtime.session === created.session, (pending) => {
         writeRawStdout(JSON.stringify({ type: 'piazza_title_pending', pending }) + '\n')
       })
     }
+    created.session.subscribe?.((event) => {
+      if (event?.type === 'agent_end') scheduleIdleGc(2000)
+    })
     for (const { path, error } of resourceLoader.getExtensions().errors) {
       diagnostics.push({ type: 'error', message: `扩展加载失败 (${path}): ${error}` })
     }
@@ -307,12 +337,15 @@ async function runSession() {
 
   for (const { message } of runtime.takeUnreportedDiagnostics()) console.error(message)
   installCustomCommands(runtime)
+  scheduleIdleGc(1500)
   await runRpcMode(runtime)
 }
 
 /** 必须用函数声明以便提升到顶层 `await runSession()` 之前，避免 ES 模块 TDZ */
 function findCustomHandler(type) {
   switch (type) {
+    case 'get_native_history':
+      return respondNativeHistory
     case 'refresh_models':
       return respondModelRefresh
     case 'rewind_before':
@@ -383,6 +416,7 @@ function installCustomCommands(runtime) {
     let buffer = ''
     const forward = (line) => {
       if (
+        line.includes('"get_native_history"') ||
         line.includes('"refresh_models"') ||
         line.includes('"rewind_before"') ||
         line.includes('"get_branch_fork_messages"') ||
@@ -443,6 +477,115 @@ function sendRpcReply(command, body) {
   writeRawStdout(
     JSON.stringify({ id: command.id, type: 'response', command: command.type, ...body }) + '\n',
   )
+}
+
+/** Native chat reads the active branch without serializing images or large tool results. */
+function respondNativeHistory(runtime, command) {
+  try {
+    const messages = runtime.session.sessionManager.getBranch()
+      .filter(({ type, message }) => type === 'message' &&
+        ['user', 'assistant', 'toolResult'].includes(message?.role))
+    if (command.all === true) {
+      sendRpcReply(command, {
+        success: true,
+        data: { messages: messages.map(projectNativeMessage), before: null },
+      })
+      return
+    }
+    const end = command.before == null
+      ? messages.length
+      : messages.findIndex(({ id }) => id === command.before)
+    if (end < 0) {
+      sendRpcReply(command, { success: false, error: '会话分支已更新，请重新打开历史。' })
+      return
+    }
+    const limit = Number.isInteger(command.limit) ? Math.max(1, Math.min(command.limit, 60)) : 40
+    const start = Math.max(0, end - limit)
+    sendRpcReply(command, {
+      success: true,
+      data: {
+        messages: messages.slice(start, end).map(projectNativeMessage),
+        before: start > 0 ? messages[start].id : null,
+      },
+    })
+  } catch (error) {
+    sendRpcReply(command, { success: false, error: formatFatalError(error) })
+  }
+}
+
+function summarizeToolArgs(name, args) {
+  const keys = name === 'bash'
+    ? ['command']
+    : name.startsWith('memory_')
+      ? ['title', 'query', 'id', 'summary', 'scope']
+      : ['file_path', 'path', 'filePath', 'pattern', 'query', 'url']
+  const raw = keys.map((key) => args[key]).find((value) => typeof value === 'string' && value.trim())
+  return raw ? nativeTextHead(raw.replace(/\s+/g, ' '), 160) : Object.keys(args).join(', ')
+}
+
+function nativeTextHead(text, limit) {
+  if (text.length <= limit) return text
+  const last = text.charCodeAt(limit - 1)
+  return text.slice(0, last >= 0xd800 && last <= 0xdbff ? limit - 1 : limit)
+}
+
+function nativeTextPreview(text, limit) {
+  return text.length > limit ? `${nativeTextHead(text, limit)}\n…（预览已截断）` : text
+}
+
+function nativeToolCall(block, id, index) {
+  const name = String(block.name ?? 'tool')
+  const args = block.arguments && typeof block.arguments === 'object' ? block.arguments : {}
+  return {
+    kind: 'toolCall',
+    id: block.id || `${id}:${index}`,
+    name,
+    summary: summarizeToolArgs(name, args),
+    argsJson: nativeTextPreview(JSON.stringify(args, null, 2), 16_000),
+    ...(typeof args.command === 'string' && { commandArg: nativeTextPreview(args.command, 16_000) }),
+  }
+}
+
+function projectNativeMessage({ id, message }) {
+  const limit = message.role === 'toolResult' ? 1_600 : 32_000
+  const thinkingParts = []
+  const segments = []
+  let remaining = limit
+  const blocks = typeof message.content === 'string'
+    ? [{ type: 'text', text: message.content }]
+    : (message.content ?? [])
+  for (const [index, block] of blocks.entries()) {
+    if (block.type === 'thinking' && block.thinking) {
+      thinkingParts.push(nativeTextPreview(block.thinking, 2_000))
+    } else if (block.type === 'toolCall') {
+      segments.push(nativeToolCall(block, id, index))
+    } else if (remaining > 0 && (block.type === 'text' || block.type === 'image')) {
+      const raw = block.type === 'text' ? String(block.text ?? '') : '图片附件'
+      segments.push({ kind: 'text', text: nativeTextPreview(raw, remaining) })
+      remaining -= raw.length
+    }
+  }
+  const text = segments.filter(({ kind }) => kind === 'text').map((segment) => segment.text).join('\n')
+  const { details } = message
+  return {
+    role: message.role,
+    text: nativeTextPreview(text, limit),
+    ...(thinkingParts.length > 0 ? { thinking: thinkingParts.join('\n\n') } : {}),
+    ...(message.role === 'assistant' && { segments }),
+    ...(message.toolCallId ? { toolCallId: message.toolCallId } : {}),
+    ...(message.toolName ? { toolName: message.toolName } : {}),
+    ...(message.errorMessage ? { errorMessage: nativeTextPreview(message.errorMessage, 2_000) } : {}),
+    ...(message.stopReason ? { stopReason: message.stopReason } : {}),
+    ...(message.isError ? { isError: true } : {}),
+    ...(details && {
+      details: {
+        diff: typeof details.diff === 'string' ? nativeTextPreview(details.diff, 8_000) : '',
+        ...(Number.isSafeInteger(details.additions) && details.additions >= 0 && details.additions <= 0xffffffff && { additions: details.additions }),
+        ...(Number.isSafeInteger(details.deletions) && details.deletions >= 0 && details.deletions <= 0xffffffff && { deletions: details.deletions }),
+      },
+    }),
+    ...(typeof message.timestamp === 'number' ? { timestamp: message.timestamp } : {}),
+  }
 }
 
 function extractEntryText(content) {

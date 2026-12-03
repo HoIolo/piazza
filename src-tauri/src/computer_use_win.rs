@@ -16,9 +16,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
-use windows_sys::Win32::Foundation::{
-    CloseHandle, BOOL, HMODULE, HWND, LPARAM, LRESULT, RECT, WPARAM,
-};
+use windows_sys::Win32::Foundation::{CloseHandle, HMODULE, HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows_sys::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::Threading::{
@@ -26,14 +24,14 @@ use windows_sys::Win32::System::Threading::{
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     AllowSetForegroundWindow, BringWindowToTop, CreateWindowExW, DefWindowProcW, DestroyWindow,
-    DispatchMessageW, EnumWindows, GetMessageW, GetWindowTextLengthW, GetWindowTextW,
+    DispatchMessageW, EnumWindows, GetMessageW, GetWindow, GetWindowTextLengthW, GetWindowTextW,
     GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible, KillTimer, LoadCursorW,
     PostMessageW, PostQuitMessage, RegisterClassExW, SetCursor, SetForegroundWindow, SetTimer,
-    SetWindowPos, ShowWindow, TranslateMessage, ASFW_ANY, HWND_MESSAGE, HWND_TOPMOST, IDC_HAND,
-    MA_NOACTIVATE, MSG, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, SW_HIDE,
-    SW_RESTORE, SW_SHOWNOACTIVATE, WM_APP, WM_LBUTTONDOWN, WM_MOUSEACTIVATE, WM_SETCURSOR,
-    WM_TIMER, WNDCLASSEXW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
-    WS_EX_TRANSPARENT, WS_POPUP,
+    SetWindowPos, ShowWindow, TranslateMessage, ASFW_ANY, GW_HWNDPREV, HWND_MESSAGE, HWND_TOP,
+    HWND_TOPMOST, IDC_HAND, MA_NOACTIVATE, MSG, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER,
+    SWP_NOSIZE, SWP_SHOWWINDOW, SW_HIDE, SW_RESTORE, SW_SHOWNOACTIVATE, WM_APP, WM_LBUTTONDOWN,
+    WM_MOUSEACTIVATE, WM_SETCURSOR, WM_TIMER, WNDCLASSEXW, WS_EX_LAYERED, WS_EX_NOACTIVATE,
+    WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
 };
 
 use crate::computer_use_win_gfx::{
@@ -312,9 +310,17 @@ fn register_class(
     unsafe { RegisterClassExW(&wc) != 0 }
 }
 
-fn create_layered_window(hinstance: HMODULE, class_name: &str, click_through: bool) -> HWND {
+fn create_layered_window(
+    hinstance: HMODULE,
+    class_name: &str,
+    click_through: bool,
+    topmost: bool,
+) -> HWND {
     let wide = to_wide(class_name);
-    let mut ex_style = WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_LAYERED;
+    let mut ex_style = WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_LAYERED;
+    if topmost {
+        ex_style |= WS_EX_TOPMOST;
+    }
     if click_through {
         ex_style |= WS_EX_TRANSPARENT;
     }
@@ -369,7 +375,7 @@ fn run_win_overlay_thread(
         return;
     }
 
-    let cursor_hwnd = create_layered_window(hinstance, CLS_CURSOR, true);
+    let cursor_hwnd = create_layered_window(hinstance, CLS_CURSOR, true, true);
     let state = WinThreadState {
         cmd_rx,
         emit,
@@ -537,8 +543,8 @@ impl WinThreadState {
         let wid = found.window_id;
         let is_new = !self.watched.contains_key(&wid);
         if is_new {
-            let border_hwnd = create_layered_window(self.hinstance, CLS_BORDER, true);
-            let badge_hwnd = create_layered_window(self.hinstance, CLS_BADGE, false);
+            let border_hwnd = create_layered_window(self.hinstance, CLS_BORDER, true, false);
+            let badge_hwnd = create_layered_window(self.hinstance, CLS_BADGE, false, false);
             if !badge_hwnd.is_null() {
                 self.badge_to_wid.insert(badge_hwnd as usize, wid);
             }
@@ -598,8 +604,13 @@ impl WinThreadState {
         (self.emit)(info);
 
         let pulse = self.pulse_alpha();
+        let target_visible = is_target_visible(found.hwnd);
         if let Some(entry) = self.watched.get_mut(&wid) {
-            sync_overlay_geometry(entry, bounds, pulse, true);
+            if target_visible {
+                sync_overlay_geometry(entry, bounds, pulse, true);
+            } else {
+                hide_entry(entry);
+            }
         }
 
         // 立刻抓首帧，避免预览卡停在“正在连接画面流”
@@ -617,7 +628,7 @@ impl WinThreadState {
             }));
         }
 
-        if active && visual_cursor {
+        if active && visual_cursor && target_visible {
             self.update_cursor_for_action(bounds, cmd.get("coords"));
         }
     }
@@ -662,7 +673,11 @@ impl WinThreadState {
             if let Some(l) = new_label {
                 entry.label = l.to_string();
             }
-            if let Some(bounds) = entry.last_bounds {
+            if !is_target_visible(entry.target_hwnd) {
+                if entry.visible {
+                    hide_entry(entry);
+                }
+            } else if let Some(bounds) = entry.last_bounds {
                 sync_overlay_geometry(entry, bounds, pulse, true);
             }
         }
@@ -754,9 +769,7 @@ impl WinThreadState {
                 closed.push(wid);
                 continue;
             }
-            if unsafe { IsIconic(entry.target_hwnd) } != 0
-                || unsafe { IsWindowVisible(entry.target_hwnd) } == 0
-            {
+            if !is_target_visible(entry.target_hwnd) {
                 if entry.visible {
                     hide_entry(entry);
                 }
@@ -767,6 +780,8 @@ impl WinThreadState {
                 let moved = entry.last_bounds.map_or(true, |prev| !rect_eq(prev, bounds));
                 if moved || !entry.visible || entry.active {
                     sync_overlay_geometry(entry, bounds, pulse, moved || !entry.visible);
+                } else {
+                    sync_overlay_zorder(entry);
                 }
             }
 
@@ -802,7 +817,38 @@ impl WinThreadState {
             }));
         }
 
+        if !self.watched.values().any(|w| w.visible) {
+            self.cursor.hide_now();
+        }
         self.cursor.tick();
+    }
+}
+
+fn is_target_visible(hwnd: HWND) -> bool {
+    !hwnd.is_null()
+        && unsafe { IsWindow(hwnd) != 0 && IsWindowVisible(hwnd) != 0 && IsIconic(hwnd) == 0 }
+        && !is_cloaked(hwnd)
+}
+
+fn sync_overlay_zorder(entry: &WatchedWin) {
+    unsafe {
+        let mut prev = GetWindow(entry.target_hwnd, GW_HWNDPREV);
+        while !prev.is_null() && (prev == entry.border_hwnd || prev == entry.badge_hwnd) {
+            prev = GetWindow(prev, GW_HWNDPREV);
+        }
+        let anchor = if prev.is_null() { HWND_TOP } else { prev };
+        let flags = SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_NOOWNERZORDER;
+        if !entry.badge_hwnd.is_null() {
+            SetWindowPos(entry.badge_hwnd, anchor, 0, 0, 0, 0, flags);
+        }
+        if !entry.border_hwnd.is_null() {
+            let border_after = if entry.badge_hwnd.is_null() {
+                anchor
+            } else {
+                entry.badge_hwnd
+            };
+            SetWindowPos(entry.border_hwnd, border_after, 0, 0, 0, 0, flags);
+        }
     }
 }
 
@@ -825,7 +871,7 @@ fn hide_entry(entry: &mut WatchedWin) {
 fn sync_overlay_geometry(entry: &mut WatchedWin, bounds: RECT, pulse: f32, redraw_border: bool) {
     let w = (bounds.right - bounds.left).max(0);
     let h = (bounds.bottom - bounds.top).max(0);
-    if w < 40 || h < 40 {
+    if w < 40 || h < 40 || bounds.right <= -10_000 || bounds.bottom <= -10_000 {
         hide_entry(entry);
         return;
     }
@@ -851,31 +897,14 @@ fn sync_overlay_geometry(entry: &mut WatchedWin, bounds: RECT, pulse: f32, redra
         unsafe {
             if !entry.border_hwnd.is_null() {
                 ShowWindow(entry.border_hwnd, SW_SHOWNOACTIVATE);
-                SetWindowPos(
-                    entry.border_hwnd,
-                    HWND_TOPMOST,
-                    0,
-                    0,
-                    0,
-                    0,
-                    SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW,
-                );
             }
             if !entry.badge_hwnd.is_null() {
                 ShowWindow(entry.badge_hwnd, SW_SHOWNOACTIVATE);
-                SetWindowPos(
-                    entry.badge_hwnd,
-                    HWND_TOPMOST,
-                    0,
-                    0,
-                    0,
-                    0,
-                    SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW,
-                );
             }
         }
         entry.visible = true;
     }
+    sync_overlay_zorder(entry);
     entry.last_bounds = Some(bounds);
 }
 
@@ -983,7 +1012,7 @@ struct EnumCollector {
     items: Vec<EnumCandidate>,
 }
 
-unsafe extern "system" fn enum_windows_cb(hwnd: HWND, lparam: LPARAM) -> BOOL {
+unsafe extern "system" fn enum_windows_cb(hwnd: HWND, lparam: LPARAM) -> i32 {
     let collector = &mut *(lparam as *mut EnumCollector);
     if IsWindowVisible(hwnd) == 0 || is_cloaked(hwnd) {
         return 1;

@@ -1,13 +1,13 @@
 name: Release
 
-# 打 tag 即出包：v0.1.0 → 版本号取自 tag，产物直接进同名 Release
+# 打 tag 即出包：v0.2.0 → 版本号取自 tag，产物直接进同名 Release
 on:
   push:
     tags: ['v*']
   workflow_dispatch:
     inputs:
       tag:
-        description: '要发布的 tag（需已存在或由本次创建，形如 v0.1.0）'
+        description: '要发布的 tag（需已存在或由本次创建，形如 v0.2.0）'
         required: true
 
 permissions:
@@ -75,10 +75,12 @@ jobs:
           tagName: ${{ github.event.inputs.tag || github.ref_name }}
           releaseName: 'Piazza ${{ github.event.inputs.tag || github.ref_name }}'
           releaseBody: |
-            桌面版安装包。macOS 为 universal（Intel + Apple Silicon），Windows 为 x64 安装程序。
+            桌面版安装包（含 Tauri 版与原生低内存 `Piazza-Native` 版）。
 
+            - **原生版（推荐）**：`Piazza-Native_*_aarch64-macos.dmg`（Apple Silicon） / `Piazza-Native_*_x64-windows.zip`（解压运行 `piazza.exe`）
+            - **Tauri 版**：macOS 为 universal（Intel + Apple Silicon），Windows 为 x64 安装程序
             - macOS：暂未做公证，首次打开需右键「打开」，或执行
-              `xattr -dr com.apple.quarantine /Applications/Piazza.app`
+              `xattr -dr com.apple.quarantine "/Applications/Piazza.app"`
             - Windows：未做代码签名，SmartScreen 会提示「更多信息 → 仍要运行」
 
             应用内会自动检查更新（设置 → 关于 可关）。
@@ -88,9 +90,103 @@ jobs:
           includeUpdaterJson: false
           args: ${{ matrix.args }}
 
-  # 等两个平台都传完，再生成唯一的一份 latest.json
+  build-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macos-latest
+            artifact: native-macos
+            triple: aarch64-apple-darwin
+          - platform: windows-latest
+            artifact: native-windows
+            triple: x86_64-pc-windows-msvc
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-native -> target
+
+      - run: npm ci
+
+      - name: 编译原生版与运行时资源
+        run: npm run build:native
+        env:
+          TAURI_ENV_TARGET_TRIPLE: ${{ matrix.triple }}
+
+      - name: 打包 macOS 原生版 DMG
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          VERSION="${TAG#v}"
+          APP="dist-native/Piazza Native.app"
+          mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" dist-native/dmg-stage
+          cp src-native/target/release/piazza-native "$APP/Contents/MacOS/piazza-native"
+          chmod +x "$APP/Contents/MacOS/piazza-native"
+          cp -R src-native/target/release/resources/* "$APP/Contents/Resources/"
+          cp src-tauri/icons/icon.icns "$APP/Contents/Resources/icon.icns"
+          cat > "$APP/Contents/Info.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleDevelopmentRegion</key><string>zh_CN</string>
+            <key>CFBundleDisplayName</key><string>Piazza</string>
+            <key>CFBundleExecutable</key><string>piazza-native</string>
+            <key>CFBundleIconFile</key><string>icon.icns</string>
+            <key>CFBundleIdentifier</key><string>com.piazza.native</string>
+            <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+            <key>CFBundleName</key><string>Piazza</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+            <key>CFBundleShortVersionString</key><string>${VERSION}</string>
+            <key>CFBundleVersion</key><string>${VERSION}</string>
+            <key>LSMinimumSystemVersion</key><string>13.0</string>
+            <key>NSHighResolutionCapable</key><true/>
+          </dict>
+          </plist>
+          EOF
+          codesign --force --deep --sign - "$APP"
+          cp -R "$APP" dist-native/dmg-stage/
+          ln -s /Applications dist-native/dmg-stage/Applications
+          mkdir -p dist-native/out
+          hdiutil create -volname "Piazza Native" -srcfolder dist-native/dmg-stage -ov -format UDZO \
+            "dist-native/out/Piazza-Native_${VERSION}_aarch64-macos.dmg"
+
+      - name: 打包 Windows 原生版 ZIP
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = $env:TAG.TrimStart('v')
+          $stage = 'dist-native\Piazza'
+          New-Item -ItemType Directory -Force "$stage", 'dist-native\out' | Out-Null
+          Copy-Item 'src-native\target\release\piazza-native.exe' "$stage\piazza.exe"
+          Copy-Item 'src-native\target\release\resources' "$stage\resources" -Recurse
+          Compress-Archive -Path $stage -DestinationPath "dist-native\out\Piazza-Native_${version}_x64-windows.zip" -Force
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: dist-native/out/*
+
+  # 等全部平台都传完，上传原生版安装包并生成唯一的一份 latest.json
   publish:
-    needs: build
+    needs: [build, build-native]
+    if: always() && (needs.build.result == 'success' || needs.build-native.result == 'success')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -99,7 +195,33 @@ jobs:
         with:
           node-version: 22
 
-      - run: node scripts/build-latest-json.mjs
+      - name: 下载原生版产物
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: native-*
+          path: native-artifacts
+          merge-multiple: true
+
+      - name: 上传原生版产物到 Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(native-artifacts/*)
+          if [ ${#files[@]} -gt 0 ]; then
+            if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "Piazza $TAG" --notes "Piazza $TAG"
+            fi
+            gh release upload "$TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+          fi
+
+      - name: 生成 Tauri 自动更新清单 latest.json
+        if: needs.build.result == 'success'
+        run: node scripts/build-latest-json.mjs
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.event.inputs.tag || github.ref_name }}

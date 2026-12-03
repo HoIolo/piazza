@@ -12,7 +12,7 @@ pub struct InstructionDoc {
     pub exists: bool,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SkillRecord {
     pub id: String,

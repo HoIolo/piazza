@@ -419,7 +419,23 @@ pub fn terminal_open(
     cols: u16,
     rows: u16,
 ) -> Result<(), String> {
-    state.terminal.open(&app, id, cwd, cols, rows)
+    use base64::Engine as _;
+    use crate::terminal::TerminalEvent;
+    use tauri::Emitter as _;
+    let event_id = id.clone();
+    state.terminal.open(id, cwd, cols, rows, move |event| {
+        match event {
+            TerminalEvent::Output(bytes) => app.emit(
+                "terminal://output",
+                serde_json::json!({
+                    "id": event_id,
+                    "data": base64::engine::general_purpose::STANDARD.encode(bytes),
+                }),
+            ),
+            TerminalEvent::Exit => app.emit("terminal://exit", serde_json::json!({ "id": event_id })),
+        }
+        .is_ok()
+    })
 }
 
 /// 把键盘输入送进终端
@@ -443,3 +459,13 @@ pub fn terminal_resize(
 pub fn terminal_close(state: State<'_, AppState>, id: String) {
     state.terminal.close(&id);
 }
+#[tauri::command]
+pub fn read_attachment(path: String) -> Result<crate::attachments::Attachment, String> {
+    crate::attachments::read_attachment(path)
+}
+
+#[tauri::command]
+pub fn store_attachment(name: String, data: String) -> Result<crate::attachments::Attachment, String> {
+    crate::attachments::store_attachment(name, data)
+}
+

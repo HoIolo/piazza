@@ -1,0 +1,120 @@
+@import '../../design/keyframes/fade-in.css';
+
+.card {
+  display: grid;
+  gap: var(--sp-6);
+  max-width: var(--content-max-w);
+  margin: 0 auto;
+  padding: var(--sp-8) clamp(var(--sp-4), 4cqi, var(--sp-8));
+  background: transparent;
+  animation: fade-in var(--dur-base) var(--ease-out);
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+}
+
+.cardHeader,
+.planMeta,
+.progressCaption,
+.segments {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.cardHeader {
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+}
+
+.planTitle {
+  min-width: 0;
+}
+.planTitle h2 {
+  font-size: var(--fs-settings-title);
+  font-weight: var(--fw-semibold);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.planMeta {
+  flex-wrap: wrap;
+  margin-top: var(--sp-2);
+  color: var(--text-secondary);
+  font-size: var(--fs-desc);
+}
+
+.planMeta > span:last-child {
+  min-width: 0;
+  border-left: 1px solid var(--border-strong);
+  padding-left: var(--sp-2);
+  overflow-wrap: anywhere;
+}
+
+.progress {
+  display: grid;
+  gap: var(--sp-2);
+  padding: var(--sp-3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+  background: var(--bg-sidebar);
+}
+
+.progressCaption {
+  justify-content: space-between;
+  font-size: var(--fs-desc);
+  color: var(--text-secondary);
+}
+
+.progressCaption > span:first-child {
+  color: var(--text-primary);
+  font-weight: var(--fw-medium);
+}
+.segments {
+  gap: var(--sp-1);
+}
+.segments > span {
+  flex: 1;
+  height: var(--sp-1);
+  border-radius: var(--r-pill);
+  background: var(--bg-selected);
+  transition: background var(--dur-base) var(--ease);
+}
+
+.segments > [data-status='succeeded'] {
+  background: var(--diff-add);
+}
+.segments > [data-status='running'] {
+  background: var(--blue-link);
+}
+.segments > [data-status='failed'],
+.segments > [data-status='interrupted'] {
+  background: var(--text-error);
+}
+
+.groupTitle {
+  margin-bottom: var(--sp-3);
+  font-size: var(--fs-body);
+  font-weight: var(--fw-semibold);
+}
+
+.taskList {
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+  background: transparent;
+  box-shadow: var(--shadow-surface);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card,
+  .segments > span {
+    animation: none;
+    transition: none;
+  }
+}

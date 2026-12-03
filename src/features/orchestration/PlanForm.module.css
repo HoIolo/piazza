@@ -1,0 +1,140 @@
+.form {
+  display: grid;
+  gap: var(--sp-5);
+  width: 100%;
+  max-width: var(--content-max-w);
+  margin: 0 auto;
+  padding: var(--sp-8) clamp(var(--sp-4), 4cqi, var(--sp-8));
+}
+
+.form h2 {
+  font-size: var(--fs-settings-title);
+  font-weight: var(--fw-semibold);
+}
+
+.composer {
+  display: grid;
+  gap: var(--sp-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-card);
+  background: var(--bg-input);
+  padding: var(--sp-3);
+  box-shadow: var(--shadow-card);
+  transition: border-color var(--dur-fast) var(--ease);
+}
+
+.composer:focus-within,
+.inputRow:focus-within {
+  border-color: color-mix(in srgb, var(--blue-link) 40%, var(--border-strong));
+}
+
+.composer textarea,
+.inputRow textarea {
+  width: 100%;
+  min-width: 0;
+  background: transparent;
+  color: var(--text-primary);
+  border: 0;
+  outline: none;
+  padding: var(--sp-1);
+  resize: vertical;
+  font: inherit;
+  user-select: text;
+  max-height: 35vh;
+}
+
+.composer textarea::placeholder,
+.inputRow textarea::placeholder {
+  color: var(--text-tertiary);
+}
+
+.composerFooter,
+.composerFooter > span,
+.jobsHeader,
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.composerFooter,
+.jobsHeader {
+  justify-content: space-between;
+}
+.composerFooter > span {
+  color: var(--text-secondary);
+  font-size: var(--fs-code);
+}
+.actions {
+  justify-content: flex-end;
+}
+
+.jobs {
+  display: grid;
+  gap: var(--sp-2);
+}
+
+.jobsHeader h3 {
+  font-size: var(--fs-body);
+  font-weight: var(--fw-medium);
+}
+
+.jobsHeader button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.taskSlot {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition:
+    grid-template-rows var(--dur-base) var(--ease),
+    opacity var(--dur-base) var(--ease);
+}
+
+.taskSlot[data-open='false'] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  margin-top: calc(var(--sp-2) * -1);
+}
+
+@starting-style {
+  .taskSlot[data-open='true'] {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+}
+
+.clip {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.inputRow {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  padding: var(--sp-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-item);
+  background: var(--bg-input);
+  transition: border-color var(--dur-fast) var(--ease);
+}
+
+.inputRow > svg {
+  flex: none;
+  margin-top: var(--sp-1);
+  color: var(--text-secondary);
+}
+
+.inputRow textarea {
+  font-size: var(--fs-desc);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .composer,
+  .taskSlot,
+  .inputRow {
+    transition: none;
+  }
+}

@@ -16,8 +16,11 @@ export function normalizeProjectPath(path: string): string {
  *
  * 取消时返回空数组，调用方不必再分辨 null 与数组两种返回形状。
  */
-export async function pickProjectDirectories(defaultPath?: string): Promise<string[]> {
-  const picked = await open({ directory: true, multiple: true, defaultPath })
+export async function pickProjectDirectories(
+  defaultPath?: string,
+  multiple = true,
+): Promise<string[]> {
+  const picked = await open({ directory: true, multiple, defaultPath })
   if (picked === null) return []
   const list = Array.isArray(picked) ? picked : [picked]
   return [...new Set(list.map(normalizeProjectPath))]

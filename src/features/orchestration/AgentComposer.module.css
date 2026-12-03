@@ -1,0 +1,110 @@
+.composer {
+  flex: none;
+  --composer-inset: clamp(var(--sp-4), 4cqi, var(--sp-8));
+  width: calc(min(100%, var(--agent-content-w)) - var(--composer-inset) * 2);
+  margin: var(--sp-2) auto var(--sp-6);
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r-banner);
+  border: 1px solid var(--border);
+  background: var(--bg-input);
+  box-shadow: var(--shadow-input);
+}
+
+.composer:focus-within {
+  border-color: var(--agent-tint-border);
+}
+
+.target {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  max-width: 100%;
+  margin-bottom: var(--sp-1);
+  padding: var(--sp-1) var(--sp-2);
+  border-radius: var(--r-item);
+  color: var(--agent-accent);
+  background: var(--agent-tint);
+  font-size: var(--fs-desc);
+}
+
+.target span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.target button {
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.composer textarea {
+  display: block;
+  width: 100%;
+  min-height: var(--sp-8);
+  padding: var(--sp-1);
+  resize: none;
+  overflow-y: auto;
+  outline: none;
+  font: inherit;
+  color: inherit;
+}
+
+.composer textarea::placeholder {
+  color: var(--text-tertiary);
+}
+
+.toolbar,
+.context,
+.tools {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.toolbar {
+  justify-content: space-between;
+  margin-top: var(--sp-1);
+}
+
+.context {
+  color: var(--text-secondary);
+  font-size: var(--fs-desc);
+}
+
+.context svg {
+  flex: none;
+}
+
+.toolbar button {
+  font-size: var(--fs-desc);
+}
+
+.toolbar .send {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--sp-8);
+  height: var(--sp-8);
+  border-radius: var(--r-pill);
+  background: var(--agent-accent);
+  color: var(--text-on-dark);
+  transition:
+    background var(--dur-fast) var(--ease),
+    opacity var(--dur-fast) var(--ease);
+}
+
+.toolbar .send:disabled {
+  background: var(--agent-tint);
+  color: var(--agent-accent);
+  opacity: 0.65;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toolbar .send {
+    transition: none;
+  }
+}
