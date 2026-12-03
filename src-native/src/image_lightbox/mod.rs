@@ -7,10 +7,10 @@ mod zoom_menu;
 
 use std::cell::RefCell;
 
-use cpui::{Bitmap, Key, Place, Ui};
+use cpui::{Bitmap, Key, Ui};
 use stage::StageState;
 
-use crate::{chat_ui::motion::ease_out, skin, skin_tokens::motion_factor};
+use crate::{chat_ui::motion::ease_out, skin_tokens::motion_factor};
 
 #[derive(Clone)]
 pub struct LightboxImage {
@@ -76,7 +76,6 @@ pub fn render(ui: &mut Ui<'_>) {
         close();
         return;
     }
-    let (win_w, win_h) = ui.window_size();
     let (index, total, image, zoom, pan) = STATE.with(|c| {
         let s = c.borrow();
         let idx = s.index.min(s.images.len().saturating_sub(1));
@@ -100,32 +99,8 @@ pub fn render(ui: &mut Ui<'_>) {
     {
         let _ = std::fs::write(path, &image.raw_bytes);
     }
-
-    let colors = skin::palette(ui.theme().is_dark());
-    let (fit_scale, draw_w, draw_h, avail_h) =
-        StageState::fit_metrics((win_w, win_h), image.bitmap.size(), total, zoom, alpha);
-    let bg_alpha = if ui.theme().is_dark() { 0.86 } else { 0.84 };
-    let (_, backdrop) = ui
-        .overlay(Place::Exact(0.0, 0.0))
-        .size(win_w, win_h)
-        .opacity(alpha)
-        .disabled(!open)
-        .bg(colors.canvas.alpha(bg_alpha))
-        .children_with_response(|_| {});
-    let (img_x, img_y) = (
-        (win_w - draw_w) * 0.5 + pan.0,
-        72.0 + (avail_h - draw_h) * 0.5 + pan.1,
-    );
-    let (_, img_resp) = ui
-        .overlay(Place::Exact(img_x, img_y))
-        .size(draw_w, draw_h)
-        .rounded(8.0)
-        .opacity(alpha)
-        .disabled(!open)
-        .shadow(32, 8, colors.popover_shadow)
-        .children_with_response(|ui| {
-            ui.image(&image.bitmap).size(draw_w, draw_h).passive();
-        });
+    let (fit_scale, backdrop, img_resp) =
+        StageState::render_layers(ui, &image.bitmap, total, zoom, pan, alpha, open);
     let skip_click = STATE.with(|c| std::mem::take(&mut c.borrow_mut().just_opened));
     if open
         && !skip_click
