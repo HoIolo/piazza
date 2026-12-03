@@ -20,7 +20,8 @@ const CACHE_CAP: usize = 64;
 #[derive(Clone)]
 struct Decoded {
     raw: Vec<u8>,
-    bitmap: Option<Bitmap>,
+    full: Option<Bitmap>,
+    thumb: Option<Bitmap>,
 }
 
 thread_local! {
@@ -38,8 +39,11 @@ fn decode_cached(data: &str) -> Decoded {
         let raw = base64::engine::general_purpose::STANDARD
             .decode(data)
             .unwrap_or_default();
-        let bitmap = Bitmap::from_png(&raw).ok();
-        let entry = Decoded { raw, bitmap };
+        let full = Bitmap::from_png(&raw).ok();
+        let thumb = full
+            .as_ref()
+            .map(|b| image_lightbox::thumb::rounded_cover_thumb(b, 156, 16.0));
+        let entry = Decoded { raw, full, thumb };
         let mut map = cell.borrow_mut();
         if map.len() >= CACHE_CAP {
             map.clear();
@@ -69,19 +73,8 @@ pub fn render(ui: &mut Ui<'_>, images: &[MessageImage]) {
                 .border(1, colors.border_strong)
                 .bg(colors.surface)
                 .children_with_response(|ui| {
-                    if let Some(bmp) = &item.bitmap {
-                        let (w, h) = bmp.size();
-                        let (bw, bh) = (w.max(1) as f32, h.max(1) as f32);
-                        let scale = (INNER_SIZE / bw).max(INNER_SIZE / bh);
-                        ui.row()
-                            .size(INNER_SIZE, INNER_SIZE)
-                            .center()
-                            .rounded(8.0)
-                            .overflow_hidden()
-                            .children(|ui| {
-                                ui.image(bmp)
-                                    .size((bw * scale).round(), (bh * scale).round());
-                            });
+                    if let Some(bmp) = &item.thumb {
+                        ui.image(bmp).size(INNER_SIZE, INNER_SIZE).passive();
                     } else {
                         ui.column().center().gap(4.0).children(|ui| {
                             ui.icon(IconName::Image)
@@ -92,7 +85,7 @@ pub fn render(ui: &mut Ui<'_>, images: &[MessageImage]) {
                         });
                     }
                 });
-            if item.bitmap.is_some() {
+            if item.full.is_some() {
                 if card.hovered() {
                     ui.set_cursor(CursorIcon::Pointer);
                 }
@@ -106,7 +99,7 @@ pub fn render(ui: &mut Ui<'_>, images: &[MessageImage]) {
         let mut gallery = Vec::new();
         let mut target = 0usize;
         for (idx, item) in decoded.into_iter().enumerate() {
-            if let Some(bitmap) = item.bitmap {
+            if let Some(bitmap) = item.full {
                 if idx == clicked_idx {
                     target = gallery.len();
                 }

@@ -1,8 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use cpui::Bitmap;
-
-use super::tray::ComposerImage;
+use super::tray::{ComposerImage, make_image};
 use crate::attachments;
 
 pub(super) fn is_image_path(path: &Path) -> bool {
@@ -24,11 +22,7 @@ pub(super) fn load_paths(paths: Vec<PathBuf>) -> Result<Vec<ComposerImage>, Stri
             if file.data.is_none() {
                 return Err(format!("{} 不是支持的图片。", file.name));
             }
-            Ok(ComposerImage {
-                file,
-                thumb: Bitmap::from_png(&raw).ok(),
-                raw_bytes: raw,
-            })
+            Ok(make_image(file, raw))
         })
         .collect()
 }

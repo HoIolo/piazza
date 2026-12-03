@@ -6,10 +6,10 @@ mod tray;
 use std::path::PathBuf;
 
 use base64::Engine;
-use cpui::{Bitmap, FileDialog, Shortcut, Ui};
+use cpui::{FileDialog, Shortcut, Ui};
 use load::{is_image_path, load_paths};
 use serde_json::{Value, json};
-use tray::{ComposerImage, render_tray};
+use tray::{ComposerImage, make_image, render_tray};
 
 use crate::{
     attachments,
@@ -103,15 +103,10 @@ impl Images {
             self.error = Some(format!("最多添加 {LIMIT} 张图片。"));
             return true;
         }
-        let thumb = Bitmap::from_png(&bytes).ok();
         let b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
         match attachments::store_attachment(name, b64) {
             Ok(file) if file.data.is_some() => {
-                self.files.push(ComposerImage {
-                    file,
-                    thumb,
-                    raw_bytes: bytes,
-                });
+                self.files.push(make_image(file, bytes));
                 self.error = None;
             }
             Ok(file) => self.error = Some(format!("{} 不是支持的图片。", file.name)),

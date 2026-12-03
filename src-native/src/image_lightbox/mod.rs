@@ -1,4 +1,7 @@
 mod stage;
+#[cfg(test)]
+mod tests;
+pub mod thumb;
 mod toolbar;
 mod zoom_menu;
 
@@ -19,6 +22,7 @@ pub struct LightboxImage {
 #[derive(Default)]
 struct State {
     open: bool,
+    just_opened: bool,
     images: Vec<LightboxImage>,
     index: usize,
     stage: StageState,
@@ -40,6 +44,7 @@ pub fn open(images: Vec<LightboxImage>, index: usize) {
         s.index = index.min(images.len() - 1);
         s.images = images;
         s.open = true;
+        s.just_opened = true;
         s.stage.reset();
     });
 }
@@ -119,9 +124,13 @@ pub fn render(ui: &mut Ui<'_>) {
         .disabled(!open)
         .shadow(32, 8, colors.popover_shadow)
         .children_with_response(|ui| {
-            ui.image(&image.bitmap).size(draw_w, draw_h);
+            ui.image(&image.bitmap).size(draw_w, draw_h).passive();
         });
-    if open && STATE.with(|c| c.borrow_mut().stage.handle_input(ui, &backdrop, &img_resp)) {
+    let skip_click = STATE.with(|c| std::mem::take(&mut c.borrow_mut().just_opened));
+    if open
+        && !skip_click
+        && STATE.with(|c| c.borrow_mut().stage.handle_input(ui, &backdrop, &img_resp))
+    {
         close();
     }
     let act = toolbar::render_chrome(
@@ -154,7 +163,12 @@ fn close() {
 fn step_to(index: usize) {
     STATE.with(|c| {
         let mut s = c.borrow_mut();
-        s.index = index;
-        s.stage.reset();
+        (s.index, s.stage) = (
+            index,
+            StageState {
+                zoom: 1.0,
+                ..StageState::default()
+            },
+        );
     });
 }

@@ -8,8 +8,22 @@ use crate::{
 
 pub(super) struct ComposerImage {
     pub file: attachments::Attachment,
+    pub full: Option<Bitmap>,
     pub thumb: Option<Bitmap>,
     pub raw_bytes: Vec<u8>,
+}
+
+pub(super) fn make_image(file: attachments::Attachment, raw_bytes: Vec<u8>) -> ComposerImage {
+    let full = Bitmap::from_png(&raw_bytes).ok();
+    let thumb = full
+        .as_ref()
+        .map(|b| image_lightbox::thumb::rounded_cover_thumb(b, 156, 16.0));
+    ComposerImage {
+        file,
+        full,
+        thumb,
+        raw_bytes,
+    }
 }
 
 pub(super) fn render_tray(files: &mut Vec<ComposerImage>, loading: bool, ui: &mut Ui<'_>) {
@@ -46,7 +60,7 @@ pub(super) fn render_tray(files: &mut Vec<ComposerImage>, loading: bool, ui: &mu
 fn open_gallery(files: &[ComposerImage], clicked_idx: usize) {
     let (mut gallery, mut target) = (Vec::new(), 0usize);
     for (idx, item) in files.iter().enumerate() {
-        if let Some(bitmap) = &item.thumb {
+        if let Some(bitmap) = &item.full {
             if idx == clicked_idx {
                 target = gallery.len();
             }
@@ -64,9 +78,6 @@ fn render_item(ui: &mut Ui<'_>, item: &ComposerImage) -> (bool, bool) {
     let (layout, colors) = (skin::layout(), skin::palette(ui.theme().is_dark()));
     let (mut removed, mut clicked) = (false, false);
     if let Some(bmp) = &item.thumb {
-        let (w, h) = bmp.size();
-        let (bw, bh) = (w.max(1) as f32, h.max(1) as f32);
-        let scale = (78.0 / bw).max(78.0 / bh);
         let (_, card) = ui
             .stack()
             .size(80.0, 80.0)
@@ -75,15 +86,7 @@ fn render_item(ui: &mut Ui<'_>, item: &ComposerImage) -> (bool, bool) {
             .border(1, colors.border_strong)
             .bg(colors.surface)
             .children_with_response(|ui| {
-                ui.row()
-                    .size(78.0, 78.0)
-                    .center()
-                    .rounded(8.0)
-                    .overflow_hidden()
-                    .children(|ui| {
-                        ui.image(bmp)
-                            .size((bw * scale).round(), (bh * scale).round());
-                    });
+                ui.image(bmp).size(78.0, 78.0).passive();
                 ui.row()
                     .w_fill()
                     .h_fill()
