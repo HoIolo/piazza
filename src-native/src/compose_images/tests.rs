@@ -127,3 +127,32 @@ fn pasted_png_user_message_images_and_lightbox_render_cleanly() {
     ctx.frame(&mut target, &mut pv);
     assert!(!image_lightbox::is_open());
 }
+
+#[test]
+fn composer_textarea_keeps_focus_when_image_tray_toggles() {
+    let mut app = fixture(false);
+    let png = include_bytes!("../../../src-tauri/icons/128x128.png").to_vec();
+    app.chat.focus_draft_end = true;
+    let mut pv = Preview(app);
+    let mut ctx = Context::new(skin::theme(false));
+    let mut target = Offscreen::new(1000.0, 640.0, 1.0).unwrap();
+    ctx.frame(&mut target, &mut pv);
+    ctx.frame(&mut target, &mut pv);
+    ctx.input.text.push_str("a");
+    ctx.frame(&mut target, &mut pv);
+    assert_eq!(pv.0.chat.draft, "a");
+
+    // Adding an image toggles the tray from empty -> visible; textarea must keep focus.
+    assert!(pv.0.chat.images.add_png_bytes("image.png".into(), png));
+    ctx.frame(&mut target, &mut pv);
+    ctx.input.text.push_str("b");
+    ctx.frame(&mut target, &mut pv);
+    assert_eq!(pv.0.chat.draft, "ab");
+
+    // Removing the last image toggles tray visible -> empty; textarea must still keep focus.
+    pv.0.chat.images.clear();
+    ctx.frame(&mut target, &mut pv);
+    ctx.input.text.push_str("c");
+    ctx.frame(&mut target, &mut pv);
+    assert_eq!(pv.0.chat.draft, "abc");
+}

@@ -70,32 +70,36 @@ pub fn ui(
                 .bg(palette.input)
                 .when(!dark, |c| c.shadow_md())
                 .children_with_response(|ui| {
-                    chat.images.poll_and_tray(ui, &file_key, busy);
-                    ui.row()
-                        .w_fill()
-                        .pt(14.0)
-                        .pb(layout.small)
-                        .px(layout.gutter)
-                        .children(|ui| {
-                            let before = chat.draft.clone();
-                            let ta = ui
-                                .textarea(&mut chat.draft)
-                                .multiline(rows as u32)
-                                .bare()
-                                .submit_on_enter(slash_q.is_none())
-                                .placeholder(placeholder)
-                                .w_fill()
-                                .response();
-                            chat.images.handle_paste(
-                                ui,
-                                busy,
-                                ta.focused(),
-                                &mut chat.draft,
-                                before,
-                            );
-                            submitted = ta.submitted();
-                            ta_resp = Some(ta);
-                        });
+                    ui.key("composer-images", |ui| {
+                        chat.images.poll_and_tray(ui, &file_key, busy);
+                    });
+                    ui.key("composer-draft", |ui| {
+                        ui.row()
+                            .w_fill()
+                            .pt(14.0)
+                            .pb(layout.small)
+                            .px(layout.gutter)
+                            .children(|ui| {
+                                let before = chat.draft.clone();
+                                let ta = ui
+                                    .textarea(&mut chat.draft)
+                                    .multiline(rows as u32)
+                                    .bare()
+                                    .submit_on_enter(slash_q.is_none())
+                                    .placeholder(placeholder)
+                                    .w_fill()
+                                    .response();
+                                chat.images.handle_paste(
+                                    ui,
+                                    busy,
+                                    ta.focused(),
+                                    &mut chat.draft,
+                                    before,
+                                );
+                                submitted = ta.submitted();
+                                ta_resp = Some(ta);
+                            });
+                    });
                     outcome.trust = composer_toolbar::toolbar(
                         chat,
                         ui,
