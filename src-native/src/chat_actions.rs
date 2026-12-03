@@ -13,9 +13,11 @@ impl Chat {
             return;
         }
         let prompt = std::mem::take(&mut self.draft);
+        let sent_images = self.images.message_images();
         let req = json!({ "type": "prompt", "id": "prompt", "message": prompt, "images": self.images.content() });
         if self.send(req) {
-            (self.error, self.prompt, self.tool) = (None, Some(prompt), None);
+            (self.error, self.prompt, self.prompt_images, self.tool) =
+                (None, Some(prompt), sent_images, None);
             self.ui.start_turn();
             (
                 self.images.clear(),

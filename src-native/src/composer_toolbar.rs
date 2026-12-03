@@ -21,7 +21,7 @@ pub fn toolbar(
 ) -> Option<&'static str> {
     let (layout, colors) = (skin::layout(), skin::palette(ui.theme().is_dark()));
     let (busy, side_chat, compact) = (chat.busy(), chat.is_ephemeral(), width <= 380.0);
-    let model_disabled = !chat.connected || busy || chat.models.is_empty();
+    let model_disabled = !chat.connected || chat.models.is_empty();
     let paused = !side_chat && chat.ui.paused && chat.prompt.is_none();
     let action = match (busy, has_text, paused) {
         (true, true, _) => Primary::Steer,

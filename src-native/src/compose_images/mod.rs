@@ -1,3 +1,4 @@
+mod load;
 #[cfg(test)]
 mod tests;
 mod tray;
@@ -6,12 +7,14 @@ use std::path::PathBuf;
 
 use base64::Engine;
 use cpui::{Bitmap, FileDialog, Shortcut, Ui};
+use load::{is_image_path, load_paths};
 use serde_json::{Value, json};
-use tray::{ComposerImage, is_image_path, render_tray};
+use tray::{ComposerImage, render_tray};
 
 use crate::{
     attachments,
     background::Job,
+    chat_ui::types::MessageImage,
     clipboard_image::{self, ClipboardPayload},
     skin,
 };
@@ -36,8 +39,8 @@ impl Images {
         self.files.clear();
         self.error = None;
     }
-    pub fn can_add(&self, busy: bool) -> bool {
-        !busy && !self.loading() && self.files.len() < LIMIT
+    pub fn can_add(&self, _busy: bool) -> bool {
+        !self.loading() && self.files.len() < LIMIT
     }
 
     pub fn open_picker(&self, ui: &mut Ui<'_>, key: impl std::hash::Hash + Copy) {
@@ -51,6 +54,18 @@ impl Images {
         self.files
             .iter()
             .map(|i| json!({ "type": "image", "mimeType": i.file.mime_type, "data": i.file.data }))
+            .collect()
+    }
+
+    pub fn message_images(&self) -> Vec<MessageImage> {
+        self.files
+            .iter()
+            .filter_map(|i| {
+                Some(MessageImage {
+                    mime_type: i.file.mime_type?.to_owned(),
+                    data: i.file.data.clone()?,
+                })
+            })
             .collect()
     }
 
@@ -70,9 +85,7 @@ impl Images {
             Some(ClipboardPayload::ImagePng { name, bytes }) => self.add_png_bytes(name, bytes),
             Some(ClipboardPayload::Files(paths)) => {
                 let imgs: Vec<PathBuf> = paths.into_iter().filter(|p| is_image_path(p)).collect();
-                if imgs.is_empty() {
-                    false
-                } else {
+                !imgs.is_empty() && {
                     self.queue_paths(ui, imgs);
                     true
                 }
@@ -94,7 +107,11 @@ impl Images {
         let b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
         match attachments::store_attachment(name, b64) {
             Ok(file) if file.data.is_some() => {
-                self.files.push(ComposerImage { file, thumb });
+                self.files.push(ComposerImage {
+                    file,
+                    thumb,
+                    raw_bytes: bytes,
+                });
                 self.error = None;
             }
             Ok(file) => self.error = Some(format!("{} 不是支持的图片。", file.name)),
@@ -109,20 +126,7 @@ impl Images {
         if paths.is_empty() {
             return;
         }
-        self.loading = Some(Job::run(ui.waker(), move || {
-            paths
-                .into_iter()
-                .map(|path| {
-                    let raw = std::fs::read(&path).ok();
-                    let file = attachments::read_attachment(path.to_string_lossy().into_owned())?;
-                    if file.data.is_none() {
-                        return Err(format!("{} 不是支持的图片。", file.name));
-                    }
-                    let thumb = raw.as_deref().and_then(|b| Bitmap::from_png(b).ok());
-                    Ok(ComposerImage { file, thumb })
-                })
-                .collect()
-        }));
+        self.loading = Some(Job::run(ui.waker(), move || load_paths(paths)));
         self.error = None;
     }
 
@@ -147,7 +151,7 @@ impl Images {
         }
         let loading = self.loading();
         if !self.files.is_empty() || loading {
-            render_tray(&mut self.files, loading, ui, busy);
+            render_tray(&mut self.files, loading, ui);
         }
         if let Some(error) = &self.error {
             let color = skin::palette(ui.theme().is_dark()).error;

@@ -22,6 +22,7 @@ pub mod file_change_collect;
 pub mod file_change_rows;
 pub mod format;
 pub mod markdown_table;
+pub mod message_images;
 pub mod motion;
 pub mod process_area;
 pub mod questionnaire;

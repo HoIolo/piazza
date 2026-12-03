@@ -1,8 +1,9 @@
-use cpui::{CursorIcon, IconName, Ui};
+use cpui::{IconName, Ui};
 
 use super::{
     attachments::{render_files, split_prompt_attachments},
     format::format_timestamp,
+    message_images::{self, icon_btn},
     state::UiState,
     types::Message,
     user_edit::render_edit_form,
@@ -43,39 +44,50 @@ pub fn render(
         .gap(layout.tiny)
         .pb(layout.message_gap)
         .children_with_response(|ui| {
-            render_files(ui, &attachments);
-            if editing {
-                outcome = render_edit_form(
-                    ui,
-                    state,
-                    user_index.unwrap_or(0),
-                    &attachments,
-                    inner_width,
-                );
-            } else if !text.is_empty() {
-                ui.column()
-                    .max_w((inner_width * 0.70).max(120.0))
-                    .px(layout.gutter)
-                    .py(10.0)
-                    .rounded(layout.bubble)
-                    .bg(colors.bubble)
-                    .children(|ui| {
-                        ui.text(&text)
-                            .text_size(14.0)
-                            .text_color(colors.primary)
-                            .selectable();
-                    });
-            }
-            if !editing && (can_edit || !text.is_empty()) {
+            let content_max = (inner_width * 0.70).max(120.0);
+            ui.column()
+                .max_w(if editing {
+                    inner_width.min(560.0)
+                } else {
+                    content_max
+                })
+                .items_end()
+                .gap(layout.small)
+                .children(|ui| {
+                    message_images::render(ui, &msg.images);
+                    render_files(ui, &attachments);
+                    if editing {
+                        outcome = render_edit_form(
+                            ui,
+                            state,
+                            user_index.unwrap_or(0),
+                            &attachments,
+                            inner_width,
+                        );
+                    } else if !text.is_empty() {
+                        ui.column()
+                            .max_w(content_max)
+                            .px(layout.gutter)
+                            .py(10.0)
+                            .rounded(layout.bubble)
+                            .bg(colors.bubble)
+                            .children(|ui| {
+                                ui.text(&text)
+                                    .text_size(14.0)
+                                    .text_color(colors.primary)
+                                    .selectable();
+                            });
+                    }
+                });
+            if !editing && (can_edit || !text.is_empty() || !msg.images.is_empty()) {
                 render_actions(
                     ui,
                     state,
                     row_key,
-                    msg.timestamp,
+                    msg,
                     can_edit,
                     user_index,
                     &text,
-                    &msg.text,
                     action_opacity,
                 );
             }
@@ -89,11 +101,10 @@ fn render_actions(
     ui: &mut Ui<'_>,
     state: &mut UiState,
     row_key: &str,
-    timestamp: Option<u64>,
+    msg: &Message,
     can_edit: bool,
     user_index: Option<usize>,
     text: &str,
-    raw_text: &str,
     opacity: f32,
 ) {
     let colors = skin::palette(ui.theme().is_dark());
@@ -105,46 +116,28 @@ fn render_actions(
         .items_center()
         .opacity(opacity)
         .children(|ui| {
-            if let Some(ts) = timestamp.filter(|&t| t > 0) {
+            if let Some(ts) = msg.timestamp.filter(|&t| t > 0) {
                 ui.text(format_timestamp(ts))
                     .text_size(12.0)
                     .text_color(colors.tertiary);
             }
             if can_edit && icon_btn(ui, IconName::Edit, 13.0) {
-                state.editing_user = user_index;
-                state.edit_draft = text.to_owned();
-                state.edit_raw = raw_text.to_owned();
+                (state.editing_user, state.edit_draft, state.edit_raw) =
+                    (user_index, text.to_owned(), msg.text.clone());
             }
-            if !text.is_empty() {
-                let icon = if copied {
-                    IconName::Check
-                } else {
-                    IconName::Copy
-                };
-                if icon_btn(ui, icon, 14.0) {
-                    ui.copy_text(text);
-                    state.mark_copied(copy_id);
-                }
+            if !text.is_empty()
+                && icon_btn(
+                    ui,
+                    if copied {
+                        IconName::Check
+                    } else {
+                        IconName::Copy
+                    },
+                    14.0,
+                )
+            {
+                ui.copy_text(text);
+                state.mark_copied(copy_id);
             }
         });
-}
-
-fn icon_btn(ui: &mut Ui<'_>, icon: IconName, size: f32) -> bool {
-    let colors = skin::palette(ui.theme().is_dark());
-    let (_, resp) = ui
-        .row()
-        .size(24.0, 24.0)
-        .center()
-        .rounded(6.0)
-        .hover(|s| s.bg(colors.hover))
-        .children_with_response(|ui| {
-            ui.icon(icon)
-                .size(size)
-                .text_color(colors.tertiary)
-                .passive();
-        });
-    if resp.hovered() {
-        ui.set_cursor(CursorIcon::Pointer);
-    }
-    resp.clicked()
 }

@@ -550,6 +550,7 @@ function projectNativeMessage({ id, message }) {
   const limit = message.role === 'toolResult' ? 1_600 : 32_000
   const thinkingParts = []
   const segments = []
+  const images = []
   let remaining = limit
   const blocks = typeof message.content === 'string'
     ? [{ type: 'text', text: message.content }]
@@ -559,8 +560,13 @@ function projectNativeMessage({ id, message }) {
       thinkingParts.push(nativeTextPreview(block.thinking, 2_000))
     } else if (block.type === 'toolCall') {
       segments.push(nativeToolCall(block, id, index))
-    } else if (remaining > 0 && (block.type === 'text' || block.type === 'image')) {
-      const raw = block.type === 'text' ? String(block.text ?? '') : '图片附件'
+    } else if (block.type === 'image' && typeof block.data === 'string' && block.data.length > 0) {
+      images.push({
+        mimeType: typeof block.mimeType === 'string' && block.mimeType ? block.mimeType : 'image/png',
+        data: block.data,
+      })
+    } else if (remaining > 0 && block.type === 'text') {
+      const raw = String(block.text ?? '')
       segments.push({ kind: 'text', text: nativeTextPreview(raw, remaining) })
       remaining -= raw.length
     }
@@ -570,6 +576,7 @@ function projectNativeMessage({ id, message }) {
   return {
     role: message.role,
     text: nativeTextPreview(text, limit),
+    ...(images.length > 0 ? { images } : {}),
     ...(thinkingParts.length > 0 ? { thinking: thinkingParts.join('\n\n') } : {}),
     ...(message.role === 'assistant' && { segments }),
     ...(message.toolCallId ? { toolCallId: message.toolCallId } : {}),

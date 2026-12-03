@@ -80,52 +80,47 @@ pub fn render_files(ui: &mut Ui<'_>, files: &[PromptAttachment]) {
     }
     let layout = skin::layout();
     let colors = skin::palette(ui.theme().is_dark());
-    ui.row()
-        .w_fill()
-        .justify_end()
-        .gap(layout.small)
-        .pb(layout.small)
-        .children(|ui| {
-            for file in files {
-                let subtitle = if file.path.is_some() {
-                    "文件".to_owned()
-                } else {
-                    format!("{} 字符", file.content.chars().count())
-                };
-                let (_, card) = ui
-                    .row()
-                    .max_w(240.0)
-                    .p(layout.medium)
-                    .gap(layout.small)
-                    .items_center()
-                    .rounded(layout.card)
-                    .border(1, colors.border)
-                    .hover(|s| s.bg(colors.hover))
-                    .children_with_response(|ui| {
-                        ui.icon(IconName::FileText)
-                            .size(18)
-                            .text_color(colors.secondary)
-                            .passive();
-                        ui.column().gap(2.0).children(|ui| {
-                            ui.text(&file.name)
-                                .text_size(13.0)
-                                .text_color(colors.primary)
-                                .truncate();
-                            ui.text(&subtitle)
-                                .text_size(11.0)
-                                .text_color(colors.tertiary);
-                        });
+    ui.row().justify_end().gap(layout.small).children(|ui| {
+        for file in files {
+            let subtitle = if file.path.is_some() {
+                "文件".to_owned()
+            } else {
+                format!("{} 字符", file.content.chars().count())
+            };
+            let (_, card) = ui
+                .row()
+                .max_w(240.0)
+                .p(layout.medium)
+                .gap(layout.small)
+                .items_center()
+                .rounded(layout.card)
+                .border(1, colors.border)
+                .hover(|s| s.bg(colors.hover))
+                .children_with_response(|ui| {
+                    ui.icon(IconName::FileText)
+                        .size(18)
+                        .text_color(colors.secondary)
+                        .passive();
+                    ui.column().gap(2.0).children(|ui| {
+                        ui.text(&file.name)
+                            .text_size(13.0)
+                            .text_color(colors.primary)
+                            .truncate();
+                        ui.text(&subtitle)
+                            .text_size(11.0)
+                            .text_color(colors.tertiary);
                     });
-                if card.hovered() {
-                    ui.set_cursor(CursorIcon::Pointer);
-                }
-                if card.clicked()
-                    && let Some(path) = &file.path
-                {
-                    let _ = open::that_detached(path);
-                }
+                });
+            if card.hovered() {
+                ui.set_cursor(CursorIcon::Pointer);
             }
-        });
+            if card.clicked()
+                && let Some(path) = &file.path
+            {
+                let _ = open::that_detached(path);
+            }
+        }
+    });
 }
 
 fn extract_tagged_block(s: &str) -> Option<(&str, String, String, &str)> {

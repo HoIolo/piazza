@@ -48,6 +48,7 @@ pub struct Chat {
     pub(crate) timeline_content: Option<crate::timeline::TimelineContent>,
     pub(super) history_positions: HashMap<String, crate::timeline_window::ReadingPosition>,
     pub(super) prompt: Option<String>,
+    pub(super) prompt_images: Vec<crate::chat_ui::types::MessageImage>,
     pub(super) generating: bool,
     pub(crate) refreshing_projects: bool,
     pub(super) cwd: String,

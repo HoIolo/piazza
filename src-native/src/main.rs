@@ -32,6 +32,7 @@ mod context_bar_project;
 mod context_window;
 mod crash_log;
 mod dialogs;
+mod image_lightbox;
 mod markdown;
 mod markdown_blocks;
 mod markdown_code;

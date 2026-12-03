@@ -1,6 +1,13 @@
-use cpui::{App, Context, Offscreen, Shortcut, Ui};
+use base64::Engine;
+use cpui::{App, Bitmap, Context, Key, Offscreen, Shortcut, Ui};
 
-use crate::{skin, visual::Preview, visual_fixture::fixture};
+use crate::{
+    chat_ui::types::{Message, MessageImage},
+    image_lightbox::{self, LightboxImage},
+    skin,
+    visual::Preview,
+    visual_fixture::fixture,
+};
 
 #[test]
 fn focused_textarea_still_sees_raw_paste_shortcut() {
@@ -41,26 +48,82 @@ fn focused_textarea_still_sees_raw_paste_shortcut() {
 }
 
 #[test]
-fn pasted_png_renders_thumbnail_tray_and_builds_payload() {
+fn pasted_png_user_message_images_and_lightbox_render_cleanly() {
     let mut app = fixture(false);
     let png = include_bytes!("../../../src-tauri/icons/128x128.png").to_vec();
-    assert!(app.chat.images.add_png_bytes("image.png".into(), png));
+    assert!(app.chat.images.can_add(true));
+    assert!(
+        app.chat
+            .images
+            .add_png_bytes("image.png".into(), png.clone())
+    );
     assert!(app.chat.images.has_images());
-    let payload = app.chat.images.content();
-    assert_eq!(payload.len(), 1);
-    assert_eq!(payload[0]["mimeType"], "image/png");
+    let b64 = base64::engine::general_purpose::STANDARD.encode(&png);
+    app.chat.messages = vec![
+        Message {
+            role: "user".into(),
+            text: "文件：\"C:\\\\demo\\\\wallpaper.html\"\n\n如图，两边都是黑的，帮我调整一下"
+                .into(),
+            images: vec![MessageImage {
+                mime_type: "image/png".into(),
+                data: b64,
+            }],
+            timestamp: Some(1_733_145_600_000),
+            ..Message::default()
+        },
+        Message {
+            role: "assistant".into(),
+            text: "我先检查 wallpaper.html 的布局与缩放参数。".into(),
+            ..Message::default()
+        },
+    ];
     let mut pv = Preview(app);
-    let mut ctx = Context::new(skin::theme(false));
+    let mut ctx = Context::new(cpui::Theme {
+        motion: 0.0,
+        ..skin::theme(false)
+    });
     let mut target = Offscreen::new(1000.0, 640.0, 1.0).unwrap();
     ctx.frame(&mut target, &mut pv);
     ctx.frame(&mut target, &mut pv);
     if let Some(dir) = std::env::var_os("PIAZZA_NATIVE_PREVIEW") {
         let f = target.snapshot();
         let _ = crate::visual::write_preview(
-            &std::path::Path::new(&dir).join("composer-image-tray.ppm"),
+            &std::path::Path::new(&dir).join("user-msg-images.ppm"),
             f.width,
             f.height,
             &f.pixels,
         );
     }
+
+    let bmp = Bitmap::from_png(&png).unwrap();
+    image_lightbox::open(
+        vec![
+            LightboxImage {
+                name: "image-1.png".into(),
+                bitmap: bmp.clone(),
+                raw_bytes: png.clone(),
+            },
+            LightboxImage {
+                name: "image-2.png".into(),
+                bitmap: bmp,
+                raw_bytes: png,
+            },
+        ],
+        0,
+    );
+    assert!(image_lightbox::is_open());
+    ctx.frame(&mut target, &mut pv);
+    ctx.frame(&mut target, &mut pv);
+    if let Some(dir) = std::env::var_os("PIAZZA_NATIVE_PREVIEW") {
+        let f = target.snapshot();
+        let _ = crate::visual::write_preview(
+            &std::path::Path::new(&dir).join("image-lightbox.ppm"),
+            f.width,
+            f.height,
+            &f.pixels,
+        );
+    }
+    ctx.input.keys.push(Key::Escape);
+    ctx.frame(&mut target, &mut pv);
+    assert!(!image_lightbox::is_open());
 }

@@ -28,6 +28,7 @@ pub fn group_into_exchanges(chat: &Chat) -> Vec<Exchange> {
         all.push(Message {
             role: "user".into(),
             text: prompt.clone(),
+            images: chat.prompt_images.clone(),
             timestamp: chat.ui.turn_started_ms,
             ..Message::default()
         });

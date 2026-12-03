@@ -30,11 +30,19 @@ pub struct ToolDetailsMeta {
     pub deletions: Option<u32>,
 }
 
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct MessageImage {
+    pub mime_type: String,
+    pub data: String,
+}
+
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Message {
     pub role: String,
     pub text: String,
+    pub images: Vec<MessageImage>,
     pub thinking: String,
     pub tools: Vec<ToolSummary>,
     pub segments: Vec<MessageSegment>,

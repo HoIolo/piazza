@@ -121,6 +121,7 @@ impl Chat {
             return;
         }
         (self.generating, self.prompt, self.tool) = (false, None, None);
+        self.prompt_images.clear();
         self.refreshing_projects = true;
         self.thinking_stream.clear();
         self.requests.clear();

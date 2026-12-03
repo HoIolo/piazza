@@ -110,6 +110,7 @@ impl Piazza {
             ui.overlay(Place::Exact(x, 0.0))
                 .children(|ui| crate::topbar::workspace_controls::render(self, ui));
         }
+        crate::image_lightbox::render(ui);
         if cw > 0.0 {
             let x = (ui.window_size().0 - cw).max(0.0);
             ui.overlay(Place::Exact(x, 0.0))

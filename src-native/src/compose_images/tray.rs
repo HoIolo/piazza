@@ -1,32 +1,20 @@
-use std::path::Path;
-
 use cpui::{Bitmap, CursorIcon, IconName, Ui};
 
-use crate::{attachments, skin};
-
-pub(super) fn is_image_path(path: &Path) -> bool {
-    path.is_file()
-        && path.extension().and_then(|e| e.to_str()).is_some_and(|e| {
-            matches!(
-                e.to_ascii_lowercase().as_str(),
-                "png" | "jpg" | "jpeg" | "gif" | "webp"
-            )
-        })
-}
+use crate::{
+    attachments,
+    image_lightbox::{self, LightboxImage},
+    skin,
+};
 
 pub(super) struct ComposerImage {
     pub file: attachments::Attachment,
     pub thumb: Option<Bitmap>,
+    pub raw_bytes: Vec<u8>,
 }
 
-pub(super) fn render_tray(
-    files: &mut Vec<ComposerImage>,
-    loading: bool,
-    ui: &mut Ui<'_>,
-    busy: bool,
-) {
+pub(super) fn render_tray(files: &mut Vec<ComposerImage>, loading: bool, ui: &mut Ui<'_>) {
     let (layout, colors) = (skin::layout(), skin::palette(ui.theme().is_dark()));
-    let mut remove = None;
+    let (mut remove, mut preview) = (None, None);
     ui.flow()
         .w_fill()
         .pt(layout.medium)
@@ -35,8 +23,11 @@ pub(super) fn render_tray(
         .gap(layout.small)
         .children(|ui| {
             for (index, item) in files.iter().enumerate() {
-                if render_item(ui, item, busy) {
+                let (rm, clicked) = render_item(ui, item);
+                if rm {
                     remove = Some(index);
+                } else if clicked {
+                    preview = Some(index);
                 }
             }
             if loading {
@@ -47,26 +38,47 @@ pub(super) fn render_tray(
         });
     if let Some(index) = remove {
         files.remove(index);
+    } else if let Some(clicked_idx) = preview {
+        open_gallery(files, clicked_idx);
     }
 }
 
-fn render_item(ui: &mut Ui<'_>, item: &ComposerImage, busy: bool) -> bool {
+fn open_gallery(files: &[ComposerImage], clicked_idx: usize) {
+    let (mut gallery, mut target) = (Vec::new(), 0usize);
+    for (idx, item) in files.iter().enumerate() {
+        if let Some(bitmap) = &item.thumb {
+            if idx == clicked_idx {
+                target = gallery.len();
+            }
+            gallery.push(LightboxImage {
+                name: item.file.name.clone(),
+                bitmap: bitmap.clone(),
+                raw_bytes: item.raw_bytes.clone(),
+            });
+        }
+    }
+    image_lightbox::open(gallery, target);
+}
+
+fn render_item(ui: &mut Ui<'_>, item: &ComposerImage) -> (bool, bool) {
     let (layout, colors) = (skin::layout(), skin::palette(ui.theme().is_dark()));
-    let mut removed = false;
+    let (mut removed, mut clicked) = (false, false);
     if let Some(bmp) = &item.thumb {
         let (w, h) = bmp.size();
         let (bw, bh) = (w.max(1) as f32, h.max(1) as f32);
-        let scale = (74.0 / bw).max(74.0 / bh);
-        ui.stack()
-            .size(76.0, 76.0)
+        let scale = (78.0 / bw).max(78.0 / bh);
+        let (_, card) = ui
+            .stack()
+            .size(80.0, 80.0)
             .p(1.0)
-            .rounded(layout.card)
-            .border(1, colors.border)
+            .rounded(10.0)
+            .border(1, colors.border_strong)
             .bg(colors.surface)
-            .children(|ui| {
+            .children_with_response(|ui| {
                 ui.row()
-                    .size(74.0, 74.0)
+                    .size(78.0, 78.0)
                     .center()
+                    .rounded(8.0)
                     .overflow_hidden()
                     .children(|ui| {
                         ui.image(bmp)
@@ -87,7 +99,6 @@ fn render_item(ui: &mut Ui<'_>, item: &ComposerImage, busy: bool) -> bool {
                             .bg(colors.surface)
                             .border(1, colors.border)
                             .hover(|s| s.bg(colors.hover))
-                            .disabled(busy)
                             .children_with_response(|ui| {
                                 ui.icon(IconName::Close)
                                     .size(11)
@@ -97,11 +108,13 @@ fn render_item(ui: &mut Ui<'_>, item: &ComposerImage, busy: bool) -> bool {
                         if btn.hovered() {
                             ui.set_cursor(CursorIcon::Pointer);
                         }
-                        if btn.clicked() {
-                            removed = true;
-                        }
+                        removed = btn.clicked();
                     });
             });
+        if card.hovered() {
+            ui.set_cursor(CursorIcon::Pointer);
+        }
+        clicked = !removed && card.clicked();
     } else {
         ui.row()
             .px(layout.small)
@@ -116,18 +129,14 @@ fn render_item(ui: &mut Ui<'_>, item: &ComposerImage, busy: bool) -> bool {
                     .text_color(colors.secondary)
                     .passive();
                 ui.text(&item.file.name).text_size(12.0);
-                if ui
+                removed = ui
                     .button("移除")
                     .icon(IconName::Close)
                     .icon_only()
                     .small()
                     .ghost()
-                    .disabled(busy)
-                    .clicked()
-                {
-                    removed = true;
-                }
+                    .clicked();
             });
     }
-    removed
+    (removed, clicked)
 }
