@@ -23,6 +23,8 @@
   color: var(--text-activity);
   text-align: left;
   cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
   transition: color var(--dur-fast) var(--ease);
 }
 

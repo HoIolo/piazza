@@ -25,6 +25,8 @@
   overflow-y: auto;
   padding: var(--sp-3) var(--sp-4);
   overscroll-behavior: contain;
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 /* 空态要真正居中：内容撑满高度，再由 place-content 居中 */
@@ -43,6 +45,8 @@
   gap: var(--sp-2);
   max-width: 260px;
   text-align: center;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .welcomeIcon {

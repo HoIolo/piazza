@@ -4,6 +4,8 @@
  */
 .statusRow {
   margin-bottom: var(--message-gap);
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .statusRow[data-waiting='true'] {

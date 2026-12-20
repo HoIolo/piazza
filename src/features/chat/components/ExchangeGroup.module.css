@@ -36,6 +36,11 @@
   gap: var(--message-gap);
 }
 
-.processWrap[data-expanded='true']:has(+ article) .process {
+.processWrap[data-expanded='true']:has(+ *) .process {
   padding-bottom: var(--message-gap);
+}
+
+/* 引导消息在末尾时还没进入过程区，只有过程区内部由 grid gap 分隔。 */
+.group > article:not(:empty) + div {
+  margin-top: var(--message-gap);
 }

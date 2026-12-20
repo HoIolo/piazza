@@ -9,6 +9,8 @@
   corner-shape: var(--corner-shape-card);
   background: var(--bg-surface);
   overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
   animation: rise-in var(--dur-slow) var(--ease-out);
 }
 

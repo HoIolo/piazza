@@ -26,6 +26,8 @@
   gap: 2px;
   margin-left: -4px;
   font-weight: var(--fw-normal);
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .action {

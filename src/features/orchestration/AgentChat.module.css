@@ -134,6 +134,8 @@
 .status {
   color: var(--text-secondary);
   font-size: var(--fs-desc);
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .messages {
@@ -145,6 +147,8 @@
   margin-inline: auto;
   padding: var(--sp-8) clamp(var(--sp-4), 4cqi, var(--sp-8)) var(--sp-6);
   line-height: 1.65;
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 .messages[data-empty='true'] {
@@ -205,6 +209,8 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--sp-2);
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .suggestions button {
