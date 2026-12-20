@@ -123,6 +123,8 @@
   --fs-brand: 20px;
   --fs-hero: 32px;
   --fs-settings-title: 28px;
+  --fs-settings-page: 24px;
+  --fs-settings-section: 16px;
   --fs-section: 17px;
   --fs-code: 12px; /* --codex-chat-code-font-size: var(--text-sm) = 12px */
 
@@ -212,6 +214,11 @@
   --dur-spin: 0.7s;
   --dur-skeleton: 1.4s;
   --dur-shimmer: 2s;
+  --dur-mascot-frame: 40ms;
+  --dur-mascot-rest: 4000ms;
+  --pet-height: 52px;
+  --pet-overhang: 8px;
+  --pet-inset: 28px;
 
   /* 骨架屏微光 */
   --skeleton-base: #ededed;

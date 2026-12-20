@@ -17,60 +17,57 @@
 }
 
 .mascot {
-  color: var(--text-secondary);
-  display: block;
   flex: none;
   width: clamp(68px, 13vh, 100px);
-  height: auto;
+  aspect-ratio: 1;
+  padding: 0;
   margin-bottom: var(--sp-6);
-  animation: rise-in var(--dur-slow) var(--ease-out);
+  border: none;
+  border-radius: var(--r-pill);
+  background: transparent url('../../../assets/mascot/idle.png') no-repeat 0 0 / auto 100%;
+  cursor: pointer;
+  animation: panda-idle calc(var(--dur-mascot-rest) + 20 * var(--dur-mascot-frame)) steps(19)
+    infinite;
 }
 
-.waveArm {
-  transform-origin: 54px 65px;
-  animation: mascot-wave 4.8s ease-in-out infinite;
+.mascot[data-action='wave'] {
+  background-image: url('../../../assets/mascot/wave.png');
+  animation: panda-wave calc(30 * var(--dur-mascot-frame)) steps(29);
 }
 
-.waveMarks {
-  opacity: 0;
-  animation: mascot-wave-marks 4.8s ease-in-out infinite;
+.mascot[data-action='hop'] {
+  background-image: url('../../../assets/mascot/hop.png');
+  animation: panda-hop calc(25 * var(--dur-mascot-frame)) steps(24);
 }
 
-@keyframes mascot-wave {
+/* Each strip starts and ends at rest. Hold the first pose between blinks. */
+@keyframes panda-idle {
   0%,
-  15%,
-  40%,
+  83.3333% {
+    background-position-x: 0;
+  }
   100% {
-    transform: rotate(0deg);
-  }
-  21%,
-  32% {
-    transform: rotate(-13deg);
-  }
-  26%,
-  36% {
-    transform: rotate(6deg);
+    background-position-x: 100%;
   }
 }
 
-@keyframes mascot-wave-marks {
-  0%,
-  15%,
-  38%,
-  100% {
-    opacity: 0;
+@keyframes panda-wave {
+  to {
+    background-position-x: 100%;
   }
-  22%,
-  32% {
-    opacity: 0.75;
+}
+
+@keyframes panda-hop {
+  to {
+    background-position-x: 100%;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .mascot,
-  .waveArm,
-  .waveMarks {
+  .mascot[data-action] {
     animation: none;
+    background-image: url('../../../assets/mascot/rest.png');
+    cursor: default;
   }
 }
 

@@ -1,0 +1,100 @@
+.perch {
+  position: absolute;
+  right: var(--pet-inset);
+  bottom: calc(100% - var(--pet-overhang));
+  height: var(--pet-height);
+  aspect-ratio: 2;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(var(--pet-overhang));
+  transition:
+    opacity var(--dur-base) var(--ease),
+    transform var(--dur-base) var(--ease-out),
+    visibility 0s var(--dur-base);
+}
+
+/* The composer box follows checklists and queued messages when either is present. */
+:first-child > .perch[data-visible='true'] {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition-delay: 0s;
+}
+
+.pet,
+.sprite {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: none;
+  border-radius: var(--r-pill);
+  background: transparent;
+}
+
+.pet {
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.sprite {
+  background-repeat: no-repeat;
+  background-size: auto 100%;
+  pointer-events: none;
+}
+
+.sprite[data-action='rest'] {
+  background-image: url('../../../assets/mascot/pet-rest.png');
+}
+
+.sprite[data-action='idle'] {
+  --frames: 20;
+  background-image: url('../../../assets/mascot/pet-idle.png');
+}
+
+.sprite[data-action='type'] {
+  --frames: 14;
+  background-image: url('../../../assets/mascot/pet-type.png');
+}
+
+.sprite[data-action='watch'] {
+  --frames: 24;
+  background-image: url('../../../assets/mascot/pet-watch.png');
+}
+
+.sprite[data-action='love'] {
+  --frames: 30;
+  background-image: url('../../../assets/mascot/pet-love.png');
+}
+
+.sprite[data-action='sleep'] {
+  --frames: 32;
+  --pace: 3;
+  background-image: url('../../../assets/mascot/pet-sleep.png');
+}
+
+.sprite[data-action='joy'] {
+  --frames: 22;
+  background-image: url('../../../assets/mascot/pet-joy.png');
+}
+
+.sprite:not([data-action='rest']) {
+  animation: play calc(var(--dur-mascot-frame) * var(--frames) * var(--pace, 1))
+    steps(calc(var(--frames) - 1)) both;
+}
+
+@keyframes play {
+  to {
+    background-position-x: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .perch,
+  .sprite:not([data-action='rest']) {
+    animation: none;
+    transition: none;
+    pointer-events: none;
+  }
+}

@@ -7,6 +7,7 @@ import { ComposerToolbar, type PrimaryAction } from './components/ComposerToolba
 import { ContextBar } from './components/ContextBar'
 import type { DraftAttachment } from '@/shared/api/attachments'
 import { ComposerInput } from './components/ComposerInput'
+import { ComposerPet } from './components/ComposerPet'
 import { useSlashMenu } from './hooks/useSlashMenu'
 import { useAttachments } from './hooks/useAttachments'
 import { useComposerSubmit } from './hooks/useComposerSubmit'
@@ -102,14 +103,14 @@ export function Composer({ projectName, branch, showContextBar }: ComposerProps)
         className={styles.box}
         data-dragging={attachments.dragging}
         onDragOver={(event) => {
-          if (event.dataTransfer.types.includes('Files')) {
-            event.preventDefault()
-            attachments.setDragging(true)
-          }
+          if (!event.dataTransfer.types.includes('Files')) return
+          event.preventDefault()
+          attachments.setDragging(true)
         }}
         onDragLeave={() => attachments.setDragging(false)}
         onDrop={attachments.drop}
       >
+        <ComposerPet home={showContextBar} panel={panel.open} slash={slash.open} />
         <AttachmentTray
           files={attachments.files}
           reading={attachments.reading}

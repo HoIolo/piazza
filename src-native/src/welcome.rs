@@ -1,6 +1,12 @@
-use std::{path::Path, sync::OnceLock};
+mod mascot;
+pub(crate) mod pet;
+mod sprites;
+#[cfg(test)]
+mod tests;
 
-use cpui::{Bitmap, CursorIcon, IconName, Rect, Sizing, Ui};
+use std::path::Path;
+
+use cpui::{CursorIcon, IconName, Rect, Sizing, Ui};
 
 use crate::{app::Piazza, skin};
 
@@ -39,9 +45,8 @@ pub fn ui(app: &mut Piazza, ui: &mut Ui<'_>, width: f32) {
         .justify_center()
         .gap(layout.large)
         .children(|ui| {
-            if let Some(image) = mascot(theme.is_dark()) {
-                ui.image(image).size(mascot_size, mascot_size);
-            }
+            let visible = !app.settings.open && !crate::dialogs::covered(ui);
+            mascot::show(ui, mascot_size, visible);
             hero_title(ui, project.as_deref(), palette.primary);
             if project.is_none() {
                 if ui
@@ -113,21 +118,4 @@ fn hero_title(ui: &mut Ui<'_>, project: Option<&str>, color: cpui::Color) {
             });
             ui.title("内开发什么？").font_normal();
         });
-}
-
-fn mascot(dark: bool) -> Option<&'static Bitmap> {
-    static LIGHT: OnceLock<Option<Bitmap>> = OnceLock::new();
-    static DARK: OnceLock<Option<Bitmap>> = OnceLock::new();
-    let (slot, bytes) = if dark {
-        (
-            &DARK,
-            include_bytes!("../assets/welcome-dark.png").as_slice(),
-        )
-    } else {
-        (
-            &LIGHT,
-            include_bytes!("../assets/welcome-light.png").as_slice(),
-        )
-    };
-    slot.get_or_init(|| Bitmap::from_png(bytes).ok()).as_ref()
 }
