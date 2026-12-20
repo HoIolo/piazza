@@ -100,11 +100,9 @@ interface WritersOptions {
 /**
  * 写入器：串行落盘、回写权威值、给「已保存」一个 1.8s 的展示窗口。
  *
- * 单独一层是因为它要读四个 ref/state 再返回三个回调，
- * 混在主 hook 里会把「读一次配置」和「怎么保存」两件事搅在一起。
+ * 保存时保留仍在排队的较新更改，避免旧请求的回读结果覆盖新值。
  */
-function useSettingsWriters({
-  settings,
+function usePersistSettings({
   latestRef,
   queueRef,
   timerRef,
@@ -113,31 +111,45 @@ function useSettingsWriters({
   setSaved,
   setError,
 }: WritersOptions) {
-  const persist = useCallback(
-    (next: PiSettings) => {
+  return useCallback(
+    (next: PiSettings, rsiOnly = false) => {
+      const previous = latestRef.current
       latestRef.current = next
       setSettings(next)
       setSaving(true)
+      setSaved(false)
       setError(null)
-      queueRef.current = queueRef.current.then(async () => {
+      const save: Promise<void> = queueRef.current.then(async () => {
         try {
-          const written = await writeAppSettings(next)
-          void refreshRuntimeAfterSave()
+          // RSI 在每轮开始读取，切换不需要刷新模型或重连。
+          const written = await writeAppSettings(rsiOnly ? { rsiEnabled: next.rsiEnabled } : next)
+          if (!rsiOnly) void refreshRuntimeAfterSave()
+          if (queueRef.current !== save) return
           latestRef.current = written
           setSettings(written)
           flashSaved(timerRef, setSaved)
         } catch (e: unknown) {
+          if (queueRef.current !== save) return
+          if (rsiOnly) {
+            latestRef.current = previous
+            setSettings(previous)
+          }
           setError(errorMessage(e))
-        } finally {
-          setSaving(false)
         }
+        setSaving(false)
       })
+      queueRef.current = save
     },
     [latestRef, queueRef, setError, setSaved, setSaving, setSettings, timerRef],
   )
+}
 
+function useSettingsWriters(options: WritersOptions) {
+  const { settings, latestRef } = options
+  const persist = usePersistSettings(options)
   const update = useCallback(
-    (path: string, next: unknown) => persist(setDeep(latestRef.current, path, next)),
+    (path: string, next: unknown) =>
+      persist(setDeep(latestRef.current, path, next), path === 'rsiEnabled'),
     [persist, latestRef],
   )
   const updateMany = useCallback(

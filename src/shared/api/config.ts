@@ -40,6 +40,7 @@ export interface ModelsConfig {
 
 /** pi 的 settings.json */
 export interface PiSettings {
+  rsiEnabled?: boolean
   packages?: string[]
   theme?: string
   defaultProvider?: string

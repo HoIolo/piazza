@@ -11,6 +11,7 @@ import { PackagesSection } from '../sections/PackagesSection'
 import { ShortcutsSection } from '../sections/ShortcutsSection'
 import { SkillsSection } from '../sections/SkillsSection'
 import { SystemSection } from '../sections/SystemSection'
+import { UtilitiesSection } from '../sections/UtilitiesSection'
 
 export interface SectionContentProps {
   id: SectionId
@@ -19,6 +20,7 @@ export interface SectionContentProps {
 
 const SECTION_RENDERERS: Record<SectionId, (settings: AppSettingsHandle) => ReactElement> = {
   appearance: (settings) => <AppearanceSection settings={settings} />,
+  utilities: (settings) => <UtilitiesSection settings={settings} />,
   models: () => <ModelsSection />,
   instructions: () => <InstructionsSection />,
   memory: (settings) => <MemorySection settings={settings} />,

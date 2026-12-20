@@ -9,11 +9,13 @@ import {
   Monitor,
   Palette,
   Server,
+  Wrench,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
 export type SectionId =
   | 'appearance'
+  | 'utilities'
   | 'models'
   | 'instructions'
   | 'memory'
@@ -63,6 +65,13 @@ export const SECTION_GROUPS: SectionGroup[] = [
         subtitle: 'Piazza 全局与聊天编辑快捷键一览',
         icon: Keyboard,
         keywords: ['键盘', '快捷键', '命令面板', 'shortcut'],
+      },
+      {
+        id: 'utilities',
+        label: '实用性功能',
+        subtitle: '按需开启辅助功能，设置适用于所有项目',
+        icon: Wrench,
+        keywords: ['实用功能', '实验性功能', 'rsi', '经验', '影子模式', '编码', '定位', '修改', '验证'],
       },
     ],
   },
