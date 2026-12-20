@@ -2,6 +2,10 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
 import { parseArgs } from 'node:util'
+import { codingExtension } from './coding-extension.mjs'
+import { nativeHistoryReply, nativeImageReply } from './native-history.mjs'
+import { isNativeImage } from './native-images.mjs'
+import { installNativeResume } from './native-resume.mjs'
 
 /*
  * 在任何模块改写 process.stdout.write 之前，先把真正的 stdout 写入函数留下来。
@@ -263,7 +267,7 @@ async function runSession() {
       getSession: () => currentSession,
       settingsManager,
     })
-    const extraExtensions = []
+    const extraExtensions = [pi => codingExtension(pi, () => currentSession)]
     if (ocuMod) extraExtensions.push(ocuMod.createComputerUseExtension())
     extraExtensions.push(contextWindowExtension)
     if (memoryMod) {
@@ -346,6 +350,8 @@ function findCustomHandler(type) {
   switch (type) {
     case 'get_native_history':
       return respondNativeHistory
+    case 'get_native_image':
+      return respondNativeImage
     case 'refresh_models':
       return respondModelRefresh
     case 'rewind_before':
@@ -404,6 +410,9 @@ function createInMemorySession(cwd, sourcePath) {
  * 代理 process.stdin.on('data', ...) 截获自定义命令，其余行原样转发给 runRpcMode。
  */
 function installCustomCommands(runtime) {
+  const switchSession = installNativeResume(SessionManager, runtime, () => {
+    if (!runtime.session?.isStreaming && !runtime.session?.isCompacting) scheduleIdleGc()
+  })
   const origOn = process.stdin.on.bind(process.stdin)
   const origOff = process.stdin.off.bind(process.stdin)
   const origRemove = process.stdin.removeListener.bind(process.stdin)
@@ -415,8 +424,17 @@ function installCustomCommands(runtime) {
     const decoder = new StringDecoder('utf8')
     let buffer = ''
     const forward = (line) => {
+      if (line.includes('"switch_session"')) {
+        let command
+        try { command = JSON.parse(line) } catch { /* handled by Pi below */ }
+        if (command?.type === 'switch_session' && typeof command.sessionPath === 'string' &&
+          Object.hasOwn(command, 'ifRevision')) {
+          return switchSession(command, () => listener(line + '\n'))
+        }
+      }
       if (
         line.includes('"get_native_history"') ||
+        line.includes('"get_native_image"') ||
         line.includes('"refresh_models"') ||
         line.includes('"rewind_before"') ||
         line.includes('"get_branch_fork_messages"') ||
@@ -479,35 +497,17 @@ function sendRpcReply(command, body) {
   )
 }
 
-/** Native chat reads the active branch without serializing images or large tool results. */
 function respondNativeHistory(runtime, command) {
   try {
-    const messages = runtime.session.sessionManager.getBranch()
-      .filter(({ type, message }) => type === 'message' &&
-        ['user', 'assistant', 'toolResult'].includes(message?.role))
-    if (command.all === true) {
-      sendRpcReply(command, {
-        success: true,
-        data: { messages: messages.map(projectNativeMessage), before: null },
-      })
-      return
-    }
-    const end = command.before == null
-      ? messages.length
-      : messages.findIndex(({ id }) => id === command.before)
-    if (end < 0) {
-      sendRpcReply(command, { success: false, error: '会话分支已更新，请重新打开历史。' })
-      return
-    }
-    const limit = Number.isInteger(command.limit) ? Math.max(1, Math.min(command.limit, 60)) : 40
-    const start = Math.max(0, end - limit)
-    sendRpcReply(command, {
-      success: true,
-      data: {
-        messages: messages.slice(start, end).map(projectNativeMessage),
-        before: start > 0 ? messages[start].id : null,
-      },
-    })
+    sendRpcReply(command, nativeHistoryReply(runtime.session.sessionManager, command, projectNativeMessage))
+  } catch (error) {
+    sendRpcReply(command, { success: false, error: formatFatalError(error) })
+  }
+}
+
+function respondNativeImage(runtime, command) {
+  try {
+    sendRpcReply(command, nativeImageReply(runtime.session.sessionManager, command))
   } catch (error) {
     sendRpcReply(command, { success: false, error: formatFatalError(error) })
   }
@@ -546,7 +546,7 @@ function nativeToolCall(block, id, index) {
   }
 }
 
-function projectNativeMessage({ id, message }) {
+function projectNativeMessage({ entry: { id, message }, steered }) {
   const limit = message.role === 'toolResult' ? 1_600 : 32_000
   const thinkingParts = []
   const segments = []
@@ -560,14 +560,22 @@ function projectNativeMessage({ id, message }) {
       thinkingParts.push(nativeTextPreview(block.thinking, 2_000))
     } else if (block.type === 'toolCall') {
       segments.push(nativeToolCall(block, id, index))
-    } else if (block.type === 'image' && typeof block.data === 'string' && block.data.length > 0) {
+    } else if (isNativeImage(block)) {
       images.push({
         mimeType: typeof block.mimeType === 'string' && block.mimeType ? block.mimeType : 'image/png',
         data: block.data,
       })
     } else if (remaining > 0 && block.type === 'text') {
       const raw = String(block.text ?? '')
-      segments.push({ kind: 'text', text: nativeTextPreview(raw, remaining) })
+      // Keep phase metadata for native history without forwarding opaque provider signatures.
+      const phase = block.phase ?? message.phase
+      const signature = block.textSignature
+      const segment = { kind: 'text', text: nativeTextPreview(raw, remaining) }
+      if (typeof phase === 'string') segment.phase = phase
+      else if (typeof signature === 'string' && signature.startsWith('{') && signature.length <= 1024) {
+        segment.textSignature = signature
+      }
+      segments.push(segment)
       remaining -= raw.length
     }
   }
@@ -584,6 +592,7 @@ function projectNativeMessage({ id, message }) {
     ...(message.errorMessage ? { errorMessage: nativeTextPreview(message.errorMessage, 2_000) } : {}),
     ...(message.stopReason ? { stopReason: message.stopReason } : {}),
     ...(message.isError ? { isError: true } : {}),
+    ...(steered ? { steered: true } : {}),
     ...(details && {
       details: {
         diff: typeof details.diff === 'string' ? nativeTextPreview(details.diff, 8_000) : '',

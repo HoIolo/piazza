@@ -1,6 +1,6 @@
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashMap};
-use std::io::{BufRead, BufReader, Read};
+use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
@@ -13,8 +13,8 @@ use serde::Serialize;
 /// 这里改成逐行流式读（与 pi 的 buildSessionInfo 一致），窗口只限制总量。
 const TITLE_SCAN_BYTES: usize = 1024 * 1024;
 
-/// 用户显式改名写在文件尾部，单独从末尾倒着找，避免为了一个名字扫全文。
-const TAIL_BYTES: usize = 64 * 1024;
+#[path = "session_names.rs"]
+mod session_names;
 
 /// 侧栏单条会话
 #[derive(Debug, Serialize)]
@@ -56,6 +56,12 @@ pub struct SessionSnapshot {
 /// 的真实 cwd 其实是 `/Users/haha/Desktop/xinlian/h5-live-streaming`
 /// （两级目录），反解会得到错误路径。真实 cwd 只能从文件头里读。
 pub fn scan() -> Result<Vec<ProjectGroup>, String> {
+    scan_with_initial_project(|_| {})
+}
+
+/// Sorting needs the session headers only. The native app can start Pi for the
+/// selected workspace while the sidebar checks full files for renamed sessions.
+pub fn scan_with_initial_project(initial: impl FnOnce(&str)) -> Result<Vec<ProjectGroup>, String> {
     let root = crate::data_dir::sessions_dir()?;
 
     if !root.exists() {
@@ -102,7 +108,21 @@ pub fn scan() -> Result<Vec<ProjectGroup>, String> {
         group.latest_ms = group.sessions.first().map_or(0, |s| s.created_ms);
     }
     result.sort_by_key(|g| Reverse(g.latest_ms));
+    if let Some(first) = result.first() {
+        initial(&first.cwd);
+    }
+    for group in &mut result {
+        for session in &mut group.sessions {
+            resolve_session_title(session);
+        }
+    }
     Ok(result)
+}
+
+fn resolve_session_title(session: &mut SessionMeta) {
+    if let Some(name) = session_names::latest(Path::new(&session.path), &session.id) {
+        session.title = truncate_title(&name);
+    }
 }
 
 /// 把一条会话移进废纸篓。
@@ -560,11 +580,7 @@ fn parse_session_head(path: &PathBuf) -> Option<(String, SessionMeta)> {
         }
     }
 
-    // 改名发生在会话中途，只可能在文件尾部，单独倒着找一次
-    let explicit_name = read_session_name(path);
-    let title = explicit_name
-        .or(first_user_text)
-        .unwrap_or_else(|| "新对话".to_string());
+    let title = first_user_text.unwrap_or_else(|| "新对话".to_string());
 
     Some((
         cwd?,
@@ -630,33 +646,6 @@ fn is_leap(year: i64) -> bool {
     (year % 4 == 0 && year % 100 != 0) || year % 400 == 0
 }
 
-/// 从文件尾部倒着找最后一次 `session_info` 的命名。
-///
-/// 取最后一次而不是第一次：用户可能改过好几次名字，也可能显式清空过。
-fn read_session_name(path: &PathBuf) -> Option<String> {
-    use std::io::{Seek, SeekFrom};
-
-    let mut file = std::fs::File::open(path).ok()?;
-    let size = file.metadata().ok()?.len();
-    let start = size.saturating_sub(TAIL_BYTES as u64);
-    file.seek(SeekFrom::Start(start)).ok()?;
-    let mut tail = String::new();
-    file.read_to_string(&mut tail).ok()?;
-
-    let mut lines: Vec<&str> = tail.lines().collect();
-    // 从中间截断时第一行是残的，跳过它
-    if start > 0 && !lines.is_empty() {
-        lines.remove(0);
-    }
-    lines.iter().rev().find_map(|line| {
-        let entry = serde_json::from_str::<serde_json::Value>(line).ok()?;
-        if entry.get("type")?.as_str()? != "session_info" {
-            return None;
-        }
-        let name = entry.get("name")?.as_str()?.trim();
-        (!name.is_empty()).then(|| name.to_string())
-    })
-}
 
 /// 从 message 条目里取用户消息的纯文本。content 可能是字符串或内容块数组。
 fn extract_user_text(entry: &serde_json::Value) -> Option<String> {
@@ -826,7 +815,8 @@ mod tests {
         }
         drop(file);
 
-        let (_, meta) = super::parse_session_head(&path).expect("应能解析");
+        let (_, mut meta) = super::parse_session_head(&path).expect("应能解析");
+        super::resolve_session_title(&mut meta);
         assert_eq!(meta.title, "修复登录重定向");
         std::fs::remove_dir_all(&dir).unwrap();
     }
