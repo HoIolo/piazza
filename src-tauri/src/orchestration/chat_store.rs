@@ -1,10 +1,14 @@
 use rusqlite::{params, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
-use super::model::{bounded, Draft, ModelRef, Outcome, TaskAccess, TaskInput};
+use super::domain::{AutonomyLevel, MandateDraft};
+use super::model::{
+    bounded, normalize_thinking_level, Draft, ModelRef, Outcome, TaskAccess, TaskInput,
+};
 use super::origin::{workspace_path, Origin};
 use super::queue::QUEUE_ORDER;
 use super::store::{decode, encode, Store};
+use super::subscriptions::record_event_conn;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -21,9 +25,14 @@ impl Message {
     pub(super) fn validated(mut self) -> Result<Self, String> {
         bounded("会话 ID", &self.chat_id, 128)?;
         bounded("请求 ID", &self.request_id, 123)?;
-        bounded("消息", &self.text, 4000)?;
+        bounded("消息", &self.text, 32_000)?;
         bounded("模型服务商", &self.model.provider, 128)?;
         bounded("模型 ID", &self.model.id, 256)?;
+        self.model.thinking_level = self
+            .model
+            .thinking_level
+            .as_deref()
+            .and_then(normalize_thinking_level);
         self.workspace = workspace_path(&self.workspace)?;
         Ok(self)
     }
@@ -47,32 +56,96 @@ pub(crate) struct Turn {
     pub(crate) error: Option<String>,
     pub(crate) suggestions: Vec<Suggestion>,
     pub(crate) delivery: Option<Reply>,
-    pub(super) delivery_after: Option<i64>,
-    target_task_id: Option<i64>,
+    pub(crate) delivery_after: Option<i64>,
+    pub(crate) target_task_id: Option<i64>,
 }
 
 #[derive(Deserialize, Serialize)]
 pub(crate) struct Suggestion {
+    #[serde(default)]
     pub(crate) label: String,
+    #[serde(default)]
     pub(crate) prompt: String,
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Deserialize, Serialize, Default)]
 pub(crate) struct Reply {
+    #[serde(default, deserialize_with = "deserialize_null_string")]
     pub(crate) reply: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_lenient_suggestions")]
     pub(crate) suggestions: Vec<Suggestion>,
+}
+
+fn deserialize_null_string<'de, D>(deserializer: D) -> Result<String, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Ok(Option::<String>::deserialize(deserializer)?.unwrap_or_default())
+}
+
+fn deserialize_lenient_suggestions<'de, D>(deserializer: D) -> Result<Vec<Suggestion>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let Ok(value) = serde_json::Value::deserialize(deserializer) else {
+        return Ok(Vec::new());
+    };
+    let Some(arr) = value.as_array() else {
+        return Ok(Vec::new());
+    };
+    Ok(arr
+        .iter()
+        .filter_map(|item| {
+            let label = item.get("label")?.as_str()?.trim().to_owned();
+            let prompt = item.get("prompt")?.as_str()?.trim().to_owned();
+            if label.is_empty() || prompt.is_empty() {
+                None
+            } else {
+                Some(Suggestion { label, prompt })
+            }
+        })
+        .collect())
 }
 
 impl Reply {
     pub(super) fn validated(mut self) -> Result<Self, String> {
-        bounded("回复", &self.reply, 8000)?;
-        self.suggestions.retain(|item| {
-            bounded("选项", &item.label, 40).is_ok() && bounded("提示词", &item.prompt, 500).is_ok()
-        });
-        self.suggestions.truncate(3);
+        let trimmed = self.reply.trim();
+        if trimmed.is_empty() {
+            return Err("回复内容不能为空".into());
+        }
+        if trimmed.chars().count() > 32_000 {
+            let mut clipped: String = trimmed.chars().take(31_999).collect();
+            clipped.push('…');
+            self.reply = clipped;
+        }
+        self.suggestions = self
+            .suggestions
+            .into_iter()
+            .filter_map(|mut item| {
+                let label = item.label.trim();
+                let prompt = item.prompt.trim();
+                if label.is_empty() || prompt.is_empty() {
+                    return None;
+                }
+                item.label = clip_with_ellipsis(label, 40);
+                item.prompt = clip_with_ellipsis(prompt, 800);
+                Some(item)
+            })
+            .take(3)
+            .collect();
         Ok(self)
     }
+}
+
+pub(super) fn clip_with_ellipsis(raw: &str, max_chars: usize) -> String {
+    let trimmed = raw.trim();
+    if trimmed.chars().take(max_chars + 1).count() <= max_chars {
+        return trimmed.to_owned();
+    }
+    let keep = max_chars.saturating_sub(1);
+    let mut out: String = trimmed.chars().take(keep).collect();
+    out.push('…');
+    out
 }
 
 const TURN_COLUMNS: &str = "t.id, t.message, t.state, t.reply, t.run_id, t.error, t.reply_options,
@@ -182,7 +255,7 @@ impl Store {
             .optional()
             .map_err(super::string_error)?;
         let (run_id, status, mut task) = row.ok_or("该任务不属于当前对话")?;
-        if matches!(status.as_str(), "draft" | "cancelling") {
+        if matches!(status.as_str(), "draft" | "awaitingApproval" | "cancelling") {
             return Err("该任务目前无法接收新指令".into());
         }
         tx.execute(
@@ -192,16 +265,37 @@ impl Store {
         .map_err(super::string_error)?;
         if upgrade && task.access == TaskAccess::ReadOnly {
             task.access = TaskAccess::WorkspaceCopy;
+            let workspace: String = tx
+                .query_row("SELECT workspace FROM runs WHERE id = ?1", [run_id], |r| {
+                    r.get(0)
+                })
+                .map_err(super::string_error)?;
+            let policy = super::domain::WorkspacePolicy::default_for(workspace);
+            let mandate_draft = MandateDraft::for_task(
+                &policy,
+                &task.access,
+                "user_upgrade",
+                "用户追加工单要求升级为隔离副本修改",
+            );
+            let mandate_id = Self::insert_mandate(&tx, &mandate_draft).map_err(super::string_error)?;
             tx.execute(
-                "UPDATE tasks SET input = ?2 WHERE id = ?1",
-                params![task_id, encode(&task).map_err(super::string_error)?],
+                "UPDATE tasks SET input = ?2, mandate_id = ?3 WHERE id = ?1",
+                params![task_id, encode(&task).map_err(super::string_error)?, mandate_id],
             )
             .map_err(super::string_error)?;
+            let _ = record_event_conn(
+                &tx,
+                task_id,
+                0,
+                "mandate",
+                "工单已升级为隔离副本修改权限（签发新授权契约）",
+                None,
+            );
         }
         tx.execute(
             &format!(
-                "UPDATE tasks SET status = 'queued', queued_at = {QUEUE_ORDER}
-             WHERE id = ?1 AND status IN ('succeeded', 'failed', 'cancelled', 'interrupted')"
+                "UPDATE tasks SET status = 'queued', queued_at = {QUEUE_ORDER}, progress = NULL
+             WHERE id = ?1 AND status IN ('succeeded', 'awaitingReview', 'awaitingAnswer', 'watchdogPaused', 'failed', 'cancelled', 'interrupted')"
             ),
             [task_id],
         )
@@ -232,7 +326,18 @@ impl Store {
             .transpose()?
             .map(|(id, _)| id);
         if let Some(run_id) = run_id {
-            Self::queue_draft(&tx, run_id)?;
+            let autonomy = draft
+                .and_then(|d| {
+                    tx.query_row(
+                        "SELECT autonomy FROM workspace_policies WHERE workspace = ?1",
+                        [&d.workspace],
+                        |row| row.get::<_, String>(0),
+                    )
+                    .ok()
+                })
+                .map(|raw| AutonomyLevel::parse(&raw))
+                .unwrap_or(AutonomyLevel::Balanced);
+            Self::queue_draft_by_policy(&tx, run_id, autonomy)?;
         }
         tx.execute(
             "UPDATE agent_turns SET state = 'ready', reply = ?2, run_id = ?3, reply_options = ?4 WHERE id = ?1",
@@ -285,7 +390,7 @@ impl Store {
     ) -> rusqlite::Result<Vec<serde_json::Value>> {
         let mut query = self.db.prepare(&format!(
             "SELECT {TURN_COLUMNS} FROM agent_turns t LEFT JOIN runs r ON r.id = t.run_id
-             WHERE t.chat_id = ?1 AND t.id < ?2 AND t.state = 'ready' ORDER BY t.id DESC LIMIT 6",
+             WHERE t.chat_id = ?1 AND t.id < ?2 AND t.state = 'ready' ORDER BY t.id DESC LIMIT 12",
         ))?;
         let turns = query
             .query_map(params![chat_id, before], read_turn)?

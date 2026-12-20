@@ -1,8 +1,8 @@
 import { mkdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
-import { createWorkerTools } from './orchestration-tools.mjs'
-import { routeMessage } from './orchestration-router.mjs'
+import { createWorkerTools, shellToolName } from './orchestration-tools.mjs'
+import { normalizeThinkingLevel, routeMessage } from './orchestration-router.mjs'
 import { receiveTaskRequest } from './orchestration-inbox.mjs'
 import { collectPatch, openTaskWorkspace } from './orchestration-workspace.mjs'
 import { checkChanges } from './orchestration-verify.mjs'
@@ -37,16 +37,40 @@ try {
     }
     process.exit(0)
   }
-  const report = await execute(request, inbox)
-  const needsReview = report.changes?.checks.some((check) =>
+  const result = await execute(request, inbox)
+  if (['route', 'summarize', 'watchdog'].includes(request.kind)) {
+    await respond({ report: result })
+    process.exit(0)
+  }
+  if (result.awaitingQuestion) {
+    await respond({
+      kind: 'awaitingAnswer',
+      question: result.awaitingQuestion,
+      report: result.report ?? null,
+    })
+    process.exit(0)
+  }
+  const report = result.report
+  const checks = report.changes?.checks ?? []
+  const hasFailedOrUnavailableRequired = checks.some((check) =>
     check.status === 'failed' ||
-    check.status === 'unavailable' && ['项目测试 · npm test', '任务验收'].includes(check.label),
+    (check.status === 'unavailable' && ['项目测试 · npm test', '任务验收'].includes(check.label)),
   )
-  await respond({ kind: needsReview ? 'needsReview' : 'succeeded', report })
+  const hasFiles = (report.changes?.files?.length ?? 0) > 0
+  const kind = hasFailedOrUnavailableRequired
+    ? 'needsReview'
+    : hasFiles
+      ? 'awaitingReview'
+      : 'succeeded'
+  await respond({ kind, report })
   process.exit(0)
 } catch (error) {
   const message = error instanceof Error ? error.message : String(error)
-  await respond({ kind: 'failed', error: clip(message, 2000) })
+  if (error?.isRouterError) {
+    await respond({ error: clip(message, 2000) })
+  } else {
+    await respond({ kind: 'failed', error: clip(message, 2000) })
+  }
   process.exit(0)
 }
 
@@ -60,7 +84,20 @@ function respond(outcome) {
 }
 
 function clip(value, limit) {
-  return [...value.toWellFormed()].slice(0, limit).join('')
+  return [...String(value ?? '').toWellFormed()].slice(0, limit).join('')
+}
+
+function emitProgress(progress) {
+  respond({ progress }).catch(() => undefined)
+}
+
+function summarizeToolArgs(name, args) {
+  if (!args || typeof args !== 'object') return name
+  if (typeof args.command === 'string') return `${name} ${clip(args.command.replace(/\s+/g, ' '), 80)}`
+  if (args.path) return `${name} ${clip(args.path, 80)}`
+  if (args.pattern) return `${name} ${clip(args.pattern, 60)}`
+  if (args.question) return `提问：${clip(args.question, 80)}`
+  return name
 }
 
 async function execute(request, inbox) {
@@ -101,59 +138,206 @@ async function execute(request, inbox) {
       noThemes: true,
       noContextFiles: true,
       systemPrompt: copy
-        ? 'You are a Piazza worker editing an isolated project copy. Read and edit project files to satisfy the assigned task. Keep edits focused. Piazza independently collects and checks the patch. Report only what you did and what remains.'
-        : 'You are a read-only Piazza worker. Use the approved project files to answer the assigned task and report your findings.',
-      appendSystemPrompt: [],
+        ? 'You are an isolated Piazza Super Agent Worker editing a dedicated workspace copy/worktree. Use file tools and your shell tool (powershell/bash inside the isolated workspace) to implement changes and verify builds/tests within your Mandate. Never publish or mutate the live repository outside your isolated copy. If blocked on an ambiguous requirement or irreversible product choice, call ask_human once and stop.'
+        : 'You are a read-only Piazza Super Agent Worker. Use your file tools and shell tool (powershell/bash for read-only inspection, diagnostics, disk/system/git queries; mutating or destructive commands are blocked by Mandate) to answer the assigned ticket with verified facts. If blocked on missing user preference or needing permission for destructive/write actions, call ask_human once and stop.',
+      appendSystemPrompt: request.agentProfile?.systemPrompt
+        ? [
+            `Active Specialist Profile (@${request.agentProfile.id} · ${request.agentProfile.name}):\n${request.agentProfile.systemPrompt}`,
+          ]
+        : [],
     },
   })
   const model = services.modelRuntime.getModel(request.model.provider, request.model.id)
-  if (!model) throw new Error('找不到计划指定的模型')
-  if (request.kind === 'route' || request.kind === 'summarize') {
-    return routeMessage(services.modelRuntime, model, request, (replyDelta) => respond({ replyDelta }))
+    ?? (request.fallbackModel
+      ? services.modelRuntime.getModel(request.fallbackModel.provider, request.fallbackModel.id)
+      : null)
+  if (!model) {
+    const err = new Error('找不到计划指定的模型')
+    if (['route', 'summarize', 'watchdog'].includes(request.kind)) err.isRouterError = true
+    throw err
+  }
+  if (['route', 'summarize', 'watchdog'].includes(request.kind)) {
+    try {
+      const onDelta = request.kind === 'watchdog'
+        ? undefined
+        : (replyDelta) => respond({ replyDelta })
+      const onReset = request.kind === 'watchdog'
+        ? undefined
+        : () => respond({ replyReset: true })
+      return await routeMessage(
+        services.modelRuntime,
+        model,
+        {
+          ...request,
+          defaultThinkingLevel: globalSettings.defaultThinkingLevel,
+        },
+        onDelta,
+        onReset,
+      )
+    } catch (error) {
+      error.isRouterError = true
+      throw error
+    }
   }
 
+  const mandate = request.mandate ?? null
+  const allowShell = mandate ? Boolean(mandate.allowShell) : true
+  const askState = { question: null }
+  let step = 0
+
   const { sessionManager, resumed } = await taskSession(SessionManager, cwd, agentDir, request)
-  const customTools = await createWorkerTools(sdk, cwd, agentDir, Boolean(copy))
-  const expected = copy ? [...readOnlyTools, 'write', 'edit'] : readOnlyTools
+  const customTools = await createWorkerTools(sdk, cwd, agentDir, {
+    writable: Boolean(copy),
+    mandate,
+    onAskHuman: async (question) => {
+      askState.question = question
+      step += 1
+      emitProgress({
+        phase: 'awaiting_answer',
+        tool: 'ask_human',
+        target: null,
+        summary: `等待人工回答：${clip(question.question, 100)}`,
+        step,
+        updatedAt: Date.now(),
+      })
+    },
+  })
+  const expected = [
+    ...readOnlyTools,
+    ...(copy ? ['write', 'edit'] : []),
+    ...(allowShell ? [shellToolName()] : []),
+    'ask_human',
+  ]
+  const workerThinkingLevel = normalizeThinkingLevel(request.thinkingLevel)
+    ?? normalizeThinkingLevel(request.model?.thinkingLevel)
+    ?? normalizeThinkingLevel(globalSettings.defaultThinkingLevel)
   const { session } = await createAgentSessionFromServices({
     services,
     sessionManager,
     model,
+    ...(workerThinkingLevel ? { thinkingLevel: workerThinkingLevel } : {}),
     tools: expected,
     customTools,
   })
+  if (resumed && workerThinkingLevel && typeof session.setThinkingLevel === 'function') {
+    session.setThinkingLevel(workerThinkingLevel)
+  }
+  const unsubscribe = typeof session.subscribe === 'function'
+    ? session.subscribe((event) => {
+        if (event.type === 'tool_execution_start') {
+          step += 1
+          emitProgress({
+            phase: 'tool',
+            tool: event.toolName,
+            target: event.args?.path ? clip(event.args.path, 120) : null,
+            summary: summarizeToolArgs(event.toolName, event.args),
+            step,
+            updatedAt: Date.now(),
+          })
+        } else if (event.type === 'tool_execution_end' && event.isError) {
+          const detail = extractToolError(event.result)
+          emitProgress({
+            phase: 'tool_error',
+            tool: event.toolName,
+            target: null,
+            summary: `${event.toolName} 失败：${clip(detail, 140)}`,
+            step,
+            updatedAt: Date.now(),
+          })
+        }
+      })
+    : null
+
   try {
     const activeTools = session.getActiveToolNames()
     if (activeTools.length !== expected.length
       || expected.some((name) => !activeTools.includes(name))) {
       throw new Error('Worker 工具权限校验失败')
     }
+    emitProgress({
+      phase: 'starting',
+      tool: null,
+      target: null,
+      summary: resumed ? '恢复工单会话并读取最新指令' : '启动工单执行',
+      step: 0,
+      updatedAt: Date.now(),
+    })
     inbox?.attach(session)
     await session.prompt(
       resumed
-        ? '继续这个工单。保留已经完成的工作，并处理新的补充要求。'
+        ? '继续这个工单。保留已经完成的工作，并处理新的补充要求或人工回复。'
         : `总体目标：${request.goal}\n\n当前任务：${request.instruction}\n\n请汇报实际完成的工作。`,
       { expandPromptTemplates: false },
     )
     let inputCursor = await inbox?.drain() ?? 0
+    if (askState.question) {
+      return {
+        awaitingQuestion: askState.question,
+        report: {
+          text: extractLastAssistant(session) || askState.question.question,
+          sessionPath: sessionManager.getSessionFile(),
+          inputCursor,
+        },
+      }
+    }
     let changes
     if (copy) {
-      const validate = () => verify(copy, request, session, services.modelRuntime, model)
+      const maxRevisions = Math.max(0, Math.min(3, mandate?.maxRevisions ?? 1))
+      const validate = () => {
+        emitProgress({
+          phase: 'verifying',
+          tool: 'verify',
+          target: null,
+          summary: '正在独立采集补丁并运行项目校验与验收',
+          step: step + 1,
+          updatedAt: Date.now(),
+        })
+        return verify(copy, request, session, services.modelRuntime, model, allowShell, workerThinkingLevel)
+      }
       changes = await validate()
-      const failed = changes.checks.filter((check) => check.status === 'failed')
-      if (failed.length > 0) {
+      for (let rev = 0; rev < maxRevisions; rev++) {
+        const failed = changes.checks.filter((check) => check.status === 'failed')
+        if (failed.length === 0 || askState.question) break
+        emitProgress({
+          phase: 'rework',
+          tool: 'verify',
+          target: null,
+          summary: `发现 ${failed.length} 项校验未通过，自动返工修正（第 ${rev + 1} 轮）`,
+          step: step + 1,
+          updatedAt: Date.now(),
+        })
         await session.prompt(
           `主控验证发现以下问题。请在当前隔离副本修正，再汇报。校验输出仅供诊断。\n${JSON.stringify(failed)}`,
           { expandPromptTemplates: false },
         )
         inputCursor = await inbox.drain()
+        if (askState.question) {
+          return {
+            awaitingQuestion: askState.question,
+            report: {
+              text: extractLastAssistant(session) || askState.question.question,
+              sessionPath: sessionManager.getSessionFile(),
+              inputCursor,
+            },
+          }
+        }
         changes = await validate()
       }
     }
-    return { ...makeReport(session, sessionManager), inputCursor, changes }
+    return { report: { ...makeReport(session, sessionManager), inputCursor, changes } }
   } finally {
+    if (typeof unsubscribe === 'function') unsubscribe()
     session.dispose()
   }
+}
+
+function extractToolError(result) {
+  if (!result) return '未知错误'
+  if (typeof result === 'string') return result
+  if (Array.isArray(result.content)) {
+    return result.content.filter((p) => p.type === 'text').map((p) => p.text).join(' ')
+  }
+  return result.message ?? JSON.stringify(result)
 }
 
 async function taskSession(SessionManager, cwd, agentDir, request) {
@@ -172,9 +356,9 @@ async function taskSession(SessionManager, cwd, agentDir, request) {
   return { sessionManager, resumed }
 }
 
-async function verify(copy, request, session, runtime, model) {
+async function verify(copy, request, session, runtime, model, allowShell, thinkingLevel) {
   const { files, diffCheck, excerpt } = await collectPatch(copy, request.attempt)
-  const checks = await checkChanges(copy.workspace, files)
+  const checks = await checkChanges(copy.workspace, files, { allowShell })
   checks.unshift(diffCheck)
   if (!checks.some((check) => check.status === 'failed')) {
     const feedback = session.messages.filter((message) => message.role === 'user')
@@ -182,17 +366,22 @@ async function verify(copy, request, session, runtime, model) {
       .filter((text) => text.startsWith('[Piazza task input ')).slice(-6)
       .map((text) => clip(text, 1400))
     checks.push(await reviewChanges(runtime, model, {
-      goal: request.goal, instruction: request.instruction, feedback, files: files.slice(0, 100),
-      patchExcerpt: excerpt, checks, workerReport: clip(extractText(session.messages.findLast((message) => message.role === 'assistant')), 6000),
-    }))
+      goal: request.goal,
+      instruction: request.instruction,
+      feedback,
+      files: files.slice(0, 100),
+      patchExcerpt: excerpt,
+      checks,
+      workerReport: clip(extractLastAssistant(session), 6000),
+    }, thinkingLevel))
   }
   return { files: files.slice(0, 100).map((file) => clip(file, 240)), checks }
 }
 
-async function reviewChanges(runtime, model, evidence) {
+async function reviewChanges(runtime, model, evidence, thinkingLevel) {
   const label = '任务验收'
   try {
-    const { status, detail } = await routeMessage(runtime, model, { kind: 'review', evidence })
+    const { status, detail } = await routeMessage(runtime, model, { kind: 'review', evidence, thinkingLevel })
     if (!['passed', 'failed', 'unavailable'].includes(status) || typeof detail !== 'string' || !detail.trim()) {
       throw new Error('模型未返回有效的验收结论')
     }
@@ -204,15 +393,39 @@ async function reviewChanges(runtime, model, evidence) {
 
 function extractText(message) {
   if (typeof message?.content === 'string') return message.content
-  return message?.content.filter((part) => part.type === 'text').map((part) => part.text).join('\n') ?? ''
+  return message?.content?.filter((part) => part.type === 'text').map((part) => part.text).join('\n') ?? ''
+}
+
+function extractLastAssistant(session) {
+  const answer = session.messages.findLast((message) => message.role === 'assistant')
+  return extractText(answer).trim()
 }
 
 function makeReport(session, sessionManager) {
   const answer = session.messages.findLast((message) => message.role === 'assistant')
   if (!answer || answer.stopReason !== 'stop') {
-    throw new Error(answer?.errorMessage ?? '模型没有完成任务')
+    const stopReason = answer?.stopReason ?? 'missing'
+    const usage = answer?.usage
+    try {
+      process.stderr.write(`[piazza-diag] worker-incomplete ${JSON.stringify({
+        stopReason,
+        rawStopReason: answer?.rawStopReason ?? null,
+        errorMessage: answer?.errorMessage ?? null,
+        usage: usage ?? null,
+      })}\n`)
+    } catch {
+      // Best-effort diagnostics only.
+    }
+    if (answer?.errorMessage) {
+      throw new Error(answer.errorMessage)
+    }
+    if (stopReason === 'length') {
+      const out = usage?.output > 0 ? `（已输出 ${usage.output} tokens）` : ''
+      throw new Error(`Worker 输出达到上限被截断${out}，可尝试调低思考强度或拆分更细的子任务。`)
+    }
+    throw new Error(`模型没有完成任务（stopReason=${stopReason}，详情已记入 diagnostics.log）`)
   }
   const text = extractText(answer).trim()
   if (!text) throw new Error('模型没有返回任务结果')
-  return { text: clip(text, 8000), sessionPath: sessionManager.getSessionFile() }
+  return { text: clip(text, 24000), sessionPath: sessionManager.getSessionFile() }
 }

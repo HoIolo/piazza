@@ -8,6 +8,7 @@ use std::{
 use tokio::sync::{watch, Notify, Semaphore};
 use tokio::task::JoinSet;
 
+use super::domain::TaskProgress;
 use super::model::{Claim, Outcome, TaskInputMessage};
 use super::store::Store;
 
@@ -17,8 +18,10 @@ pub(super) type Cancellation = Pin<Box<dyn Future<Output = Result<(), String>> +
 
 pub(super) struct TaskFeed {
     task_id: i64,
+    attempt: i64,
     engine: Arc<Engine>,
     changed: watch::Receiver<()>,
+    notify: Arc<dyn Fn(i64) + Send + Sync>,
 }
 
 impl TaskFeed {
@@ -39,6 +42,22 @@ impl TaskFeed {
                 .changed()
                 .await
                 .map_err(|error| error.to_string())?;
+        }
+    }
+
+    pub(super) async fn report_progress(&self, progress: TaskProgress) {
+        let task_id = self.task_id;
+        let attempt = self.attempt;
+        if let Ok(Some(run_id)) = self
+            .engine
+            .access(move |store| {
+                store
+                    .set_progress(task_id, attempt, &progress)
+                    .map_err(super::string_error)
+            })
+            .await
+        {
+            (self.notify)(run_id);
         }
     }
 }
@@ -136,15 +155,18 @@ impl Engine {
     async fn execute(
         self: Arc<Self>,
         executor: Arc<impl Executor>,
-        notify: impl Fn(i64),
+        notify: impl Fn(i64) + Clone + Send + Sync + 'static,
         claim: Claim,
     ) {
         let claim = Arc::new(claim);
         let cancellation = Box::pin(self.clone().wait_for_cancel(claim.clone()));
+        let notify_cb: Arc<dyn Fn(i64) + Send + Sync> = Arc::new(notify.clone());
         let feed = TaskFeed {
             task_id: claim.task_id,
+            attempt: claim.attempt,
             engine: self.clone(),
             changed: self.cancellation.subscribe(),
+            notify: notify_cb,
         };
         let outcome = Arc::new(executor.run(claim.clone(), cancellation, feed).await);
         loop {

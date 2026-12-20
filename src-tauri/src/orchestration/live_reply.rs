@@ -62,6 +62,18 @@ impl<'a> ReplyStream<'a> {
         }
         let _ = self.app.emit(EVENT, &self.frame);
     }
+
+    pub(super) fn reset(&mut self) {
+        if self.frame.text.is_empty() {
+            return;
+        }
+        self.frame.text.clear();
+        let replies = self.app.replies();
+        if let Ok(mut frames) = replies.0.lock() {
+            frames.insert(self.frame.target, self.frame.clone());
+        }
+        let _ = self.app.emit(EVENT, &self.frame);
+    }
 }
 
 impl Drop for ReplyStream<'_> {

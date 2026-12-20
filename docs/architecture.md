@@ -15,21 +15,18 @@
 - 每个会话槽位有自己的 pi 进程与 cwd；主会话、侧边聊天、账号授权各占一条通道。
 - 事件名前缀、通道常量两边必须一致：`src/rpc/channels.ts` ↔ `src-tauri/src/rpc.rs`。
 
-## 任务编排
+## 任务编排（Super Agent）
 
-`src-tauri/src/orchestration/` 持有 Super Agent 的会话和任务状态。新建对话时可选择 Super Agent，侧栏提供已发送的会话。每条会话固定在一个工作目录。普通 Piazza 会话继续使用 Pi 会话文件，Super Agent 会话和对应的任务存储在同一个 SQLite 数据库。
+`src-tauri/src/orchestration/` 与 `pi-runtime/orchestration-*.mjs` 完整实现基于 DeepSeek Harness Super-agent 论文的双层自治编排架构（Native 桌面端与 Tauri 共用同一 Rust 引擎）：
 
-每条消息先持久化。主控结合近期对话和任务状态，选择直接回答、创建任务或给同一工单补充指令。用户也可以在委派记录中选择「继续」指定工单。任务指令和会话回复共用一个事务。聊天、右侧任务面板与工作台使用同一个运行 ID，通过 Tauri 事件读取带版本的快照。
-
-重复的会话送达请求按会话和请求 ID 去重。工作台手工创建的计划保留显式批准。Worker 执行时可以在下一步接收工单的补充指令。晚于 Worker 收尾的指令保留在 SQLite 中，并让同一个工单续跑，工作副本和执行会话按工单复用。只读工单升级为修改任务时沿用工单编号，并为副本创建执行会话。换对话时后台任务继续运行，任务全部结束后主控把该版本的结果和补丁送回原对话。应用重启后，未完成的消息和中断的工单可重试，已完成的任务可恢复交付。
-
-同一个数据目录只有一个编排宿主，最多同时运行三个任务。每个 Pi Worker 使用独立会话和专用工具。只读任务在原项目查询文件。修改任务基于 Git 项目的当前工作文件创建独立快照，并把修改限定到该副本。副本包含已跟踪和未被忽略的普通文件，支持审阅相对快照的补丁。原项目的分支、工作文件和暂存区由用户管理。
-
-主控运行补丁和适用文件的语法检查，再以实际补丁和检查结果验收任务。可修复的失败会返回同一个 Worker 再处理一次。存在 `npm test` 时，项目测试使用本机 Docker 和预先准备的 `node:22-alpine` 镜像，网络关闭，项目副本以只读方式暴露给容器，测试在容器内的临时目录执行。环境不可用时，结果保留测试未执行的状态。所有检查和补丁在原对话中可审阅。
-
-容器测试无法执行或执行失败时，可以在验收区单独批准本机 `npm test`。批准绑定当前工单和补丁版本，使用该版本的临时副本与项目已有的依赖。脚本以当前系统账户的权限运行。本机测试和 Worker 修改共用同一任务队列，测试结果回填原工单。未结束的本机测试在应用重启后需要重新确认。
-
-应用重启后，已批准的排队任务继续派发，被打断的执行标记为中断，显式重试会创建新执行记录。现阶段执行进程由 Piazza 宿主管理。未来的外部事件、写任务权限和结果回投可以接到计划来源、执行器和会话关联处，桌面窗口继续通过相同的命令读取状态。
+- **双层 Router / Worker 分工**：Router（`orchestration-router.mjs`）无重工具，结合近期对话、跨会话全局活跃工单视图（`active_ticket_summaries`）与长期记忆（`memory.rs`）做极速分流，可一次并行派发多个只读与隔离编辑工单，或自动将补充要求路由到既有工单邮箱；Worker（`orchestration-worker.mjs`）在独立上下文与隔离工作区中运行。
+- **领域模型与 SQLite v6（`super-agent.sql`）**：通过 `host.lock` 单宿主独占 + `tasks.sqlite3` 持久化 `sources`、`triggers`、`threads`、`subscriptions`、`mandates`、`tasks`、`attempts`、`ticket_events` 与 `outbox_effects`。
+- **一等授权契约（Mandate）与工作区策略（`workspace_policies`）**：支持「全手动审批 / 平衡自治 / 信任本地验证」三档策略；每个工单签发不可变 `Mandate`（约束权限档位、路径边界、`run_check` 受控校验命令白名单、步数/时长/返工预算与 `can_publish = false`）。权限升级必须签发新 Mandate 留痕。
+- **隔离工作区与通用验收闭环**：修改类工单对干净 Git 仓库优先使用轻量 `git worktree --detach`（脏工作区自动回退快照副本），支持多编辑工单真并行；Worker 可在隔离区调用白名单 `run_check` 自测，遇歧义调用 `ask_human` 挂起并立即释放并发槽位；宿主运行通用项目验证（JS/JSON、Rust `cargo check`、TypeScript `tsc`、Python `py_compile`、Go `go vet`、Docker 无网 `npm test`）与独立验收评审；通过后进入 `awaitingReview`，支持在「待我处理」一键「应用到当前工作区（`git apply --check --3way` 预检）」或「提交至独立分支 `piazza/ticket-<id>`」。
+- **外部独立 Watchdog（`watchdog.rs`）**：独立于 Worker 执行循环定时巡检运行中工单；快路径规则检测步数/时长超预算、连续重复工具报错与长时无进展，慢路径调用轻量模型研判并输出 `healthy` / `nudge`（实时注入邮箱纠偏）/ `pause`（暂停并推入待我处理告警）。
+- **事件源与 Subscription 直达（`sources.rs` + `orchestration-sources.mjs`）**：内置桌面对话、本地 Git 提交巡检（`LocalGit`）与可选 GitHub 仓库轮询（`GithubPoll`，强制校验作者白名单，非白名单内容仅记为未授权忽略）；已订阅线程的后续更新经 `subscriptions` 绕过 Router 直达工单邮箱。
+- **Outbox 持久化外发（`outbox.rs`）**：事务内写入 `outbox_effects` 并由独立派发器幂等执行记忆沉淀（写入 `~/.piazza/agent/memory`）、外部回帖与通知，重启自动恢复不丢不重。
+- **注意力优先桌面交互（`src-native/src/workbench/`）**：侧栏模式开关与顶栏常驻全局「待我处理（Attention Inbox）」红点角标；右侧 Attention Rail 与全屏控制台置顶四类需人工拍板的事项（待回答 / 看门狗告警 / 待授权审批 / 待验收落地），后台并行 Worker 静默折叠展示实时步数与进度。
 
 ## 前端分层
 

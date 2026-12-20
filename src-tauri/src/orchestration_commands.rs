@@ -2,8 +2,16 @@ use std::sync::Mutex;
 
 use tauri::{AppHandle, Emitter, Manager};
 use crate::orchestration::{
-    self, Host, artifact, chat, chat_store::{Chat, Message, Turn},
-    live_reply::{self, LiveReply}, local_test, model::{Draft, RunSnapshot}, origin::Origin,
+    self, Host, artifact, chat,
+    chat_store::{Chat, Message, Turn},
+    domain::{
+        ActiveTicketSummary, AttentionItem, PatchApplyResult, SourceInput, SourceRecord,
+        WorkspacePolicy,
+    },
+    live_reply::{self, LiveReply},
+    local_test,
+    model::{Draft, RunSnapshot},
+    origin::Origin,
 };
 use crate::pi_process::Runtime;
 
@@ -84,4 +92,75 @@ pub(crate) async fn super_agent_send(app: AppHandle, message: Message) -> Result
 #[tauri::command]
 pub(crate) fn super_agent_live_replies(app: AppHandle, chat_id: String) -> Result<Vec<LiveReply>, String> {
     live_reply::super_agent_live_replies(&host(&app)?, chat_id)
+}
+#[tauri::command]
+pub(crate) async fn orchestration_attention(app: AppHandle) -> Result<Vec<AttentionItem>, String> {
+    orchestration::orchestration_attention(host(&app)?).await
+}
+#[tauri::command]
+pub(crate) async fn orchestration_active_tickets(app: AppHandle) -> Result<Vec<ActiveTicketSummary>, String> {
+    orchestration::orchestration_active_tickets(host(&app)?).await
+}
+#[tauri::command]
+pub(crate) async fn orchestration_approve_task(app: AppHandle, run_id: i64, task_id: i64) -> Result<RunSnapshot, String> {
+    orchestration::orchestration_approve_task(host(&app)?, run_id, task_id).await
+}
+#[tauri::command]
+pub(crate) async fn orchestration_answer_task(app: AppHandle, run_id: i64, task_id: i64, answer: String) -> Result<RunSnapshot, String> {
+    orchestration::orchestration_answer_task(host(&app)?, run_id, task_id, answer).await
+}
+#[tauri::command]
+pub(crate) async fn orchestration_accept_review(app: AppHandle, run_id: i64, task_id: i64) -> Result<RunSnapshot, String> {
+    orchestration::orchestration_accept_review(host(&app)?, run_id, task_id).await
+}
+#[tauri::command]
+pub(crate) async fn orchestration_apply_patch(app: AppHandle, run_id: i64, task_id: i64, attempt: i64) -> Result<PatchApplyResult, String> {
+    artifact::orchestration_apply_patch(host(&app)?, run_id, task_id, attempt).await
+}
+#[tauri::command]
+pub(crate) async fn orchestration_create_branch(app: AppHandle, run_id: i64, task_id: i64, attempt: i64) -> Result<PatchApplyResult, String> {
+    artifact::orchestration_create_branch(host(&app)?, run_id, task_id, attempt).await
+}
+#[tauri::command]
+pub(crate) async fn orchestration_get_policy(app: AppHandle, workspace: String) -> Result<WorkspacePolicy, String> {
+    orchestration::orchestration_get_policy(host(&app)?, workspace).await
+}
+#[tauri::command]
+pub(crate) async fn orchestration_set_policy(app: AppHandle, policy: WorkspacePolicy) -> Result<WorkspacePolicy, String> {
+    orchestration::orchestration_set_policy(host(&app)?, policy).await
+}
+#[tauri::command]
+pub(crate) async fn orchestration_list_sources(app: AppHandle, workspace: Option<String>) -> Result<Vec<SourceRecord>, String> {
+    orchestration::orchestration_list_sources(host(&app)?, workspace).await
+}
+#[tauri::command]
+pub(crate) async fn orchestration_upsert_source(app: AppHandle, input: SourceInput) -> Result<SourceRecord, String> {
+    orchestration::orchestration_upsert_source(host(&app)?, input).await
+}
+#[tauri::command]
+pub(crate) async fn orchestration_delete_source(app: AppHandle, id: i64) -> Result<(), String> {
+    orchestration::orchestration_delete_source(host(&app)?, id).await
+}
+#[tauri::command]
+pub(crate) async fn orchestration_list_profiles(
+    workspace: Option<String>,
+) -> Result<Vec<orchestration::profiles::AgentProfile>, String> {
+    orchestration::orchestration_list_profiles(workspace).await
+}
+#[tauri::command]
+pub(crate) async fn orchestration_save_profile(
+    app: AppHandle,
+    workspace: Option<String>,
+    input: orchestration::profiles::AgentProfileInput,
+) -> Result<orchestration::profiles::AgentProfile, String> {
+    orchestration::orchestration_save_profile(host(&app)?, workspace, input).await
+}
+#[tauri::command]
+pub(crate) async fn orchestration_delete_profile(
+    app: AppHandle,
+    workspace: Option<String>,
+    scope: String,
+    id: String,
+) -> Result<(), String> {
+    orchestration::orchestration_delete_profile(host(&app)?, workspace, scope, id).await
 }

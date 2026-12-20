@@ -11,6 +11,7 @@ use super::model::bounded;
 pub(crate) enum Origin {
     Conversation { session_id: String },
     Workspace { path: String },
+    Source { source_id: i64, thread_id: String },
 }
 
 impl Origin {
@@ -23,6 +24,26 @@ impl Origin {
             Self::Workspace { path } => Ok(Self::Workspace {
                 path: workspace_path(&path)?,
             }),
+            Self::Source {
+                source_id,
+                thread_id,
+            } => {
+                if source_id < 1 {
+                    return Err("事件源 ID 无效".into());
+                }
+                bounded("线程 ID", &thread_id, 256)?;
+                Ok(Self::Source {
+                    source_id,
+                    thread_id,
+                })
+            }
+        }
+    }
+
+    pub(crate) fn chat_id(&self) -> Option<&str> {
+        match self {
+            Self::Conversation { session_id } => Some(session_id.as_str()),
+            _ => None,
         }
     }
 }

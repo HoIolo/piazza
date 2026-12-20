@@ -5,8 +5,12 @@ use crate::{
     orchestration::{
         self as core, Host,
         chat_store::{Chat, Message, Turn},
-        live_reply::LiveReply,
+        domain::{
+            ActiveTicketSummary, AttentionItem, SourceInput, SourceRecord, WorkspacePolicy,
+        },
+        live_reply::{self, LiveReply},
         model::RunSnapshot,
+        profiles::{AgentProfile, AgentProfileInput},
     },
     pi_runtime_command::Runtime as PiRuntime,
     worker_process,
@@ -22,10 +26,20 @@ pub enum Action {
     Refresh,
     Send(Message),
     Approve(i64),
+    ApproveTask(i64, i64),
+    AnswerTask(i64, i64, String),
+    AcceptReview(i64, i64),
+    ApplyPatch(i64, i64, i64),
+    CreateBranch(i64, i64, i64),
     Cancel(i64, i64),
     Retry(i64, i64, i64),
     Test(i64, i64, i64),
     Patch(i64, i64, i64),
+    SetPolicy(WorkspacePolicy),
+    UpsertSource(SourceInput),
+    DeleteSource(i64),
+    SaveProfile(Option<String>, AgentProfileInput),
+    DeleteProfile(Option<String>, String, String),
 }
 
 #[derive(Default)]
@@ -35,12 +49,19 @@ pub struct Snapshot {
     pub runs: Vec<RunSnapshot>,
     pub live: Vec<LiveReply>,
     pub patch: Option<String>,
+    pub attention: Vec<AttentionItem>,
+    pub active: Vec<ActiveTicketSummary>,
+    pub policy: Option<WorkspacePolicy>,
+    pub sources: Vec<SourceRecord>,
+    pub profiles: Vec<AgentProfile>,
+    pub notice: Option<String>,
 }
 
 pub struct Service {
     runtime: Option<tokio::runtime::Runtime>,
     host: Host,
     dirty: Arc<AtomicBool>,
+    live_dirty: Arc<AtomicBool>,
 }
 
 impl Service {
@@ -52,9 +73,15 @@ impl Service {
             .map_err(|error| error.to_string())?;
         let pi = PiRuntime::from_directory(worker_process::runtime_path()?)?;
         let dirty = Arc::new(AtomicBool::new(true));
+        let live_dirty = Arc::new(AtomicBool::new(false));
         let sync = dirty.clone();
-        let host = Host::new(pi, move |_, _| {
-            if !sync.swap(true, Ordering::Relaxed) {
+        let sync_live = live_dirty.clone();
+        let host = Host::new(pi, move |event, _| {
+            if event == "super-agent://live-reply" {
+                if !sync_live.swap(true, Ordering::Relaxed) {
+                    waker.wake();
+                }
+            } else if !sync.swap(true, Ordering::Relaxed) {
                 waker.wake();
             }
         });
@@ -65,11 +92,23 @@ impl Service {
             runtime: Some(runtime),
             host,
             dirty,
+            live_dirty,
         })
     }
 
     pub fn changed(&self) -> bool {
         self.dirty.swap(false, Ordering::Relaxed)
+    }
+
+    pub fn poll_live(&self, chat_id: &str) -> Option<Vec<LiveReply>> {
+        if !self.live_dirty.swap(false, Ordering::Relaxed) {
+            return None;
+        }
+        live_reply::super_agent_live_replies(&self.host, chat_id.to_owned()).ok()
+    }
+
+    pub fn mark_dirty(&self) {
+        self.dirty.store(true, Ordering::Relaxed);
     }
 
     pub fn request(
@@ -84,7 +123,9 @@ impl Service {
         if let Some(runtime) = &self.runtime {
             runtime.spawn(async move {
                 let response = match queries::execute(&host, action).await {
-                    Ok(patch) => queries::snapshot(host, cwd, selected, patch).await,
+                    Ok((patch, notice)) => {
+                        queries::snapshot(host, cwd, selected, patch, notice).await
+                    }
                     Err(error) => Err(error),
                 };
                 let _ = send.send(response);

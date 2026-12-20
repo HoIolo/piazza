@@ -21,8 +21,22 @@ function git(cwd, args) {
     GIT_TERMINAL_PROMPT: '0',
   })
   return runFile('git', ['-c', 'core.autocrlf=false', '-c', 'core.hooksPath=.piazza-no-hooks', ...args], {
-    cwd, env, timeout: 20_000, maxBuffer: maxPatch + 1024, windowsHide: true,
+    cwd, env, timeout: 25_000, maxBuffer: maxPatch + 1024, windowsHide: true,
   })
+}
+
+async function tryCleanWorktree(source, workspace) {
+  try {
+    const status = await git(source, ['status', '--porcelain', '--untracked-files=normal'])
+    // Only use fast git worktree when working tree has no uncommitted edits;
+    // otherwise snapshot preserves the user's current dirty working files faithfully.
+    if (status.stdout.trim().length > 0) return false
+    await git(source, ['rev-parse', '--verify', 'HEAD'])
+    await git(source, ['worktree', 'add', '--detach', '--force', workspace, 'HEAD'])
+    return true
+  } catch {
+    return false
+  }
 }
 
 export async function openTaskWorkspace(source, agentDir, taskId, existingOnly = false) {
@@ -45,6 +59,11 @@ export async function openTaskWorkspace(source, agentDir, taskId, existingOnly =
     return { workspace, parent }
   }
   if (existingOnly) throw new Error('工单副本已不存在，请先重新执行任务。')
+
+  if (await tryCleanWorktree(sourceRoot, workspace)) {
+    return { workspace, parent }
+  }
+
   const staged = await mkdtemp(join(parent, 'snapshot-'))
   try {
     await snapshot(sourceRoot, staged)

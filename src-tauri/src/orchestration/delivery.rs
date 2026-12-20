@@ -6,6 +6,7 @@ use super::Host;
 
 use super::chat::{request, CHAT_CHANGED};
 use super::chat_store::Reply;
+use super::diagnostics;
 use super::engine::Engine;
 use super::live_reply::{ReplyStream, ReplyTarget};
 use super::model::{Outcome, RunSnapshot, TaskSnapshot, TaskStatus};
@@ -14,7 +15,7 @@ use super::{engine, string_error};
 
 const READY: &str = "r.revision IS NOT t.delivery_revision
     AND NOT EXISTS (SELECT 1 FROM tasks WHERE run_id = r.id
-                    AND status IN ('draft', 'queued', 'running', 'cancelling'))";
+                    AND status IN ('draft', 'awaitingApproval', 'queued', 'running', 'cancelling', 'awaitingAnswer', 'watchdogPaused', 'verifying'))";
 
 pub(super) fn schedule(app: Host, run_id: i64) {
     tokio::spawn(async move {
@@ -51,6 +52,7 @@ async fn deliver(app: &Host, run_id: i64) -> Result<(), String> {
     let reply = match summarize(app, &engine, &message, &run, &mut stream).await {
         Ok(reply) => reply,
         Err(error) => {
+            diagnostics::record("delivery", &format!("run={run_id}"), &error);
             eprintln!("Piazza Super Agent summary {run_id}: {error}");
             fallback(&run)
         }
@@ -95,6 +97,7 @@ async fn summarize(
         json!({
             "kind": "summarize",
             "model": run.model,
+            "thinkingLevel": run.model.thinking_level,
             "message": message,
             "goal": run.goal,
             "reports": reports,
@@ -107,9 +110,11 @@ async fn summarize(
 
 fn report_context(task: &TaskSnapshot) -> Value {
     let result = match task.outcome.as_ref() {
-        Some(Outcome::Succeeded { report } | Outcome::NeedsReview { report }) => {
-            Some(report.text.chars().take(3200).collect::<String>())
-        }
+        Some(
+            Outcome::Succeeded { report }
+            | Outcome::AwaitingReview { report }
+            | Outcome::NeedsReview { report },
+        ) => Some(report.text.chars().take(12_000).collect::<String>()),
         Some(Outcome::Failed { error }) => Some(error.chars().take(400).collect()),
         _ => None,
     };
