@@ -31,7 +31,6 @@ pub fn render(ui: &mut Ui<'_>, state: &mut UiState, exec: &ToolExec) {
                 icon: Some(&exec.name),
                 title: &title,
                 arg,
-                failed: 0,
                 error_icon: exec.is_error,
                 running: exec.running,
                 open: expanded,

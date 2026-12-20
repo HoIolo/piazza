@@ -901,9 +901,18 @@ impl Canvas<'_> {
         };
         let lut = cleartype_lut();
         let (w, cols) = (area.width(), v.width());
-        let sr = u32::from(lut.to_lin[((color >> 16) & 0xff) as usize]);
-        let sg = u32::from(lut.to_lin[((color >> 8) & 0xff) as usize]);
-        let sb = u32::from(lut.to_lin[(color & 0xff) as usize]);
+        let cr_ch = (color >> 16) & 0xff;
+        let cg_ch = (color >> 8) & 0xff;
+        let cb_ch = color & 0xff;
+        let light_ink = cr_ch + cg_ch + cb_ch >= 384;
+        let contrast = if light_ink {
+            &lut.contrast_light_ink
+        } else {
+            &lut.contrast_dark_ink
+        };
+        let sr = u32::from(lut.to_lin[cr_ch as usize]);
+        let sg = u32::from(lut.to_lin[cg_ch as usize]);
+        let sb = u32::from(lut.to_lin[cb_ch as usize]);
 
         for y in v.y0..v.y1 {
             let src = ((y - area.y0) as usize * w + (v.x0 - area.x0) as usize) * 4;
@@ -916,15 +925,15 @@ impl Canvas<'_> {
                 }
                 let (ar, ag, ab) = if alpha == 255 {
                     (
-                        u32::from(lut.contrast[usize::from(cr)]),
-                        u32::from(lut.contrast[usize::from(cg)]),
-                        u32::from(lut.contrast[usize::from(cb)]),
+                        u32::from(contrast[usize::from(cr)]),
+                        u32::from(contrast[usize::from(cg)]),
+                        u32::from(contrast[usize::from(cb)]),
                     )
                 } else {
                     (
-                        div255(alpha * u32::from(lut.contrast[usize::from(cr)])),
-                        div255(alpha * u32::from(lut.contrast[usize::from(cg)])),
-                        div255(alpha * u32::from(lut.contrast[usize::from(cb)])),
+                        div255(alpha * u32::from(contrast[usize::from(cr)])),
+                        div255(alpha * u32::from(contrast[usize::from(cg)])),
+                        div255(alpha * u32::from(contrast[usize::from(cb)])),
                     )
                 };
                 let dst = *p;
@@ -1135,30 +1144,34 @@ fn uncovered(v: IRect, covered: Option<Covered>, y: i32) -> [(i32, i32); 2] {
 struct ClearTypeLut {
     to_lin: [u16; 256],
     from_lin: [u8; 4096],
-    contrast: [u8; 256],
+    contrast_dark_ink: [u8; 256],
+    contrast_light_ink: [u8; 256],
 }
 
 fn cleartype_lut() -> &'static ClearTypeLut {
     static LUT: std::sync::OnceLock<ClearTypeLut> = std::sync::OnceLock::new();
     LUT.get_or_init(|| {
-        const GAMMA: f32 = 1.8;
-        const ENHANCED_CONTRAST: f32 = 0.5;
+        const GAMMA: f32 = 2.05;
         let to_lin = std::array::from_fn(|i| {
             ((i as f32 / 255.0).powf(GAMMA) * 4095.0 + 0.5).min(4095.0) as u16
         });
         let from_lin = std::array::from_fn(|i| {
             ((i as f32 / 4095.0).powf(1.0 / GAMMA) * 255.0 + 0.5).min(255.0) as u8
         });
-        let contrast = std::array::from_fn(|i| {
-            let a = i as f32 / 255.0;
-            let k = ENHANCED_CONTRAST;
-            let boosted = (a * (k + 1.0) / (k * a + 1.0)).clamp(0.0, 1.0);
-            (boosted * 255.0 + 0.5) as u8
-        });
+        let build_contrast = |k: f32| {
+            std::array::from_fn(|i| {
+                let a = i as f32 / 255.0;
+                let boosted = (a * (k + 1.0) / (k * a + 1.0)).clamp(0.0, 1.0);
+                (boosted * 255.0 + 0.5) as u8
+            })
+        };
         ClearTypeLut {
             to_lin,
             from_lin,
-            contrast,
+            // Dark text on light surfaces stays airy & slender, optically matching CJK stems.
+            contrast_dark_ink: build_contrast(-0.14),
+            // Light text on dark surfaces gets gentle stem reinforcement.
+            contrast_light_ink: build_contrast(0.32),
         }
     })
 }

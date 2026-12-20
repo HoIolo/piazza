@@ -6,6 +6,9 @@ use super::tool_format::{ToolKind, integration_source, tool_kind};
 
 /// Renders crisp 16×16 Codex activity icon matching `src/design/icons/CodexIcon.tsx`.
 pub fn render_tool_icon(ui: &mut Ui<'_>, tool_name: &str, size: f32, color: Color) {
+    if tool_name == super::tool_images::IMAGE_ICON {
+        return super::tool_images::icon(ui, size, color);
+    }
     if integration_source(tool_name).is_some() {
         draw_integration(ui, size, color);
         return;

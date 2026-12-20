@@ -65,8 +65,9 @@ fn pasted_png_user_message_images_and_lightbox_render_cleanly() {
             text: "文件：\"C:\\\\demo\\\\wallpaper.html\"\n\n如图，两边都是黑的，帮我调整一下"
                 .into(),
             images: vec![MessageImage {
+                history_ref: None,
                 mime_type: "image/png".into(),
-                data: b64,
+                data: b64.into(),
             }],
             timestamp: Some(1_733_145_600_000),
             ..Message::default()

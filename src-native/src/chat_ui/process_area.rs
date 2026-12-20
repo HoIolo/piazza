@@ -43,20 +43,23 @@ pub fn render(
                 match msg.role.as_str() {
                     "assistant" => {
                         let is_last_inter = is_inter && idx == last_inter;
-                        let think_act = active && is_last_inter && state.live_thinking_active;
-                        let _ = assistant::render(
-                            ui,
-                            state,
-                            msg,
-                            &format!("ex:{index}:p:{idx}"),
-                            index,
-                            tools,
-                            &[],
-                            active && is_last_inter,
-                            think_act,
-                            true,
-                            false,
-                        );
+                        let rev = (state.history_revision, inner_width.to_bits(), is_last_inter);
+                        ui.key(("round", idx), |ui| {
+                            ui.measured_row(rev, is_last_inter, |ui| {
+                                let _ = assistant::render(
+                                    ui,
+                                    state,
+                                    msg,
+                                    &format!("ex:{index}:p:{idx}"),
+                                    index,
+                                    tools,
+                                    &[],
+                                    active && is_last_inter,
+                                    true,
+                                    false,
+                                );
+                            })
+                        });
                     }
                     "bashExecution" => bash_item::render(ui, msg),
                     "user" => {
@@ -65,8 +68,7 @@ pub fn render(
                             state,
                             msg,
                             &format!("ex:{index}:pu:{idx}"),
-                            None,
-                            false,
+                            user_message::Placement::InProcess,
                             inner_width,
                         );
                     }

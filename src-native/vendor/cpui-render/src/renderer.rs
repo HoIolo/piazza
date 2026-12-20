@@ -321,14 +321,27 @@ pub struct Snapshot {
 }
 
 /// Whether the Rec. 709 luminance is below 0.5.
-fn is_dark(background: Color) -> bool {
+pub(crate) fn is_dark(background: Color) -> bool {
     0.2126 * background.r + 0.7152 * background.g + 0.0722 * background.b < 0.5
+}
+
+/// Reversed text (e.g. a white tooltip label in a light window) needs its own coverage.
+pub(crate) fn inverted_gamma(dark: bool) -> &'static [u8; 256] {
+    use std::sync::LazyLock;
+    static DARK: LazyLock<[u8; 256]> = LazyLock::new(|| gamma_for(Color::hex(0)));
+    static LIGHT: LazyLock<[u8; 256]> = LazyLock::new(|| gamma_for(Color::hex(0xffffff)));
+    if dark {
+        &DARK
+    } else {
+        &LIGHT
+    }
 }
 
 /// Coverage table: a higher exponent thickens text, more so on dark backgrounds.
 fn gamma_for(background: Color) -> [u8; 256] {
     let exponent = if cfg!(target_os = "windows") {
-        if is_dark(background) { 1.12 } else { 1.06 }
+        // Grayscale glyphs blend into an sRGB surface. Compensate for dark edges on light UI.
+        if is_dark(background) { 1.0 } else { 0.62 }
     } else if is_dark(background) {
         1.25
     } else {
@@ -719,6 +732,14 @@ impl Renderer {
         }
     }
 
+    /// Allows a limited window copy during a continuous scroll on Windows.
+    #[cfg(windows)]
+    pub fn set_scrolling(&mut self, active: bool) {
+        if let Target::Window(_, presenter) = &mut self.target {
+            presenter.scrolling = active;
+        }
+    }
+
     /// Declares that only `rect` (logical pixels) changes next frame; calls accumulate.
     ///
     /// Without a declaration the whole frame is redrawn. With one, only these areas and those the
@@ -826,7 +847,7 @@ impl Renderer {
                         scratch: &mut *scratch,
                         gamma,
                         dark,
-                        subpixel_lcd: cfg!(target_os = "windows"),
+                        native_text: cfg!(target_os = "windows"),
                         scale,
                         bounds,
                         limit: bounds,
@@ -870,7 +891,7 @@ impl Renderer {
                 scratch,
                 gamma,
                 dark,
-                subpixel_lcd: cfg!(target_os = "windows"),
+                native_text: cfg!(target_os = "windows"),
                 scale,
                 bounds,
                 limit: bounds,
@@ -958,7 +979,7 @@ impl Renderer {
                 scratch: &mut self.scratch,
                 gamma: &self.gamma,
                 dark: self.dark,
-                subpixel_lcd: false,
+                native_text: false,
                 scale: self.scale,
                 bounds,
                 limit: bounds,

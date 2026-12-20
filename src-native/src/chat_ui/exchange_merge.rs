@@ -28,19 +28,21 @@ impl Exchange {
             .as_ref()
             .and_then(|m| m.stop_reason.as_deref())
             == Some("aborted");
-        let keep_open = active || paused || aborted;
-        let busy = active || compacting;
+        let keep_open = active || paused || aborted || self.final_msg.is_none();
         let responded = has_process
-            || self
-                .final_msg
-                .as_ref()
-                .is_some_and(|m| !effective_segments(m).is_empty() || !m.thinking.is_empty());
+            || self.final_msg.as_ref().is_some_and(|m| {
+                !m.segments.is_empty()
+                    || !m.tools.is_empty()
+                    || !m.text.trim().is_empty()
+                    || !m.thinking.is_empty()
+            });
         ExchangeMeta {
             has_process,
             keep_open,
             responded,
-            show_status: has_process || busy || self.duration_ms.is_some(),
-            status_duration: if busy {
+            show_status: (has_process || active || self.duration_ms.is_some())
+                && (!compacting || responded),
+            status_duration: if active {
                 elapsed_ms
             } else {
                 finished_ms.or(self.duration_ms)
@@ -60,12 +62,15 @@ fn is_visible(seg: &MessageSegment) -> bool {
     seg.kind != "text" || !seg.text.trim().is_empty()
 }
 
-/// Exact port of React `mergeToolRounds.ts`: merges adjacent tool-only rounds
+/// Merges adjacent tool-only rounds
 /// (ignoring whitespace-only text blocks) and trailing thinking-only rounds.
 pub fn merge_tool_rounds(messages: &[Message], live_thinking: bool) -> Vec<Message> {
     let mut result: Vec<Message> = Vec::new();
     let mut can_merge_prev = false;
-    let last_idx = messages.len().saturating_sub(1);
+    let last_idx = messages
+        .iter()
+        .rposition(|m| m.role == "assistant")
+        .unwrap_or(0);
     for (idx, msg) in messages.iter().enumerate() {
         if msg.role == "bashExecution" || msg.role == "user" {
             can_merge_prev = false;
@@ -74,7 +79,8 @@ pub fn merge_tool_rounds(messages: &[Message], live_thinking: bool) -> Vec<Messa
         if msg.role != "assistant" {
             continue;
         }
-        let segs = effective_segments(msg);
+        let mut segs = effective_segments(msg);
+        super::phase::classify(&mut segs, msg.stop_reason.as_deref(), idx != last_idx);
         let vis: Vec<&MessageSegment> = segs.iter().filter(|s| is_visible(s)).collect();
         let only_tools = !vis.is_empty() && vis.iter().all(|s| s.kind == "toolCall");
         let thinking_only = live_thinking
@@ -84,7 +90,7 @@ pub fn merge_tool_rounds(messages: &[Message], live_thinking: bool) -> Vec<Messa
             && !msg.thinking.is_empty();
         if can_merge_prev && (only_tools || thinking_only) {
             if let Some(prev) = result.last_mut() {
-                prev.segments = [effective_segments(prev), segs].concat();
+                prev.segments.extend(segs);
                 prev.tools.clear();
                 prev.completed_at = msg.completed_at.clone().or(prev.completed_at.take());
                 prev.timestamp = prev.timestamp.or(msg.timestamp);
@@ -115,42 +121,35 @@ pub fn split_tool_rounds(
     final_msg: Option<Message>,
     live_thinking: bool,
 ) -> (Vec<Message>, Option<Message>) {
-    let Some(final_m) = final_msg else {
+    let Some(mut final_m) = final_msg else {
         return (intermediate, None);
     };
-    let segs = effective_segments(&final_m);
-    let Some(last_tool) = segs.iter().rposition(|s| s.kind == "toolCall") else {
+    if final_m.segments.is_empty() && !final_m.tools.is_empty() {
+        final_m.segments = effective_segments(&final_m);
+    }
+    let Some(last_process) = final_m.segments.iter().rposition(super::phase::is_process) else {
         return (intermediate, Some(final_m));
     };
-    let rest: Vec<MessageSegment> = segs[last_tool + 1..].to_vec();
-    let has_visible_rest = rest.iter().any(is_visible);
-    if live_thinking && !has_visible_rest {
-        let mut empty_final = final_m.clone();
-        (
-            empty_final.segments.clear(),
-            empty_final.tools.clear(),
-            empty_final.text.clear(),
-            empty_final.thinking.clear(),
-        );
+    if !has_err_or_abort(&final_m) && super::phase::only_updates(&final_m.segments) {
         intermediate.push(final_m);
-        return (intermediate, Some(empty_final));
+        return (intermediate, None);
     }
-    let mut process_part = final_m.clone();
-    process_part.segments = segs[..=last_tool].to_vec();
-    (
-        process_part.tools.clear(),
-        process_part.text.clear(),
-        process_part.thinking.clear(),
-    );
-    (process_part.error_message, process_part.is_error) = (None, false);
-    let mut summary_part = final_m;
-    summary_part.text = rest
-        .iter()
-        .filter(|s| s.kind == "text")
-        .map(|s| s.text.as_str())
-        .collect::<Vec<_>>()
-        .join("\n");
-    (summary_part.segments, summary_part.tools) = (rest, Vec::new());
-    intermediate.push(process_part);
-    (intermediate, Some(summary_part))
+    let mut segments = std::mem::take(&mut final_m.segments);
+    let mut summary = final_m.clone();
+    summary.tools.clear();
+    summary.text.clear();
+    if live_thinking && !segments[last_process + 1..].iter().any(is_visible) {
+        final_m.segments = segments;
+        summary.thinking.clear();
+    } else {
+        summary.segments = segments.split_off(last_process + 1);
+        summary.text = super::phase::joined_text(&summary.segments);
+        final_m.segments = segments;
+        final_m.tools.clear();
+        final_m.text.clear();
+        final_m.thinking.clear();
+        (final_m.error_message, final_m.is_error) = (None, false);
+    }
+    intermediate.push(final_m);
+    (intermediate, Some(summary))
 }

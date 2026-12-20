@@ -18,31 +18,58 @@ impl Piazza {
 
     pub(crate) fn poll_background(&mut self, ui: &mut Ui<'_>, waker: &Waker) {
         self.cu.ensure_started(waker);
-        if self.cu.poll() && self.chat.busy() {
-            self.chat.cancel();
+        if self.cu.poll() {
+            if self.chat.busy() {
+                self.chat.cancel();
+            }
+            self.bg_chats.cancel_all_busy();
         }
         self.projects.start_if_needed(waker);
-        if self.projects.poll() && self.cwd.is_empty() {
-            if let Some(group) = self.projects.groups.first() {
-                self.switch_to(group.cwd.clone(), None, String::new(), waker);
+        if self.projects.poll() {
+            self.sidebar.order.invalidate_sessions();
+            let startup = self.projects.startup.take();
+            if self.cwd.is_empty()
+                && let Some(group) = self.projects.groups.first()
+            {
+                let cwd = group.cwd.clone();
+                if let Some(worker) = startup.and_then(|boot| boot.take(&cwd)) {
+                    self.cwd = cwd.clone();
+                    self.refresh_branch(waker);
+                    self.chat.use_initial_worker(cwd, worker);
+                } else {
+                    self.switch_to(cwd, None, String::new(), waker);
+                }
             }
+            self.projects.ensure_session_visible(
+                self.chat.session_file.as_deref(),
+                self.chat.session_persisted,
+                waker,
+            );
+            self.bg_chats
+                .ensure_sessions_visible(&mut self.projects, waker);
         }
-        if self.chat.poll() {
+        let refresh_fg = self.chat.poll();
+        if let Some(path) = &self.chat.session_file
+            && self.chat.session_persisted
+            && self.selected.as_ref() != Some(path)
+        {
+            self.selected = Some(path.clone());
+        }
+        let refresh_bg = self.bg_chats.poll();
+        if refresh_fg || refresh_bg {
             self.projects.refresh(waker);
         }
         if let Some(Ok(branch)) = self.branch_job.as_ref().and_then(Job::poll) {
             self.branch_job = None;
             self.git_branch = branch;
         }
-        if !self.chat.busy() {
-            if let Some([path]) = ui.file_dialog_result("project-folder") {
-                self.switch_to(
-                    path.to_string_lossy().into_owned(),
-                    None,
-                    String::new(),
-                    waker,
-                );
-            }
+        if let Some([path]) = ui.file_dialog_result("project-folder") {
+            self.switch_to(
+                path.to_string_lossy().into_owned(),
+                None,
+                String::new(),
+                waker,
+            );
         }
     }
 
@@ -60,18 +87,43 @@ impl Piazza {
         title: String,
         waker: &Waker,
     ) {
-        if self.chat.busy() {
+        if session.is_some() && self.chat.matches(&cwd, session.as_deref()) {
+            self.renaming = false;
+            if !title.is_empty() {
+                self.title = title;
+            }
             return;
         }
-        let cwd_changed = self.cwd != cwd;
+        let cwd_changed = !crate::chat::same_path(&self.cwd, &cwd);
+        self.chat.remember_position();
+        let positions = std::mem::take(&mut self.chat.history_positions);
+        let live = self.bg_chats.take_matching(&cwd, session.as_deref());
+        let cached = self.bg_chats.views.take(&cwd, session.as_deref());
+        if self.chat.has_pending_work() {
+            self.bg_chats.push(std::mem::take(&mut self.chat));
+        } else {
+            self.bg_chats.views.save(&mut self.chat);
+        }
         (self.cwd, self.title, self.selected, self.renaming) = (cwd, title, session, false);
         if cwd_changed {
             self.branches_cwd.clear();
             self.diff_stat_cwd.clear();
             self.refresh_branch(waker);
         }
-        self.chat
-            .switch_or_connect(self.cwd.clone(), self.selected.clone(), waker.clone());
+        if let Some(mut bg) = live {
+            self.chat.retire_worker();
+            bg.history_positions = positions;
+            bg.restore_position();
+            self.chat = bg;
+        } else {
+            self.chat.history_positions = positions;
+            self.chat.switch_or_connect(
+                self.cwd.clone(),
+                self.selected.clone(),
+                waker.clone(),
+                cached,
+            );
+        }
     }
 
     pub(crate) fn refresh_branch(&mut self, waker: &Waker) {
@@ -85,12 +137,11 @@ impl Piazza {
     }
 
     pub(crate) fn reconnect(&mut self, waker: &Waker) {
-        if !self.cwd.is_empty() && !self.chat.busy() {
+        if !self.cwd.is_empty() && !self.chat.has_pending_work() {
             let session = self
                 .chat
                 .session_file
                 .clone()
-                .filter(|_| self.chat.matches(&self.cwd, self.selected.as_deref()))
                 .or_else(|| self.selected.clone());
             self.chat.connect(self.cwd.clone(), session, waker.clone());
         }
@@ -100,11 +151,17 @@ impl Piazza {
         if self.cwd.is_empty() {
             self.choose_project(ui);
         } else {
-            self.selected = None;
-            self.title.clear();
-            self.renaming = false;
-            self.chat
-                .switch_or_connect(self.cwd.clone(), None, ui.waker());
+            self.switch_to(self.cwd.clone(), None, String::new(), &ui.waker());
+        }
+    }
+
+    pub(crate) fn discard_and_fresh_session(&mut self, ui: &mut Ui<'_>) {
+        self.chat = crate::chat::Chat::default();
+        self.selected = None;
+        self.title.clear();
+        self.renaming = false;
+        if !self.cwd.is_empty() {
+            self.chat.connect(self.cwd.clone(), None, ui.waker());
         }
     }
 
@@ -143,8 +200,12 @@ impl Piazza {
             .session_name
             .as_deref()
             .filter(|name| !name.is_empty())
-            .unwrap_or(&self.title);
-        if !title.is_empty() {
+            .or_else(|| (!self.title.is_empty()).then_some(self.title.as_str()))
+            .or_else(|| {
+                self.projects
+                    .session_title(self.chat.session_file.as_deref())
+            });
+        if let Some(title) = title {
             return title.to_owned();
         }
         std::path::Path::new(&self.cwd)

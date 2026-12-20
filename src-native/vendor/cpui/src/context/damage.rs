@@ -78,9 +78,19 @@ impl Context {
             return w * h;
         }
         let mut area = 0.0;
-        let n = self.paints.len().max(self.painted.len());
+        // A virtual list inserts/removes nodes before stationary controls. Align
+        // the unchanged tail so the composer isn't damaged on every row change.
+        let suffix = if self.paints.len() != self.painted.len() {
+            self.paints.iter().rev().zip(self.painted.iter().rev())
+                .take_while(|(a, b)| a.1 == b.1).count()
+        } else {
+            0
+        };
+        let new = &self.paints[..self.paints.len() - suffix];
+        let old = &self.painted[..self.painted.len() - suffix];
+        let n = new.len().max(old.len());
         for i in 0..n {
-            let (now, before) = (self.paints.get(i), self.painted.get(i));
+            let (now, before) = (new.get(i), old.get(i));
             if let (Some(a), Some(b)) = (now, before)
                 && a.1 == b.1
             {
@@ -110,15 +120,16 @@ impl Context {
         let out = node.style.outset() + 2.0;
         let mut r = node.rect;
         // Squeezed text still draws all lines: size by content.
-        if let Content::Text { .. } = self.elements[i] {
+        if let Content::Text { fade, .. } = self.elements[i] {
             (r.w, r.h) = (r.w.max(node.content.0), r.h.max(node.content.1));
+            if fade.is_some() {
+                r = r.inset(-2.0, -2.0);
+            }
         }
         let ink = Rect::new(r.x - out, r.y - out, r.w + 2.0 * out, r.h + 2.0 * out).intersect(clip);
-        let ink = if ink.w > 0.0 && ink.h > 0.0 {
-            ink
-        } else {
-            Rect::new(0.0, 0.0, 0.0, 0.0)
-        };
+        if ink.w <= 0.0 || ink.h <= 0.0 {
+            return (Rect::new(0.0, 0.0, 0.0, 0.0), 0);
+        }
         let mut h = FxHasher(0);
         let style = &node.style;
         for v in [
@@ -161,6 +172,10 @@ impl Context {
                 font,
                 color,
                 sweep,
+                fade,
+                line_height,
+                strike,
+                underline,
                 lines,
                 ellipsis,
                 align,
@@ -171,7 +186,7 @@ impl Context {
                 selection.hash(&mut h);
                 text(t).hash(&mut h);
                 hash_font(*font, &mut h);
-                (ellipsis, *align as u8).hash(&mut h);
+                (ellipsis, *align as u8, line_height.to_bits(), *strike, *underline).hash(&mut h);
                 for &(a, b) in &self.lines[lines.start as usize..lines.end as usize] {
                     (a - t.start, b - t.start).hash(&mut h);
                 }
@@ -179,6 +194,9 @@ impl Context {
                 if let Some((center, width, tint)) = sweep {
                     (center.to_bits(), width.to_bits()).hash(&mut h);
                     hash_color(Some(*tint), &mut h);
+                }
+                if let Some(f) = fade {
+                    (f.solid.to_bits(), f.tip.to_bits(), f.left_px.to_bits()).hash(&mut h);
                 }
             }
             Content::Switch { on, hover, press } => {

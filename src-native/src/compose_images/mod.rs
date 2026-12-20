@@ -29,6 +29,26 @@ pub struct Images {
 }
 
 impl Images {
+    pub(crate) fn estimated_bytes(&self) -> usize {
+        self.files
+            .iter()
+            .map(|item| {
+                let decoded: usize = item
+                    .full
+                    .iter()
+                    .chain(&item.thumb)
+                    .map(|bitmap| {
+                        let (w, h) = bitmap.size();
+                        w as usize * h as usize * 4
+                    })
+                    .sum();
+                decoded
+                    + item.raw_bytes.capacity()
+                    + item.file.data.as_ref().map_or(0, String::capacity)
+            })
+            .sum()
+    }
+
     pub fn has_images(&self) -> bool {
         !self.files.is_empty()
     }
@@ -62,8 +82,9 @@ impl Images {
             .iter()
             .filter_map(|i| {
                 Some(MessageImage {
+                    history_ref: None,
                     mime_type: i.file.mime_type?.to_owned(),
-                    data: i.file.data.clone()?,
+                    data: i.file.data.clone()?.into(),
                 })
             })
             .collect()

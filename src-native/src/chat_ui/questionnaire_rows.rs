@@ -26,7 +26,6 @@ pub fn render_head(
         .items_start()
         .children(|ui| {
             ui.text(title)
-                .text_size(13.0)
                 .font_medium()
                 .text_color(colors.primary)
                 .w_fill()
@@ -89,7 +88,7 @@ pub fn render_option(
             let (mbg, mbd, mfg) = if lit {
                 (colors.primary, colors.primary, colors.surface)
             } else {
-                (colors.hover, colors.border, colors.tertiary)
+                (colors.hover, colors.border, colors.secondary)
             };
             ui.row()
                 .size(20.0, 20.0)
@@ -112,10 +111,7 @@ pub fn render_option(
                 .items_baseline()
                 .children(|ui| {
                     ui.row().gap(6.0).items_center().children(|ui| {
-                        ui.text(&opt.label)
-                            .text_size(13.0)
-                            .font_medium()
-                            .text_color(colors.primary);
+                        ui.text(&opt.label).font_medium().text_color(colors.primary);
                         if opt.recommended {
                             ui.row()
                                 .h(18.0)
@@ -124,12 +120,12 @@ pub fn render_option(
                                 .rounded(5.0)
                                 .bg(colors.hover)
                                 .children(|ui| {
-                                    ui.text("推荐").text_size(11.0).text_color(colors.secondary);
+                                    ui.text("推荐").text_sm().text_color(colors.secondary);
                                 });
                         }
                     });
                     if let Some(desc) = &opt.description {
-                        ui.text(desc).text_size(13.0).text_color(colors.tertiary);
+                        ui.text(desc).text_color(colors.secondary);
                     }
                 });
             ui.row()

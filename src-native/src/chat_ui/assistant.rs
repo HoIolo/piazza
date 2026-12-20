@@ -4,11 +4,11 @@ use cpui::Ui;
 
 use super::{
     assistant_footer, error_block,
-    exchange_tools::effective_segments,
+    exchange_tools::segment_view,
     file_change_card,
     file_change_collect::FileChange,
     state::UiState,
-    thinking, tool_group,
+    thinking, tool_images,
     types::{Message, ToolExec},
 };
 use crate::{markdown, skin};
@@ -18,21 +18,21 @@ pub enum AssistantAction {
     OpenReview,
 }
 
-enum GroupedSeg {
-    Text(String),
-    Tools(Vec<String>),
+enum GroupedSeg<'a> {
+    Text(&'a str),
+    Tools(Vec<&'a str>),
 }
 
-fn group_segments(msg: &Message) -> Vec<GroupedSeg> {
-    let mut out: Vec<GroupedSeg> = Vec::new();
-    for seg in effective_segments(msg) {
+fn group_segments(segments: &[super::types::MessageSegment]) -> Vec<GroupedSeg<'_>> {
+    let mut out: Vec<GroupedSeg<'_>> = Vec::new();
+    for seg in segments {
         if seg.kind == "text" && !seg.text.trim().is_empty() {
-            out.push(GroupedSeg::Text(seg.text));
+            out.push(GroupedSeg::Text(&seg.text));
         } else if seg.kind == "toolCall" {
             if let Some(GroupedSeg::Tools(ids)) = out.last_mut() {
-                ids.push(seg.id);
+                ids.push(&seg.id);
             } else {
-                out.push(GroupedSeg::Tools(vec![seg.id]));
+                out.push(GroupedSeg::Tools(vec![&seg.id]));
             }
         }
     }
@@ -59,6 +59,14 @@ fn failure_text(msg: &Message) -> Option<String> {
     None
 }
 
+pub(super) fn has_process_body(msg: &Message) -> bool {
+    !msg.thinking.trim().is_empty()
+        || failure_text(msg).is_some()
+        || segment_view(msg)
+            .iter()
+            .any(|s| s.kind == "toolCall" || (s.kind == "text" && !s.text.trim().is_empty()))
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn render(
     ui: &mut Ui<'_>,
@@ -69,20 +77,24 @@ pub fn render(
     tools: &HashMap<String, ToolExec>,
     changes: &[FileChange],
     streaming: bool,
-    thinking_active: bool,
     hide_footer: bool,
     forkable: bool,
 ) -> Option<AssistantAction> {
     let layout = skin::layout();
     let failure = failure_text(msg);
+    let source = segment_view(msg);
     let segments = if msg.is_error && msg.error_message.is_none() {
         Vec::new()
     } else {
-        group_segments(msg)
+        group_segments(&source)
     };
+    let live = state.live_tools.clone();
+    let lookup = |id: &&str| live.get(*id).or_else(|| tools.get(*id));
+    let thinking_active =
+        streaming && state.live_thinking_active && !msg.thinking.trim().is_empty();
     let can_fold_think = thinking_active
-        && matches!(segments.last(), Some(GroupedSeg::Tools(ids)) if ids.iter().any(|id| tools.contains_key(id)));
-    let standalone_think = thinking_active && !can_fold_think && !msg.thinking.is_empty();
+        && matches!(segments.last(), Some(GroupedSeg::Tools(ids)) if ids.iter().any(|id| lookup(id).is_some()));
+    let standalone_think = thinking_active && !can_fold_think;
     let folded_think = can_fold_think.then_some(msg.thinking.as_str());
     let has_body =
         standalone_think || !segments.is_empty() || !changes.is_empty() || failure.is_some();
@@ -99,21 +111,28 @@ pub fn render(
         .gap(layout.message_gap)
         .children_with_response(|ui| {
             if standalone_think {
-                thinking::render_active(ui, &msg.thinking);
+                let think_key = format!("{msg_key}:think");
+                thinking::render_active(ui, state, &think_key, &msg.thinking);
             }
             let last_idx = segments.len().saturating_sub(1);
             for (idx, seg) in segments.iter().enumerate() {
                 let is_last = idx == last_idx;
                 match seg {
                     GroupedSeg::Text(text) => {
-                        let caret = streaming && !thinking_active && is_last;
-                        markdown::ui_with_state(ui, Some(state), text, caret);
+                        let active_stream = streaming && !thinking_active && is_last;
+                        let seg_key = format!("{msg_key}:s{idx}");
+                        markdown::ui_streaming(
+                            ui,
+                            Some(state),
+                            Some(&seg_key),
+                            text,
+                            active_stream,
+                        );
                     }
                     GroupedSeg::Tools(ids) => {
-                        let execs: Vec<&ToolExec> =
-                            ids.iter().filter_map(|id| tools.get(id)).collect();
+                        let execs: Vec<&ToolExec> = ids.iter().filter_map(lookup).collect();
                         let gkey = format!("{msg_key}:g{idx}");
-                        tool_group::render(
+                        tool_images::render_groups(
                             ui,
                             state,
                             &gkey,

@@ -2,13 +2,17 @@ use cpui::{Color, Key, Shortcut, Ui};
 
 use crate::{
     chat::Chat, composer_mentions, composer_slash, composer_toolbar, composer_trust,
-    sessions::ProjectGroup, skin,
+    sessions::ProjectGroup, skin, welcome::pet,
 };
 
 #[derive(Default)]
 pub struct Outcome {
     pub trust: Option<&'static str>,
     pub new_session: bool,
+}
+
+pub(crate) fn editor_limit(ui: &Ui<'_>) -> f32 {
+    ui.window_size().1 * 0.25
 }
 
 pub fn ui(
@@ -18,6 +22,7 @@ pub fn ui(
     project_trust: &str,
     projects: &[ProjectGroup],
     slot: u64,
+    pet_visible: bool,
 ) -> Outcome {
     let (layout, dark) = (skin::layout(), ui.theme().is_dark());
     let palette = skin::palette(dark);
@@ -38,20 +43,20 @@ pub fn ui(
     }
     let panel_open = chat.attach_open || slash_q.is_some() || mention_inline;
     let stop_armed = !panel_open && composer_trust::update_stop_arm(chat, ui, busy);
-    let can_send = chat.connected
-        && chat.model.is_some()
-        && has_text
-        && !chat.images.loading()
-        && !chat.loading_history;
-    let file_key = ("chat-images", slot, chat.cwd.clone(), chat.session.clone());
+    let can_send = has_text && chat.composer_ready();
+    let file_key = (
+        "chat-images",
+        slot,
+        chat.cwd.clone(),
+        chat.session_file.clone().or_else(|| chat.session.clone()),
+    );
     let side_chat = chat.is_ephemeral();
     let placeholder = match (side_chat, chat.messages.is_empty() && !busy) {
         (true, _) => "和 Piazza 聊点别的",
         (false, true) => "想让 Piazza 做什么？",
         (false, false) => "和 Piazza 说点什么",
     };
-    let max_lines = ((ui.window_size().1 * 0.25) / 20.0).floor().max(4.0) as usize;
-    let rows = chat.draft.lines().count().max(1).clamp(2, max_lines);
+    let max_height = editor_limit(ui);
     let rim =
         Color::hex(if dark { 0xffffff } else { 0x000000 }).alpha(if dark { 0.14 } else { 0.06 });
     let (mut outcome, mut submitted) = (Outcome::default(), false);
@@ -59,8 +64,9 @@ pub fn ui(
     ui.column()
         .w(width)
         .pb(if side_chat { 0.0 } else { layout.gutter })
-        .gap(layout.small)
+        .gap(0.0)
         .children(|ui| {
+            crate::chat_ui::live_steer::render_follow_up_queue(ui, &chat.ui.follow_up_queue);
             let (_, resp) = ui
                 .column()
                 .w_fill()
@@ -70,6 +76,7 @@ pub fn ui(
                 .bg(palette.input)
                 .when(!dark, |c| c.shadow_md())
                 .children_with_response(|ui| {
+                    let rim = (!side_chat).then(|| pet::anchor(ui));
                     ui.key("composer-images", |ui| {
                         chat.images.poll_and_tray(ui, &file_key, busy);
                     });
@@ -83,7 +90,7 @@ pub fn ui(
                                 let before = chat.draft.clone();
                                 let ta = ui
                                     .textarea(&mut chat.draft)
-                                    .multiline(rows as u32)
+                                    .auto_grow(2, max_height, crate::skin_motion::ease)
                                     .bare()
                                     .submit_on_enter(slash_q.is_none())
                                     .placeholder(placeholder)
@@ -100,6 +107,9 @@ pub fn ui(
                                 ta_resp = Some(ta);
                             });
                     });
+                    if let (Some(rim), Some(ta)) = (rim, &ta_resp) {
+                        pet::show(ui, chat, rim, ta, pet_visible && !panel_open);
+                    }
                     outcome.trust = composer_toolbar::toolbar(
                         chat,
                         ui,
@@ -131,7 +141,7 @@ pub fn ui(
     if can_send && (submitted || cmd_enter) {
         chat.attach_open = false;
         if busy {
-            chat.steer(if cmd_enter { "followUp" } else { "steer" });
+            chat.steer(if cmd_enter { "follow_up" } else { "steer" });
         } else {
             chat.submit();
         }

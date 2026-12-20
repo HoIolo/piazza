@@ -3,7 +3,7 @@
 //! Lines break after spaces, beside CJK characters, between the words of scripts written without
 //! spaces (see [`words`]) and at `\n`, only between grapheme clusters.
 //! Closing punctuation never starts a line and opening punctuation never ends one. An unbreakable
-//! run wider than the line is split by grapheme. Trailing spaces take no width. Punctuation
+//! run wider than the line is split by grapheme. Only labels trim trailing spaces. Punctuation
 //! squeezed across a seam is measured squeezed (see [`joint`]).
 
 use std::ops::Range;
@@ -12,9 +12,14 @@ use unicode_segmentation::UnicodeSegmentation;
 
 mod words;
 
+/// Baseline distance of wrapped lines: `factor` × `size`, at least `line`.
+pub(crate) fn line_advance_scaled(line: f32, size: f32, factor: f32) -> f32 {
+    (size * factor).max(line).round()
+}
+
 /// Baseline distance of wrapped lines: 1.5 × `size`, at least `line`.
 pub(crate) fn line_advance(line: f32, size: f32) -> f32 {
-    (size * 1.5).max(line).round()
+    line_advance_scaled(line, size, 1.5)
 }
 
 pub(crate) const ELLIPSIS: &str = "…";
@@ -145,13 +150,28 @@ pub(crate) fn measure(text: &str, mut width_of: impl FnMut(&str) -> f32) -> (f32
 pub(crate) fn break_lines(
     text: &str,
     width: f32,
+    width_of: impl FnMut(&str) -> f32,
+    line: impl FnMut(Range<usize>),
+) -> usize {
+    wrap_lines::<false>(text, width, width_of, line)
+}
+
+/// Editors need a caret stop for every space, including on otherwise blank lines.
+/// Keep word wrapping based on the visible part, then fit any extra spaces by grapheme.
+fn wrap_lines<const EDIT: bool>(
+    text: &str,
+    width: f32,
     mut width_of: impl FnMut(&str) -> f32,
     mut line: impl FnMut(Range<usize>),
 ) -> usize {
     let mut lines = 0;
     let mut emit = |r: Range<usize>| {
-        let end = r.start + text[r.clone()].trim_end_matches(' ').len();
-        line(r.start..end);
+        if EDIT {
+            line(r);
+        } else {
+            let end = r.start + text[r.clone()].trim_end_matches(' ').len();
+            line(r.start..end);
+        }
         lines += 1;
     };
     let mut base = 0;
@@ -161,19 +181,21 @@ pub(crate) fn break_lines(
         let mut prev: Option<Range<usize>> = None;
         for unit in units(paragraph) {
             let unit = base + unit.start..base + unit.end;
-            let visible = width_of(text[unit.clone()].trim_end_matches(' '));
+            let run = &text[unit.clone()];
+            let full = width_of(run);
+            let visible = if run.ends_with(' ') { width_of(run.trim_end_matches(' ')) } else { full };
             let mut seam = (prev.replace(unit.clone()))
                 .map_or(0.0, |prev| joint(text, prev, unit.clone(), &mut width_of));
             if ink && used + seam + visible > width {
                 emit(start..unit.start);
                 (start, used, ink, seam) = (unit.start, 0.0, false, 0.0);
             }
-            if !ink && visible > 0.0 && used + visible > width {
-                // Too wide alone: split by grapheme, keeping the indent with the first character.
-                for (at, g) in text[unit.clone()].grapheme_indices(true) {
+            if (EDIT && used + seam + full > width) || (!ink && visible > 0.0 && used + visible > width) {
+                // A long word or a run of input spaces may span several lines.
+                for (at, g) in run.grapheme_indices(true) {
                     let at = unit.start + at;
                     let w = width_of(g);
-                    let visible = !g.trim().is_empty();
+                    let visible = EDIT || !g.trim().is_empty();
                     if ink && visible && used + w > width {
                         emit(start..at);
                         (start, used) = (at, 0.0);
@@ -183,8 +205,8 @@ pub(crate) fn break_lines(
                 }
                 continue;
             }
-            used += width_of(&text[unit]) + seam;
-            ink |= visible > 0.0;
+            used += full + seam;
+            ink |= EDIT || visible > 0.0;
         }
         emit(start..base + paragraph.len());
         base += paragraph.len() + 1;
@@ -205,7 +227,7 @@ pub(crate) struct Wrapped {
 
 impl Wrapped {
     /// Updates `lines`, last wrapped from the text this saw, to `text` at `width` as
-    /// [`break_lines`] would. `measure`, the font size's bits and the fonts' revision, changes
+    /// a fresh editable wrap would. `measure`, the font size's bits and the fonts' revision, changes
     /// whenever `width_of` measures differently.
     pub(crate) fn rewrap(
         &mut self,
@@ -218,7 +240,7 @@ impl Wrapped {
         let key = Some((width.to_bits(), measure.0, measure.1));
         if self.key != key || lines.is_empty() {
             lines.clear();
-            break_lines(text, width, width_of, |r| lines.push((r.start, r.end)));
+            wrap_lines::<true>(text, width, width_of, |r| lines.push((r.start, r.end)));
         } else if self.text != text {
             let old = self.text.as_str();
             let mut prefix = common_prefix(old.as_bytes(), text.as_bytes());
@@ -239,7 +261,7 @@ impl Wrapped {
             let to = lines.partition_point(|&(a, _)| a <= old_end);
             let redone = &mut self.redone;
             redone.clear();
-            break_lines(&text[start..end], width, &mut width_of, |r| {
+            wrap_lines::<true>(&text[start..end], width, &mut width_of, |r| {
                 redone.push((start + r.start, start + r.end));
             });
             for line in &mut lines[to..] {
@@ -306,6 +328,9 @@ fn breaks_between(prev: &str, next: &str) -> bool {
     }
     if no_break_after(p) || no_break_before(n) {
         return false;
+    }
+    if matches!(p, '/' | '\\' | '|' | ',' | ';') {
+        return true;
     }
     is_cjk(p) || is_cjk(n)
 }

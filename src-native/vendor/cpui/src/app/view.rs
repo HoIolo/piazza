@@ -188,6 +188,14 @@ impl View {
         self.surface.as_ref().map(|s| &s.window)
     }
 
+    /// Accumulate wheel deltas and worker updates until the next display tick.
+    /// The first event on an idle window still draws immediately.
+    pub(super) fn queue_frame(&self) {
+        if !cfg!(windows) || !self.animating || !self.has_frame_clock() {
+            self.redraw();
+        }
+    }
+
     pub(super) fn redraw(&self) {
         if let Some(window) = self.window() {
             window.request_redraw();
@@ -294,8 +302,8 @@ impl View {
         }
         #[cfg(target_arch = "wasm32")]
         let started = Instant::now();
-        let mut output = ctx.draw(&mut surface.renderer, app);
         self.last_frame = Instant::now();
+        let mut output = ctx.draw(&mut surface.renderer, app);
         #[cfg(target_arch = "wasm32")]
         platform::web::frame_drawn(started.elapsed(), output.drawn, output.damaged);
         // Build the accessibility tree only when assistive technology is active.
@@ -527,6 +535,10 @@ impl View {
                 let size = self.window().map(|window| window.inner_size());
                 self.minimized = size.is_some_and(|size| size.width == 0 || size.height == 0);
                 if self.minimized {
+                    self.animating = false;
+                    if let Some(surface) = &mut self.surface {
+                        surface.native.set_animating(false);
+                    }
                     return;
                 }
                 if let Some(surface) = &mut self.surface {
@@ -544,14 +556,16 @@ impl View {
                 let p = position.to_logical::<f32>(scale);
                 self.ctx.input.pointer = Some((p.x, p.y));
                 // Pointer motion redraws only on hover change or drag.
-                if self.ctx.hover_changed() || self.ctx.input.down {
+                if self.ctx.input.down {
                     self.redraw();
+                } else if self.ctx.hover_changed() {
+                    self.queue_frame();
                 }
             }
             WindowEvent::CursorLeft { .. } => {
                 self.ctx.input.pointer = None;
                 if self.ctx.hover_changed() {
-                    self.redraw();
+                    self.queue_frame();
                 }
             }
             WindowEvent::MouseInput {
@@ -609,9 +623,13 @@ impl View {
                 } else {
                     (x, y)
                 };
+                #[cfg(windows)]
+                {
+                    self.ctx.wheel_lines = matches!(delta, MouseScrollDelta::LineDelta(..));
+                }
                 self.ctx.input.scroll_x += x;
                 self.ctx.input.scroll += y;
-                self.redraw();
+                self.queue_frame();
             }
             WindowEvent::ModifiersChanged(modifiers) => {
                 self.modifiers = modifiers.state();

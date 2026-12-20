@@ -30,7 +30,13 @@ pub(super) fn sibling(file: &FontFile, font: &FontRef, shift: f32) -> Option<(Fo
         {
             let (other_stretch, weight, other_style) = other.attributes().parts();
             let weight = f32::from(weight.0);
-            let between = weight != own && weight >= own.min(wanted) && weight <= own.max(wanted);
+            // Allow semibold (600) on families with only 400 + 700 (e.g. Microsoft YaHei)
+            // to use the real hinted bold face instead of blurry synthetic bold simulation.
+            let overshoot = if shift >= 150.0 { 100.0 } else { 0.0 };
+            let between = weight != own
+                && weight >= own.min(wanted)
+                && weight <= own.max(wanted) + overshoot
+                && (wanted - weight).abs() < shift.abs();
             let closer = best
                 .as_ref()
                 .is_none_or(|(_, reached)| (wanted - weight).abs() < (shift - reached).abs());

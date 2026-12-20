@@ -102,7 +102,7 @@ impl SideChat {
                         }
                     }
                     dialog_card::render_inline(&mut self.chat, ui, cw);
-                    let _ = composer::ui(&mut self.chat, ui, cw, trust, &[], slot);
+                    let _ = composer::ui(&mut self.chat, ui, cw, trust, &[], slot, false);
                 });
         });
     }

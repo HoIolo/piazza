@@ -3,6 +3,7 @@
 mod damage;
 mod focus;
 mod pointer;
+mod wheel;
 mod settings;
 mod text;
 pub(crate) mod touch;
@@ -249,8 +250,10 @@ pub struct Context {
     pub(crate) passive_rects: Vec<(Id, u32)>,
     /// Labels with selectable text.
     pub(crate) selectables: Vec<(Id, u32)>,
-    /// Selection in a label, in byte positions.
-    pub(crate) text_selection: Option<(Id, Cursor)>,
+    /// Selection across one or more selectable labels, in byte positions.
+    pub(crate) text_selection: Option<text::TextSelection>,
+    /// Active pointer drag extending `text_selection`.
+    pub(crate) text_dragging: bool,
     pub(crate) editables: Vec<Id>,
     /// Touch selection handles and edit menu.
     pub(crate) touch: touch::TouchSelection,
@@ -282,6 +285,8 @@ pub struct Context {
     pub(crate) scroll_hits_x: Vec<(Id, Rect, u16)>,
     pub(crate) scroll: IdMap<Id, ScrollState>,
     inertia: Inertia,
+    pub(crate) wheel_lines: bool,
+    wheel: Option<wheel::Wheel>,
     /// Input selection, scroll offset and frame last used.
     pub(crate) carets: IdMap<Id, (Cursor, (f32, f32), u64)>,
     /// Lines of multiline inputs, with the text they were wrapped from, and the frame last seen.
@@ -439,6 +444,7 @@ impl Context {
             passive_rects: Vec::new(),
             selectables: Vec::new(),
             text_selection: None,
+            text_dragging: false,
             editables: Vec::new(),
             touch: touch::TouchSelection::default(),
             menu_items: Vec::new(),
@@ -458,6 +464,8 @@ impl Context {
             scroll_hits_x: Vec::new(),
             scroll: IdMap::default(),
             inertia: Inertia::default(),
+            wheel_lines: false,
+            wheel: None,
             carets: IdMap::default(),
             wraps: IdMap::default(),
             edits: IdMap::default(),
@@ -573,6 +581,8 @@ impl Context {
         }
         self.declare_hints(renderer);
         let damaged = self.declare_damage(renderer);
+        #[cfg(windows)]
+        renderer.set_scrolling(self.wheel.is_some());
         let drawn = renderer.draw(|frame| paint(self, frame, app));
         if drawn {
             std::mem::swap(&mut self.paints, &mut self.painted);
@@ -648,7 +658,7 @@ impl Context {
         self.secondary = None;
         self.focus_claimed = false;
         self.ime = None;
-        self.repaint = self.inertia.active();
+        self.repaint = self.inertia.active() || self.wheel.is_some();
         (self.settle, self.relayout) = (false, false);
     }
 
@@ -724,7 +734,14 @@ impl Context {
         if let Some(id) = self.access_click.take() {
             self.clicked = Some(id);
         }
+        if self.input.pressed || self.input.touch_scroll || self.input.cancel
+            || (!self.wheel_lines && self.input.scroll != 0.0)
+        {
+            self.wheel = None;
+        }
         self.route_scroll(top, now);
+        self.wheel_lines = false;
+        self.advance_wheel();
         if self.input.released {
             self.inertia.release(now);
         }
@@ -881,6 +898,15 @@ impl Context {
         self.scroll_hits_x.clear();
         for &(id, node, stick_mode) in &self.scrollers {
             let n = &self.tree.nodes[node as usize];
+            // Editors lay out and scroll their own text, but share wheel routing with panels.
+            if matches!(self.elements[node as usize], Content::Input { .. }) {
+                let state = self.scroll.entry(id).or_default();
+                state.frame = n.rect;
+                state.seen = frame;
+                let visible = self.clips[node as usize].intersect(n.rect);
+                self.scroll_hits.push((id, visible, self.layers[node as usize]));
+                continue;
+            }
             let p = n.style.padding;
             let horizontal = n.style.direction == Direction::Row;
             let viewport = if horizontal {
@@ -1006,6 +1032,17 @@ impl Context {
     /// Eases a length in logical pixels toward `target` over `factor` times the theme's motion,
     /// however far that is; a new widget starts there.
     pub(crate) fn animate_length(&mut self, id: Id, slot: u8, target: f32, factor: f32) -> f32 {
+        self.animate_length_with(id, slot, target, factor, |t| 1.0 - (1.0 - t) * (1.0 - t))
+    }
+
+    pub(crate) fn animate_length_with(
+        &mut self,
+        id: Id,
+        slot: u8,
+        target: f32,
+        factor: f32,
+        ease: fn(f32) -> f32,
+    ) -> f32 {
         let (seconds, frame) = (self.theme.motion * factor, self.frames);
         let entry = (self.anims.entry((id, slot))).or_insert((Transition::at(target), frame));
         entry.1 = frame;
@@ -1015,7 +1052,7 @@ impl Context {
         let far = (target - if starts { entry.0.shown } else { entry.0.from }).abs();
         let shown = entry
             .0
-            .step(target, dt, if far > 0.0 { seconds / far } else { 0.0 });
+            .step_with(target, dt, if far > 0.0 { seconds / far } else { 0.0 }, ease);
         if shown != target {
             self.repaint = true;
         }

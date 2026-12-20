@@ -42,6 +42,8 @@ pub struct Theme {
     pub border_strong: Color,
     /// Primary buttons, selection, caret.
     pub accent: Color,
+    /// Fill of a checked switch. Independent of the translucent focus ring.
+    pub switch_on: Color,
     /// Hovered accent.
     pub accent_hover: Color,
     /// Pressed accent.
@@ -126,6 +128,7 @@ impl Theme {
     /// assert!(!theme.is_dark());
     /// ```
     pub fn light() -> Theme {
+        let accent = Color::hex(0x2563eb);
         Theme {
             background: Color::hex(0xffffff),
             foreground: Color::hex(0x18181b),
@@ -134,7 +137,8 @@ impl Theme {
             muted_foreground: Color::hex(0x71717a),
             border: Color::hex(0xe4e4e7),
             border_strong: Color::hex(0xc4c4cc),
-            accent: Color::hex(0x2563eb),
+            accent,
+            switch_on: accent,
             accent_hover: Color::hex(0x1d4ed8),
             accent_active: Color::hex(0x1e40af),
             accent_foreground: Color::hex(0xffffff),
@@ -169,6 +173,7 @@ impl Theme {
     /// assert!(theme.is_dark());
     /// ```
     pub fn dark() -> Theme {
+        let accent = Color::hex(0x3b82f6);
         Theme {
             background: Color::hex(0x18181b),
             foreground: Color::hex(0xf4f4f5),
@@ -177,7 +182,8 @@ impl Theme {
             muted_foreground: Color::hex(0xa1a1aa),
             border: Color::hex(0x2e2e33),
             border_strong: Color::hex(0x46464e),
-            accent: Color::hex(0x3b82f6),
+            accent,
+            switch_on: accent,
             accent_hover: Color::hex(0x5b95f7),
             accent_active: Color::hex(0x2563eb),
             accent_foreground: Color::hex(0xffffff),
@@ -215,6 +221,7 @@ impl Theme {
             border: none,
             border_strong: none,
             accent: none,
+            switch_on: none,
             accent_hover: none,
             accent_active: none,
             accent_foreground: none,
@@ -352,6 +359,7 @@ impl Theme {
             border: mix(self.border, to.border),
             border_strong: mix(self.border_strong, to.border_strong),
             accent: mix(self.accent, to.accent),
+            switch_on: mix(self.switch_on, to.switch_on),
             accent_hover: mix(self.accent_hover, to.accent_hover),
             accent_active: mix(self.accent_active, to.accent_active),
             accent_foreground: mix(self.accent_foreground, to.accent_foreground),
@@ -402,6 +410,7 @@ impl Theme {
         };
         Theme {
             accent,
+            switch_on: accent,
             accent_hover: hover,
             accent_active: active,
             accent_foreground,

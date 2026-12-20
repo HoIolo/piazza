@@ -26,8 +26,8 @@ pub fn render(
     }
     let expanded = state.expanded_groups.contains(group_key);
     let active = execs.iter().copied().find(|exec| exec.running);
-    let thinking_only = active.is_none() && folded_thinking.is_some();
-    let (title, arg, failed) = summary(execs, active, thinking_only);
+    let thinking_only = !expanded && active.is_none() && folded_thinking.is_some();
+    let (title, arg) = summary(execs, active, thinking_only);
     let key = format!("tool-group:{group_key}");
     let mut toggle = false;
     ui.column().w_fill().children(|ui| {
@@ -39,7 +39,6 @@ pub fn render(
                 icon: (!thinking_only).then_some(last.name.as_str()),
                 title: &title,
                 arg,
-                failed,
                 error_icon: false,
                 running: active.is_some() || thinking_only,
                 open: expanded,
@@ -50,7 +49,7 @@ pub fn render(
             expanded,
             super::motion::ease,
             |ui| {
-                render_list(ui, state, execs, folded_thinking);
+                render_list(ui, state, group_key, execs, folded_thinking);
             },
         );
     });
@@ -63,22 +62,22 @@ fn summary<'a>(
     execs: &[&'a ToolExec],
     active: Option<&'a ToolExec>,
     thinking_only: bool,
-) -> (String, &'a str, usize) {
+) -> (String, &'a str) {
     if let Some(active) = active {
-        return (tool_verb(&active.name, true), &active.summary, 0);
+        return (tool_verb(&active.name, true), &active.summary);
     }
     if thinking_only {
-        return ("正在思考".into(), "", 0);
+        return ("正在思考".into(), "");
     }
     let names: Vec<_> = execs.iter().map(|exec| exec.name.as_str()).collect();
     let title = integration_summary(&names).unwrap_or_else(|| summarize_group(&names));
-    let failed = execs.iter().filter(|exec| exec.is_error).count();
-    (title, "", failed)
+    (title, "")
 }
 
 fn render_list(
     ui: &mut Ui<'_>,
     state: &mut UiState,
+    group_key: &str,
     execs: &[&ToolExec],
     folded_thinking: Option<&str>,
 ) {
@@ -98,10 +97,17 @@ fn render_list(
             .gap(layout.grouped_gap)
             .children_with_response(|ui| {
                 for exec in execs {
-                    ui.key(&exec.id, |ui| tool_block::render(ui, state, exec));
+                    ui.key(&exec.id, |ui| {
+                        let expanded = state.expanded_tools.contains(&exec.id);
+                        let revision = (expanded, exec.running, ui.window_size().0.to_bits());
+                        ui.measured_row(revision, expanded || exec.running, |ui| {
+                            tool_block::render(ui, state, exec);
+                        });
+                    });
                 }
                 if let Some(thought) = folded_thinking {
-                    thinking::render_active(ui, thought);
+                    let think_key = format!("{group_key}:think");
+                    thinking::render_active(ui, state, &think_key, thought);
                 }
             });
         tool_scroll::fade_edges(ui, &scroll, layout.gutter, colors.canvas);

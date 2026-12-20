@@ -40,7 +40,6 @@ pub fn render_custom_row(
             let resp = ui
                 .text_input(&mut draft.custom)
                 .placeholder("否，并告诉我应该怎么做得不同")
-                .small()
                 .bare()
                 .w_fill()
                 .response();
@@ -59,7 +58,7 @@ pub fn render_custom_row(
             };
             let (_, btn) = ui
                 .row()
-                .h(26.0)
+                .h(28.0)
                 .px(layout.medium)
                 .center()
                 .rounded(999.0)
@@ -69,7 +68,6 @@ pub fn render_custom_row(
                 .children_with_response(|ui| {
                     let label = ui
                         .text(if has_text { submit_label } else { "跳过" })
-                        .text_size(13.0)
                         .text_color(fg);
                     if has_text {
                         label.font_medium();

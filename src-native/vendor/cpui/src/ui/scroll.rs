@@ -59,6 +59,7 @@ impl<'a> Ui<'a> {
 
     /// Scrolls a scroll area (identified by its [`Response`]) to the bottom and re-pins stick mode.
     pub fn scroll_to_bottom(&mut self, response: &super::Response) {
+        self.ctx.cancel_wheel(response.id);
         if let Some(state) = self.ctx.scroll.get_mut(&response.id) {
             let max = (state.extent - state.viewport).max(0.0);
             state.offset = max;
@@ -114,6 +115,7 @@ impl<'a> Ui<'a> {
     /// Scrolls a scroll area to a specific logical pixel offset, detaching stick-to-bottom.
     /// Returns `true` if the scroll state was ready and updated.
     pub fn scroll_to_offset(&mut self, response: &super::Response, offset: f32) -> bool {
+        self.ctx.cancel_wheel(response.id);
         if let Some(state) = self.ctx.scroll.get_mut(&response.id) {
             let max = (state.extent - state.viewport).max(0.0);
             if state.extent <= 0.0 {

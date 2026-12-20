@@ -28,7 +28,7 @@ pub(crate) struct Face {
     pub(crate) coords: Vec<i16>,
     /// Set when glyphs live only in the `hvgl` table; `None` means swash reads them.
     pub(crate) system: Option<SystemOutlines>,
-    /// Native Windows DirectWrite font face for crisp ClearType 3×1 subpixel rasterization.
+    /// Windows DirectWrite font face for oversampled grayscale rasterization.
     #[cfg(target_os = "windows")]
     pub(crate) dwrite: Option<crate::text::dwrite::DWriteFace>,
     /// Stroke widening relative to the font size, making up weight the font cannot reach.
@@ -101,6 +101,8 @@ impl Face {
         // System outlines come from the requested (or default) CoreText instance, whose advances
         // must match: the weight is neither pinned nor shifted.
         let axis = weight_range(&font).filter(|_| !selected.system);
+        #[cfg(target_os = "windows")]
+        let named_instance = selected.instance.is_some();
         let (coords, reached) = match (selected.instance, axis) {
             (Some(instance), Some(axis)) if wanted != 0.0 => {
                 let (coords, weight) = instance.shifted(&font, wanted, axis);
@@ -125,12 +127,14 @@ impl Face {
             let is_color = [b"COLR", b"CBDT", b"sbix"]
                 .iter()
                 .any(|tag| font.table(swash::tag_from_bytes(tag)).is_some());
-            let shifted_var = axis.is_some() && wanted != 0.0;
-            if !is_color && !shifted_var {
+            // Keep named instances on swash so their non-weight axes stay intact.
+            if !is_color && !named_instance {
                 crate::text::dwrite::DWriteFace::open(
                     &file.path,
                     selected.face_index,
                     embolden_amt >= 0.025,
+                    axis.map(|(min, max)| (REGULAR + wanted).clamp(min, max)),
+                    font.table(swash::tag_from_bytes(b"gasp")),
                 )
             } else {
                 None

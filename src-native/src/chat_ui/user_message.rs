@@ -18,20 +18,33 @@ pub enum UserAction {
     },
 }
 
+pub enum Placement {
+    Prompt(Option<usize>, bool),
+    InProcess,
+    Trailing(bool),
+}
+
 /// Exact React `UserMessage.tsx`: 70% right bubble, attachment cards, hover actions & inline edit.
 pub fn render(
     ui: &mut Ui<'_>,
     state: &mut UiState,
     msg: &Message,
     row_key: &str,
-    user_index: Option<usize>,
-    editable: bool,
+    placement: Placement,
     inner_width: f32,
 ) -> Option<UserAction> {
     let layout = skin::layout();
+    let gap = layout.message_gap;
+    // The process column owns both gaps. Between consecutive steers the previous bubble owns one.
+    let (user_index, editable, top, bottom) = match placement {
+        Placement::Prompt(index, editable) => (index, editable, 0.0, gap),
+        Placement::InProcess => (None, false, 0.0, 0.0),
+        Placement::Trailing(true) => (None, false, gap, gap),
+        Placement::Trailing(false) => (None, false, 0.0, gap),
+    };
     let colors = skin::palette(ui.theme().is_dark());
     let (text, attachments) = split_prompt_attachments(&msg.text);
-    let can_edit = editable && user_index.is_some() && !msg.text.trim().is_empty();
+    let edit_index = user_index.filter(|_| editable && !msg.text.trim().is_empty());
     let editing = user_index.is_some() && state.editing_user == user_index;
     let hover_key = format!("user:{row_key}");
     let hovered = state.is_hovered(&hover_key);
@@ -42,7 +55,8 @@ pub fn render(
         .w_fill()
         .items_end()
         .gap(layout.tiny)
-        .pb(layout.message_gap)
+        .pt(top)
+        .pb(bottom)
         .children_with_response(|ui| {
             let content_max = (inner_width * 0.70).max(120.0);
             ui.column()
@@ -67,43 +81,36 @@ pub fn render(
                     } else if !text.is_empty() {
                         ui.column()
                             .max_w(content_max)
-                            .px(layout.gutter)
+                            .px(16.0)
                             .py(10.0)
                             .rounded(layout.bubble)
                             .bg(colors.bubble)
                             .children(|ui| {
+                                let body = ui.theme().font_size;
+                                let (ink, _, _) =
+                                    crate::markdown_blocks::reading_ink(ui.theme().is_dark());
                                 ui.text(&text)
-                                    .text_size(14.0)
-                                    .text_color(colors.primary)
+                                    .text_size(body)
+                                    .line_height(1.55)
+                                    .text_color(ink)
                                     .selectable();
                             });
                     }
                 });
-            if !editing && (can_edit || !text.is_empty() || !msg.images.is_empty()) {
-                render_actions(
-                    ui,
-                    state,
-                    row_key,
-                    msg,
-                    can_edit,
-                    user_index,
-                    &text,
-                    action_opacity,
-                );
+            if !editing && (edit_index.is_some() || !text.is_empty() || !msg.images.is_empty()) {
+                render_actions(ui, state, row_key, msg, edit_index, &text, action_opacity);
             }
         });
     state.track_hover(ui, row_resp.rect(), hover_key);
     outcome
 }
 
-#[allow(clippy::too_many_arguments)]
 fn render_actions(
     ui: &mut Ui<'_>,
     state: &mut UiState,
     row_key: &str,
     msg: &Message,
-    can_edit: bool,
-    user_index: Option<usize>,
+    edit_index: Option<usize>,
     text: &str,
     opacity: f32,
 ) {
@@ -121,9 +128,9 @@ fn render_actions(
                     .text_size(12.0)
                     .text_color(colors.tertiary);
             }
-            if can_edit && icon_btn(ui, IconName::Edit, 13.0) {
+            if edit_index.is_some() && icon_btn(ui, IconName::Edit, 13.0) {
                 (state.editing_user, state.edit_draft, state.edit_raw) =
-                    (user_index, text.to_owned(), msg.text.clone());
+                    (edit_index, text.to_owned(), msg.text.clone());
             }
             if !text.is_empty()
                 && icon_btn(

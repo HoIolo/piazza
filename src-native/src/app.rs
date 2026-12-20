@@ -9,6 +9,7 @@ use crate::{
 pub struct Piazza {
     pub(crate) projects: Projects,
     pub(crate) chat: Chat,
+    pub(crate) bg_chats: crate::chat_pool::BackgroundPool,
     pub(crate) cwd: String,
     pub(crate) selected: Option<String>,
     pub(crate) title: String,
@@ -36,6 +37,7 @@ pub struct Piazza {
     pub(crate) diff_stat_cwd: String,
     pub(crate) ctx_bar: crate::context_bar::ContextBarState,
     pub(crate) cu: crate::computer_use::ComputerUse,
+    pub(crate) boot: crate::boot_splash::BootSplash,
 }
 
 impl App for Piazza {
@@ -111,6 +113,7 @@ impl Piazza {
                 .children(|ui| crate::topbar::workspace_controls::render(self, ui));
         }
         crate::image_lightbox::render(ui);
+        self.boot.render_app(ui, &self.projects, &self.chat, &self.cwd);
         if cw > 0.0 {
             let x = (ui.window_size().0 - cw).max(0.0);
             ui.overlay(Place::Exact(x, 0.0))
@@ -120,6 +123,8 @@ impl Piazza {
 }
 
 pub(crate) fn launch() -> Result<(), cpui::Error> {
+    let mut cu = crate::computer_use::ComputerUse::default();
+    let projects = crate::startup::Startup::begin(&mut cu);
     let settings = crate::config::settings_path()
         .and_then(|path| crate::config::read_json(&path))
         .unwrap_or_default();
@@ -146,5 +151,5 @@ pub(crate) fn launch() -> Result<(), cpui::Error> {
     {
         options = options.icon(icon);
     }
-    cpui::run(options, Piazza::new())
+    cpui::run(options, Piazza { projects, cu, ..Piazza::new() })
 }

@@ -42,8 +42,8 @@ pub(crate) struct GlyphKey {
     pub(crate) widen: u8,
     /// Coverage mapped for a dark background (see [`GlyphCache::get`]).
     pub(crate) dark: bool,
-    /// Horizontal RGB LCD subpixel mask (Windows ClearType at 1x–1.5x).
-    pub(crate) subpixel_lcd: bool,
+    /// Use DirectWrite for the Windows grayscale glyph mask at normal DPI.
+    pub(crate) native_text: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -66,7 +66,7 @@ pub(crate) struct Glyph {
     pub(crate) data: Arc<[u8]>,
 }
 
-/// Platform default for hinting, matching system text: off on macOS, on elsewhere.
+/// DirectWrite follows each face's grid-fitting instructions at the rendered size.
 const HINTING: bool = cfg!(not(target_vendor = "apple"));
 
 pub(crate) struct GlyphCache {
@@ -439,7 +439,6 @@ impl GlyphCache {
                 data: Arc::default(),
             });
             // Mapping here avoids a per-pixel lookup when drawing.
-            // DirectWrite ClearType subpixel masks stay linear and blend in gamma space.
             if glyph.format == GlyphFormat::Alpha
                 && let Some(data) = Arc::get_mut(&mut glyph.data)
             {
@@ -506,7 +505,7 @@ fn rasterize(
         });
     }
     #[cfg(target_os = "windows")]
-    if key.subpixel_lcd
+    if key.native_text
         && let Some(dwrite) = &face.dwrite
         && let Some(glyph) = dwrite.rasterize(
             key.glyph,
@@ -514,6 +513,7 @@ fn rasterize(
             dx,
             key.oblique,
             face.embolden >= 0.025 || key.widen >= 2,
+            hinting,
         )
     {
         return Some(glyph);
@@ -521,7 +521,7 @@ fn rasterize(
     let mut scaler = scaler
         .builder(face.font())
         .size(size_px)
-        .hint(hinting)
+        .hint(hinting && !cfg!(windows))
         .normalized_coords(&face.coords)
         .build();
     if widen > 0.0

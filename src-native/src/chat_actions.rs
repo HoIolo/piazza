@@ -4,6 +4,9 @@ use crate::{chat::Chat, context_window, protocol};
 
 impl Chat {
     pub fn submit(&mut self) {
+        if self.cached_open {
+            return self.stage_send();
+        }
         if !self.connected
             || self.model.is_none()
             || self.busy()
@@ -30,6 +33,9 @@ impl Chat {
     }
 
     pub fn cancel(&mut self) {
+        if self.pending_send.take().is_some() {
+            return;
+        }
         self.send(protocol::command("abort"));
     }
 
@@ -41,11 +47,40 @@ impl Chat {
         {
             return;
         }
+        let rpc_mode = if mode == "followUp" {
+            "follow_up"
+        } else {
+            mode
+        };
         let message = std::mem::take(&mut self.draft);
-        let req = json!({ "type": mode, "id": mode, "message": message, "images": self.images.content() });
+        let sent_images = self.images.message_images();
+        let req_id = format!("{rpc_mode}:{}", self.ui.next_steer_seq());
+        let req = json!({
+            "type": rpc_mode,
+            "id": req_id,
+            "message": message,
+            "images": self.images.content(),
+        });
         if self.send(req) {
             self.error = None;
             self.images.clear();
+            if rpc_mode == "steer" {
+                self.ui
+                    .pending_steers
+                    .push(crate::chat_ui::live_steer::PendingSteer {
+                        id: req_id,
+                        message: crate::chat_ui::types::Message {
+                            role: "user".into(),
+                            text: message,
+                            images: sent_images,
+                            steered: true,
+                            timestamp: Some(crate::chat_ui::state::now_ms()),
+                            ..Default::default()
+                        },
+                    });
+            } else if rpc_mode == "follow_up" {
+                self.ui.pending_follow_ups.push((req_id, message));
+            }
         } else {
             self.draft = message;
         }
@@ -89,8 +124,17 @@ impl Chat {
     }
 
     pub fn load_history(&mut self) {
-        if !self.loading_history && self.send(protocol::history()) {
+        if self.loading_history {
+            return;
+        }
+        let mut req = protocol::history();
+        if let Some(token) = &self.history_token {
+            req["ifRevision"] = json!(token);
+        }
+        if self.send(req) {
             self.loading_history = true;
+        } else if !self.busy() && !self.messages.is_empty() {
+            self.closed("会话历史校验失败，请重新连接。".into());
         }
     }
 

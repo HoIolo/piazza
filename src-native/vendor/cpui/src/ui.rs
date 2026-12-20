@@ -21,6 +21,7 @@ mod image;
 mod list;
 mod menu;
 mod menu_bar;
+mod measured;
 mod number;
 mod painter;
 mod popup;
@@ -93,7 +94,7 @@ use accesskit::Role;
 use crate::access::Access;
 use crate::app::{Appearance, Waker};
 use crate::context::Context;
-use crate::element::Content;
+use crate::element::{Content, TextFade};
 use crate::id::Id;
 use crate::input::{CursorIcon, Key, KeySet, Shortcut};
 use crate::layout::{NONE, Place};
@@ -179,6 +180,10 @@ pub(crate) struct TextSpec {
     font: Font,
     color: Color,
     sweep: Option<(f32, f32, Color)>,
+    fade: Option<TextFade>,
+    line_height: f32,
+    strike: bool,
+    underline: bool,
     wrap: bool,
     preformatted: bool,
     /// Unwrapped text may shrink and be truncated.
@@ -213,6 +218,7 @@ pub struct Ui<'a> {
     counts: [u32; KINDS],
     /// In a fixed-height row, where text does not wrap by default.
     single_line: bool,
+    resuming_row: bool,
     /// In a disabled scope.
     disabled: bool,
     /// In a field with an error: controls show it in their frame.
@@ -243,6 +249,7 @@ impl<'a> Ui<'a> {
             parent: Id::ROOT,
             counts: [0; KINDS],
             single_line: false,
+            resuming_row: false,
             disabled: false,
             invalid: false,
             text_color: None,
@@ -463,6 +470,11 @@ impl<'a> Ui<'a> {
         self.ctx.clipboard = Some(text.to_string());
     }
 
+    /// Returns whether a non-empty selectable label text range is currently highlighted.
+    pub fn has_text_selection(&self) -> bool {
+        self.ctx.text_selection.is_some_and(|s| s.anchor != s.caret)
+    }
+
     /// Reads the system clipboard at the point of a user-initiated paste or import.
     pub fn clipboard_text(&self) -> Option<String> {
         crate::platform::clipboard_text()
@@ -629,6 +641,11 @@ impl<'a> Ui<'a> {
     /// ```
     pub fn request_repaint(&mut self) {
         self.ctx.repaint = true;
+    }
+
+    /// Schedule one frame without polling between animation ticks. Earlier wakes win.
+    pub fn request_repaint_after(&mut self, delay: std::time::Duration) {
+        self.ctx.wake_at(self.ctx.now() + delay);
     }
 
     /// Identifies the widgets in `f` by `key`.
@@ -839,6 +856,7 @@ impl<'a> Ui<'a> {
     /// Like [`Ui::animate_slower`], starting at `initial` on first mount (for entrance motion).
     pub fn animate_from(&mut self, key: impl Hash, initial: f32, target: f32, factor: f32) -> f32 {
         let id = self.parent.with(("animate-from", key));
+        let initial = if self.resuming_row { target } else { initial };
         self.ctx.animate_from(id, 0, initial, target, factor)
     }
 
@@ -1186,6 +1204,10 @@ impl<'a> Ui<'a> {
             },
             color,
             sweep: None,
+            fade: None,
+            line_height: 1.5,
+            strike: false,
+            underline: false,
             wrap: false,
             preformatted: false,
             shrink: false,
@@ -1233,6 +1255,10 @@ impl<'a> Ui<'a> {
             font: face,
             color: spec.color,
             sweep: spec.sweep,
+            fade: spec.fade,
+            line_height: spec.line_height,
+            strike: spec.strike,
+            underline: spec.underline,
             wrap,
             preformatted: spec.preformatted,
             lines: 0..0,

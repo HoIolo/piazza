@@ -1,15 +1,13 @@
 use serde_json::{Value, json};
 
-use crate::{
-    chat::Chat,
-    protocol::{Event, ToolDetailsMeta},
-};
+use crate::{chat::Chat, protocol::Event};
 
 pub fn apply_stream_event(chat: &mut Chat, event: Event) -> Option<Event> {
+    chat.ui.track_timeline_event(&event);
     match event {
         Event::AgentStart => {
             (chat.generating, chat.error) = (true, None);
-            chat.ui.start_turn();
+            chat.ui.ensure_turn_started();
         }
         Event::AssistantStart => {
             (
@@ -37,11 +35,20 @@ pub fn apply_stream_event(chat: &mut Chat, event: Event) -> Option<Event> {
             chat.ui.live_thinking_active = false;
             chat.ui.live_rounds.push(msg);
         }
+        Event::UserEnd(msg) => crate::chat_ui::live_steer::apply_user_end(chat, msg),
+        Event::SessionInfoChanged(name) => {
+            chat.session_name = name;
+            if !chat.is_ephemeral() {
+                chat.session_persisted = true;
+                chat.refreshing_projects = true;
+            }
+        }
+        Event::QueueUpdate { follow_up } => {
+            chat.ui.follow_up_queue = follow_up;
+        }
         Event::CompactionStart => {
             chat.ui.compacting = true;
-            chat.ui
-                .turn_started_at
-                .get_or_insert_with(std::time::Instant::now);
+            chat.ui.live_thinking_active = false;
         }
         Event::CompactionEnd(err) => {
             chat.ui.compacting = false;
@@ -65,58 +72,46 @@ pub fn apply_stream_event(chat: &mut Chat, event: Event) -> Option<Event> {
             chat.ui.push_live_tool(exec);
         }
         Event::ToolUpdate { id, output } => {
-            if let Some(tool) = chat.ui.live_tools.get_mut(&id) {
+            if let Some(tool) = std::sync::Arc::make_mut(&mut chat.ui.live_tools).get_mut(&id) {
                 tool.output = output;
             }
         }
         Event::ToolEnd {
             id,
+            images,
             output,
             is_error,
             meta,
         } => {
-            apply_tool_end(chat, &id, output, is_error, meta);
+            super::state::live_turn::apply_tool_end(chat, &id, output, images, is_error, meta);
         }
         other => return Some(other),
     }
     None
 }
 
-pub fn apply_tool_end(
-    chat: &mut Chat,
-    id: &str,
-    output: String,
-    is_error: bool,
-    meta: ToolDetailsMeta,
-) {
-    if let Some(tool) = chat.ui.live_tools.get_mut(id) {
-        (tool.output, tool.is_error, tool.running) = (output, is_error, false);
-        (tool.diff, tool.additions, tool.deletions) = (meta.diff, meta.additions, meta.deletions);
-    }
-    if chat.tool.is_some() && !chat.ui.live_tools.values().any(|t| t.running) {
-        chat.tool = None;
-    }
-}
-
 pub fn edit_and_resend(chat: &mut Chat, user_index: usize, raw_text: &str, next_prompt: String) {
-    if !chat.connected || chat.busy() {
+    if !chat.connected || chat.loading_history || chat.busy() {
         return;
     }
-    chat.ui.pending_edit_prompt = Some(next_prompt);
-    chat.send_command(json!({
+    if chat.send_command(json!({
         "type": "rewind_before",
         "id": "rewind_before",
         "userIndex": user_index,
         "rawText": raw_text,
-    }));
+    })) {
+        chat.ui.pending_edit_prompt = Some(next_prompt);
+    }
 }
 
 pub fn fork_from_turn(chat: &mut Chat, user_index: usize) {
-    if !chat.connected || chat.busy() || chat.is_ephemeral() {
+    if !chat.connected || chat.loading_history || chat.busy() || chat.is_ephemeral() {
         return;
     }
-    chat.ui.pending_fork_user = Some(user_index);
-    chat.send_command(crate::protocol::command("get_branch_fork_messages"));
+    if chat.send_command(crate::protocol::command("get_branch_fork_messages")) {
+        chat.ui.pending_fork_user = Some(user_index);
+        chat.loading_history = true;
+    }
 }
 
 pub fn handle_rewind_response(chat: &mut Chat, data: &Value) {
@@ -132,25 +127,28 @@ pub fn handle_rewind_response(chat: &mut Chat, data: &Value) {
 }
 
 pub fn sync_forked(chat: &mut Chat, data: &Value) {
+    chat.ui.pending_fork_user = None;
+    chat.loading_history = false;
     if data["cancelled"].as_bool() != Some(true) {
-        chat.refreshing_projects = true;
-        chat.send_command(crate::protocol::command("get_state"));
-        chat.send_command(crate::protocol::command("get_session_stats"));
-        chat.load_history();
+        chat.reload_fork();
     }
 }
 
 pub fn handle_fork_lookup(chat: &mut Chat, data: &Value) {
-    let Some(user_index) = chat.ui.pending_fork_user.take() else {
+    let Some(user_index) = chat.ui.pending_fork_user else {
         return;
     };
     let next_entry = data["messages"]
         .as_array()
         .and_then(|list| list.get(user_index + 1))
         .and_then(|item| item["entryId"].as_str());
-    if let Some(entry_id) = next_entry {
-        chat.send_command(json!({ "type": "fork", "id": "fork", "entryId": entry_id }));
+    let request = if let Some(entry_id) = next_entry {
+        json!({ "type": "fork", "id": "fork", "entryId": entry_id })
     } else {
-        chat.send_command(json!({ "type": "clone", "id": "clone" }));
+        json!({ "type": "clone", "id": "clone" })
+    };
+    if !chat.send_command(request) {
+        chat.ui.pending_fork_user = None;
+        chat.loading_history = false;
     }
 }

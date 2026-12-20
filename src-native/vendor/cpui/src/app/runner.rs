@@ -258,7 +258,7 @@ impl<A: App> ApplicationHandler<Event> for Runner<A> {
     fn user_event(&mut self, event_loop: &ActiveEventLoop, event: Event) {
         let trace = self.shared.trace;
         match event {
-            Event::Wake => self.redraw_all(),
+            Event::Wake => self.views.iter().for_each(View::queue_frame),
             Event::Appearance => {
                 self.views.iter_mut().for_each(View::system_appearance_changed);
             }

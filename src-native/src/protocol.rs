@@ -39,6 +39,7 @@ impl fmt::Display for Model {
 #[derive(Debug, Deserialize)]
 pub struct History {
     pub messages: Vec<Message>,
+    pub revision: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -102,6 +103,11 @@ pub enum Event {
     AgentStart,
     AssistantStart,
     AssistantEnd(Message),
+    UserEnd(Message),
+    SessionInfoChanged(Option<String>),
+    QueueUpdate {
+        follow_up: Vec<String>,
+    },
     CompactionStart,
     CompactionEnd(Option<String>),
     Text(String),
@@ -115,6 +121,7 @@ pub enum Event {
     },
     ToolEnd {
         id: String,
+        images: Vec<crate::chat_ui::types::MessageImage>,
         output: String,
         is_error: bool,
         meta: ToolDetailsMeta,
@@ -137,5 +144,6 @@ pub fn command(kind: &str) -> Value {
 }
 
 pub fn history() -> Value {
-    json!({ "type": "get_native_history", "id": "get_native_history", "all": true })
+    json!({ "type": "get_native_history", "id": "get_native_history", "all": true,
+        "imageBudgetBytes": crate::history_images::INLINE_BYTES })
 }

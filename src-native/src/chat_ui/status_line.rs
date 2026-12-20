@@ -7,7 +7,6 @@ use crate::skin;
 
 pub struct StatusProps {
     pub active: bool,
-    pub compacting: bool,
     pub duration_ms: Option<u64>,
     pub responded: bool,
     pub expandable: bool,
@@ -15,12 +14,6 @@ pub struct StatusProps {
 }
 
 fn status_label(props: &StatusProps) -> String {
-    if props.compacting {
-        return match props.duration_ms.filter(|&ms| ms > 0) {
-            Some(ms) => format!("正在压缩上下文 {}", format_duration(ms)),
-            None => "正在压缩上下文".into(),
-        };
-    }
     if !props.active {
         return match props.duration_ms {
             Some(ms) => format!("耗时 {}", format_duration(ms)),
@@ -40,13 +33,13 @@ fn status_label(props: &StatusProps) -> String {
 pub fn render(ui: &mut Ui<'_>, state: &mut UiState, id: usize, props: &StatusProps) -> bool {
     let dark = ui.theme().is_dark();
     let colors = skin::palette(dark);
-    let busy = props.active || props.compacting;
+    let busy = props.active;
     let waiting = busy && !props.responded;
     let label = status_label(props);
     let hover_key = format!("status:{id}");
     let hovered = props.expandable && state.is_hovered(&hover_key);
     let rot = ui.animate(("status-chev", id), if props.expanded { 1.0 } else { 0.0 });
-    let hi = colors.primary.alpha(if dark { 0.86 } else { 0.92 });
+    let hi = colors.primary.alpha(if dark { 0.94 } else { 0.96 });
     let fg = if hovered {
         colors.primary
     } else {
@@ -86,6 +79,24 @@ pub fn render(ui: &mut Ui<'_>, state: &mut UiState, id: usize, props: &StatusPro
         }
     });
     toggled
+}
+
+/// Transient activity belongs after the latest message, independent of turn duration.
+pub fn compaction(ui: &mut Ui<'_>, active: bool, after_content: bool) {
+    let dark = ui.theme().is_dark();
+    let colors = skin::palette(dark);
+    let fade = ui.animate_curve("compact-opacity", f32::from(active), 1.0, motion::ease);
+    ui.reveal_height("compact-status", active, motion::ease, |ui| {
+        let gap = if after_content {
+            skin::layout().message_gap
+        } else {
+            0.0
+        };
+        ui.row().w_fill().pt(gap).opacity(fade).children(|ui| {
+            let hi = colors.primary.alpha(if dark { 0.94 } else { 0.96 });
+            motion::shimmer_text(ui, "正在压缩上下文", 14.0, colors.tertiary, hi);
+        });
+    });
 }
 
 /// Crisp single-pass 12×12 Codex chevron rotated by `angle` radians (0 = right, π/2 = down).

@@ -14,18 +14,41 @@ const KEYWORDS: &str = "fn let mut pub impl struct enum trait mod use match if e
 
 const LITERALS: &str = "true false null None Some Ok Err nil undefined";
 
+const TYPES: &str = "str bool char usize isize u8 u16 u32 u64 u128 i8 i16 i32 i64 i128 f32 f64 void number string boolean any unknown never";
+
 pub fn tokenize_line(line: &str) -> Vec<(&str, Kind)> {
     let mut out = Vec::new();
     let bytes = line.as_bytes();
     let mut i = 0;
     while i < bytes.len() {
         let rest = &line[i..];
-        if rest.starts_with("//") || rest.starts_with("--") || (rest.starts_with('#') && i == 0) {
+        let leading_ws = line[..i].bytes().all(|c| c == b' ' || c == b'\t');
+        if rest.starts_with("//")
+            || rest.starts_with("--")
+            || (rest.starts_with('#') && leading_ws && !rest.starts_with("#[") && !rest.starts_with("#!["))
+        {
             out.push((rest, Kind::Comment));
             break;
         }
         let b = bytes[i];
-        if b == b'"' || b == b'`' {
+        if b == b'#' && (rest.starts_with("#[") || rest.starts_with("#![")) {
+            let mut depth = 0usize;
+            let mut j = i;
+            while j < bytes.len() {
+                if bytes[j] == b'[' {
+                    depth += 1;
+                } else if bytes[j] == b']' {
+                    depth = depth.saturating_sub(1);
+                    if depth == 0 {
+                        j += 1;
+                        break;
+                    }
+                }
+                j += 1;
+            }
+            out.push((&line[i..j], Kind::Attribute));
+            i = j;
+        } else if b == b'"' || b == b'`' {
             let end = scan_string(bytes, i, b);
             out.push((&line[i..end], Kind::String));
             i = end;
@@ -51,8 +74,14 @@ pub fn tokenize_line(line: &str) -> Vec<(&str, Kind)> {
         } else if b.is_ascii_alphabetic() || b == b'_' {
             let end = scan_while(bytes, i + 1, |c| c.is_ascii_alphanumeric() || c == b'_');
             let word = &line[i..end];
-            out.push((word, classify_word(word)));
-            i = end;
+            let next = bytes.get(end).copied();
+            if next == Some(b'!') {
+                out.push((&line[i..end + 1], Kind::Variable));
+                i = end + 1;
+            } else {
+                out.push((word, classify_word(word, next)));
+                i = end;
+            }
         } else {
             let end = scan_plain(line, bytes, i);
             out.push((&line[i..end], Kind::Plain));
@@ -62,12 +91,16 @@ pub fn tokenize_line(line: &str) -> Vec<(&str, Kind)> {
     out
 }
 
-fn classify_word(word: &str) -> Kind {
+fn classify_word(word: &str, next: Option<u8>) -> Kind {
     if KEYWORDS.split(' ').any(|k| k == word) {
         Kind::Keyword
     } else if LITERALS.split(' ').any(|l| l == word) {
         Kind::Literal
+    } else if TYPES.split(' ').any(|t| t == word) {
+        Kind::Attribute
     } else if word.chars().next().is_some_and(char::is_uppercase) {
+        Kind::Attribute
+    } else if next == Some(b'(') {
         Kind::Name
     } else {
         Kind::Plain

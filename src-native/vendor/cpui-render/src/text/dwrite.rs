@@ -1,7 +1,4 @@
-//! Windows DirectWrite ClearType 3×1 RGB subpixel glyph rasterizer.
-//!
-//! Uses the exact same `IDWriteFactory::CreateGlyphRunAnalysis` + `DWRITE_TEXTURE_CLEARTYPE_3x1`
-//! pipeline as Edge WebView2 / Chromium on Windows so text at 100%–150% DPI matches system clarity.
+//! DirectWrite grayscale masks avoid RGB fringes on composited Windows surfaces.
 
 use std::mem::ManuallyDrop;
 use std::os::windows::ffi::OsStrExt;
@@ -9,19 +6,22 @@ use std::path::Path;
 
 use windows::Win32::Graphics::DirectWrite::{
     DWRITE_FACTORY_TYPE_SHARED, DWRITE_FONT_FACE_TYPE, DWRITE_FONT_FILE_TYPE,
-    DWRITE_FONT_SIMULATIONS_BOLD, DWRITE_FONT_SIMULATIONS_NONE,
-    DWRITE_FONT_SIMULATIONS_OBLIQUE, DWRITE_GLYPH_OFFSET, DWRITE_GLYPH_RUN,
-    DWRITE_MEASURING_MODE_NATURAL, DWRITE_RENDERING_MODE_CLEARTYPE_NATURAL_SYMMETRIC,
-    DWRITE_TEXTURE_CLEARTYPE_3x1, DWriteCreateFactory, IDWriteFactory, IDWriteFontFace,
+    DWRITE_FONT_SIMULATIONS_BOLD, DWRITE_FONT_SIMULATIONS_NONE, DWRITE_FONT_SIMULATIONS_OBLIQUE,
+    DWRITE_GLYPH_OFFSET, DWRITE_GLYPH_RUN, DWRITE_MEASURING_MODE_NATURAL,
+    DWRITE_TEXT_ANTIALIAS_MODE_CLEARTYPE, DWriteCreateFactory, IDWriteFactory2, IDWriteFontFace,
     IDWriteFontFile,
 };
 use windows::core::{BOOL, PCWSTR};
 
-use super::glyphs::{Glyph, GlyphFormat};
+use super::glyphs::Glyph;
+
+#[path = "dwrite_policy.rs"]
+mod policy;
+use policy::{GridFit, with_weight};
 
 thread_local! {
-    static FACTORY: Option<IDWriteFactory> = unsafe {
-        DWriteCreateFactory::<IDWriteFactory>(DWRITE_FACTORY_TYPE_SHARED).ok()
+    static FACTORY: Option<IDWriteFactory2> = unsafe {
+        DWriteCreateFactory::<IDWriteFactory2>(DWRITE_FACTORY_TYPE_SHARED).ok()
     };
 }
 
@@ -30,11 +30,19 @@ pub(crate) struct DWriteFace {
     face_type: DWRITE_FONT_FACE_TYPE,
     face_index: u32,
     base_bold: bool,
+    weight: Option<f32>,
+    grid_fit: GridFit,
     regular: IDWriteFontFace,
 }
 
 impl DWriteFace {
-    pub(crate) fn open(path: &Path, face_index: u32, bold_sim: bool) -> Option<Self> {
+    pub(crate) fn open(
+        path: &Path,
+        face_index: u32,
+        bold_sim: bool,
+        weight: Option<f32>,
+        gasp: Option<&[u8]>,
+    ) -> Option<Self> {
         let wide: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
         FACTORY.with(|factory| {
             let factory = factory.as_ref()?;
@@ -46,8 +54,13 @@ impl DWriteFace {
                 let mut file_type = DWRITE_FONT_FILE_TYPE::default();
                 let mut face_type = DWRITE_FONT_FACE_TYPE::default();
                 let mut num_faces = 0u32;
-                file.Analyze(&mut supported, &mut file_type, Some(&mut face_type), &mut num_faces)
-                    .ok()?;
+                file.Analyze(
+                    &mut supported,
+                    &mut file_type,
+                    Some(&mut face_type),
+                    &mut num_faces,
+                )
+                .ok()?;
                 if !supported.as_bool() || face_index >= num_faces {
                     return None;
                 }
@@ -65,7 +78,9 @@ impl DWriteFace {
                     face_type,
                     face_index,
                     base_bold: bold_sim,
-                    regular,
+                    weight,
+                    grid_fit: GridFit::read(gasp),
+                    regular: with_weight(regular, sims, weight)?,
                 })
             }
         })
@@ -78,6 +93,7 @@ impl DWriteFace {
         dx: f32,
         oblique: bool,
         bold: bool,
+        hinting: bool,
     ) -> Option<Glyph> {
         if size_px <= 0.0 || !size_px.is_finite() {
             return None;
@@ -94,9 +110,10 @@ impl DWriteFace {
                         sims |= DWRITE_FONT_SIMULATIONS_OBLIQUE;
                     }
                     let files = [Some(self.file.clone())];
-                    factory
+                    let face = factory
                         .CreateFontFace(self.face_type, &files, self.face_index, sims)
-                        .ok()?
+                        .ok()?;
+                    with_weight(face, sims, self.weight)?
                 } else {
                     self.regular.clone()
                 };
@@ -113,12 +130,14 @@ impl DWriteFace {
                     isSideways: BOOL(0),
                     bidiLevel: 0,
                 };
+                let (mode, grid) = self.grid_fit.modes(size_px, hinting);
                 let analysis = factory.CreateGlyphRunAnalysis(
                     &run,
-                    1.0,
                     None,
-                    DWRITE_RENDERING_MODE_CLEARTYPE_NATURAL_SYMMETRIC,
+                    mode,
                     DWRITE_MEASURING_MODE_NATURAL,
+                    grid,
+                    DWRITE_TEXT_ANTIALIAS_MODE_CLEARTYPE,
                     dx,
                     0.0,
                 );
@@ -126,40 +145,7 @@ impl DWriteFace {
                 let mut run = run;
                 ManuallyDrop::drop(&mut run.fontFace);
                 let analysis = analysis.ok()?;
-                let bounds = analysis
-                    .GetAlphaTextureBounds(DWRITE_TEXTURE_CLEARTYPE_3x1)
-                    .ok()?;
-                let w = bounds.right - bounds.left;
-                let h = bounds.bottom - bounds.top;
-                if w <= 0 || h <= 0 || w > 4096 || h > 4096 {
-                    return Some(Glyph {
-                        width: 0,
-                        height: 0,
-                        left: 0,
-                        top: 0,
-                        format: GlyphFormat::Subpixel,
-                        data: std::sync::Arc::default(),
-                    });
-                }
-                let (wu, hu) = (w as usize, h as usize);
-                let mut rgb = vec![0u8; wu * hu * 3];
-                analysis
-                    .CreateAlphaTexture(DWRITE_TEXTURE_CLEARTYPE_3x1, &bounds, &mut rgb)
-                    .ok()?;
-                let mut rgba = vec![255u8; wu * hu * 4];
-                for (dst, src) in rgba.chunks_exact_mut(4).zip(rgb.chunks_exact(3)) {
-                    dst[0] = src[0];
-                    dst[1] = src[1];
-                    dst[2] = src[2];
-                }
-                Some(Glyph {
-                    width: w as u16,
-                    height: h as u16,
-                    left: bounds.left as i16,
-                    top: (-bounds.top) as i16,
-                    format: GlyphFormat::Subpixel,
-                    data: rgba.into(),
-                })
+                policy::grayscale(&analysis)
             }
         })
     }

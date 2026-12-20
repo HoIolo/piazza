@@ -453,8 +453,10 @@ impl GlyphCache {
 
     /// Splits `run` by font and script, in logical order.
     ///
-    /// Marks and format characters follow the preceding one; script-neutral characters stay in
-    /// the current piece if its font has them.
+    /// Marks and format characters follow the preceding one. Script-neutral characters (such as
+    /// digits, spaces and punctuation) resolve through the font chain just like per-character
+    /// layout, so a fallback CJK font never hijacks ASCII digits or spaces when a line switches
+    /// between simple and shaped paths (for example during IME preedit).
     fn pieces(
         &mut self,
         (kind, italic): (FontKind, bool),
@@ -476,9 +478,7 @@ impl GlyphCache {
                         | Category::SpacingMark
                         | Category::Format
                 );
-                let kept = common
-                    && self.fonts.face(*slot).is_some_and(|f| f.font().charmap().map(c) != 0);
-                if attached || kept {
+                if attached {
                     range.end = end;
                     continue;
                 }
@@ -541,6 +541,10 @@ impl GlyphCache {
             Script::Latin | Script::Greek | Script::Cyrillic | Script::Common | Script::Inherited
         );
         let ligatures = u16::from(!(literal && self.fonts.monospaced(kind)));
+        // Pure script-common pieces (digits/punctuation without letters) keep identical advances
+        // to the unshaped fast path so IME preedit never shifts preceding digits on kerned fonts
+        // like SF Pro Text.
+        let kern = u16::from(!matches!(script, Script::Common | Script::Inherited));
         let mut shaper = self
             .shaper
             .builder(face.font())
@@ -548,7 +552,7 @@ impl GlyphCache {
             .direction(direction)
             .size(size)
             .normalized_coords(&face.coords)
-            .features([("liga", ligatures), ("calt", ligatures)])
+            .features([("liga", ligatures), ("calt", ligatures), ("kern", kern)])
             .build();
         shaper.add_str(source);
         let mut clusters: Vec<RawCluster> = Vec::new();

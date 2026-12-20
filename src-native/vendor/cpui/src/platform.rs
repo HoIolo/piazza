@@ -11,6 +11,8 @@ mod time;
 pub(crate) mod web;
 #[cfg(windows)]
 mod windows;
+#[cfg(windows)]
+mod display_clock;
 
 pub(crate) use time::Instant;
 #[cfg(not(target_arch = "wasm32"))]
@@ -262,6 +264,8 @@ pub(crate) struct Native {
     /// `None` if creation failed.
     #[cfg(target_vendor = "apple")]
     link: Option<apple::DisplayLink>,
+    #[cfg(windows)]
+    clock: Option<display_clock::Clock>,
 }
 
 impl Native {
@@ -271,6 +275,8 @@ impl Native {
         #[cfg(target_os = "macos")]
         apple::capture_inserted_text(window);
         Native {
+            #[cfg(windows)]
+            clock: display_clock::Clock::new(window),
             #[cfg(target_vendor = "apple")]
             link: {
                 let tick = Arc::clone(window);
@@ -283,12 +289,18 @@ impl Native {
     pub(crate) fn has_frame_clock(&self) -> bool {
         #[cfg(target_vendor = "apple")]
         return self.link.is_some();
-        #[cfg(not(target_vendor = "apple"))]
+        #[cfg(windows)]
+        return self.clock.as_ref().is_some_and(|clock| clock.available());
+        #[cfg(not(any(windows, target_vendor = "apple")))]
         false
     }
 
     #[cfg_attr(not(target_vendor = "apple"), allow(unused_variables))]
     pub(crate) fn set_animating(&mut self, animating: bool) {
+        #[cfg(windows)]
+        if let Some(clock) = &mut self.clock {
+            clock.set_running(animating);
+        }
         #[cfg(target_vendor = "apple")]
         if let Some(link) = &mut self.link {
             link.set_running(animating);

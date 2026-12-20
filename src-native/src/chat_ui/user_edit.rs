@@ -33,11 +33,11 @@ pub fn render_edit_form(
                 .px(layout.gutter)
                 .pb(layout.small)
                 .children(|ui| {
-                    let rows = state.edit_draft.lines().count().clamp(2, 10) as u32;
+                    let max_height = crate::composer::editor_limit(ui);
                     let ta = ui
                         .textarea(&mut state.edit_draft)
                         .placeholder("编辑消息")
-                        .multiline(rows)
+                        .auto_grow(2, max_height, crate::skin_motion::ease)
                         .bare()
                         .submit_on_enter(true)
                         .autofocus()

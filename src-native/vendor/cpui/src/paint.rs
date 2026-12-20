@@ -75,6 +75,10 @@ fn paint_node<A: App>(ctx: &Context, frame: &mut Frame<'_>, app: &mut A, i: usiz
             font,
             color,
             sweep,
+            fade,
+            line_height,
+            strike,
+            underline,
             lines,
             ellipsis,
             align,
@@ -103,6 +107,25 @@ fn paint_node<A: App>(ctx: &Context, frame: &mut Frame<'_>, app: &mut A, i: usiz
             let selected = (text.start + selection.start, text.start + selection.end);
             let m = frame.metrics(face);
             let line = (m.ascent + m.descent).ceil();
+            let decorate_line = |frame: &mut Frame<'_>, s: &str, x: f32, baseline: f32, c: Color| {
+                if (!*strike && !*underline) || s.is_empty() {
+                    return;
+                }
+                let w = frame.measure(face, s);
+                if w <= 0.0 {
+                    return;
+                }
+                let scale = frame.scale().max(1.0);
+                let thickness = (1.0 / scale).max(0.75);
+                if *strike {
+                    let y = ((baseline - m.ascent * 0.34) * scale).round() / scale;
+                    frame.rect_clipped(Rect::new(x, y, w, thickness), 0.0, c.alpha(c.a * 0.85), clip);
+                }
+                if *underline {
+                    let y = ((baseline + 2.0) * scale).round() / scale;
+                    frame.rect_clipped(Rect::new(x, y, w, thickness), 0.0, c.alpha(c.a * 0.78), clip);
+                }
+            };
             let highlight = |frame: &mut Frame<'_>, (a, s): (u32, &str), dir, x: f32, top: f32| {
                 let lo = selected.0.max(a) as usize - a as usize;
                 let hi = (selected.1.min(a + s.len() as u32)).saturating_sub(a) as usize;
@@ -139,35 +162,59 @@ fn paint_node<A: App>(ctx: &Context, frame: &mut Frame<'_>, app: &mut A, i: usiz
                         frame.text(face, (end, baseline), ell, color, clip);
                     }
                 };
-                if let Some((center, width, tint)) = sweep {
-                    let left = inner.x + center - width / 2.0;
-                    let step = width / 12.0;
-                    let mut previous = clip.x;
-                    for i in 0..=12 {
-                        let boundary = (left + i as f32 * step).clamp(clip.x, clip.right());
-                        if boundary > previous {
-                            let fade = 1.0 - ((i as f32 - 6.5).abs() / 5.0).clamp(0.0, 1.0);
-                            let band = Rect::new(previous, clip.y, boundary - previous, clip.h);
-                            draw(frame, color.mix(*tint, fade), band);
-                        }
-                        previous = boundary;
-                    }
-                    if previous < clip.right() {
-                        let rest = Rect::new(previous, clip.y, clip.right() - previous, clip.h);
-                        draw(frame, *color, rest);
-                    }
+                if let Some(sweep) = *sweep {
+                    crate::paint_text::paint_sweep(frame, inner.x, sweep, *color, clip, draw);
+                } else if let Some(fade) = *fade {
+                    let start_char = whole[..(a - text.start) as usize].chars().count() as f32;
+                    crate::paint_text::paint_line_faded(
+                        frame,
+                        face,
+                        (x + lead, baseline),
+                        s,
+                        dir,
+                        *color,
+                        clip,
+                        fade,
+                        start_char,
+                    );
                 } else {
                     draw(frame, *color, clip);
                 }
+                if fade.is_none() {
+                    decorate_line(frame, s, x + lead, baseline, *color);
+                }
             } else {
-                let advance = crate::wrap::line_advance(line, face.size);
+                let advance = crate::wrap::line_advance_scaled(line, face.size, *line_height);
                 let mut baseline = baseline_of(frame, inner.y, &m, line);
+                let mut cursor_byte = text.start;
+                let mut cursor_char = 0usize;
                 for (i, &(a, b)) in lines.iter().enumerate() {
+                    if fade.is_some() && a > cursor_byte {
+                        cursor_char += ctx.strings[cursor_byte as usize..a as usize]
+                            .chars()
+                            .count();
+                        cursor_byte = a;
+                    }
                     let s = &ctx.strings[a as usize..b as usize];
                     let dir = dir_of(a);
                     let x = start(frame, s, dir, false);
                     highlight(frame, (a, s), dir, x, inner.y + i as f32 * advance);
-                    frame.text_line(face, (x, baseline), s, dir, *color, clip);
+                    if let Some(fade) = *fade {
+                        crate::paint_text::paint_line_faded(
+                            frame,
+                            face,
+                            (x, baseline),
+                            s,
+                            dir,
+                            *color,
+                            clip,
+                            fade,
+                            cursor_char as f32,
+                        );
+                    } else {
+                        frame.text_line(face, (x, baseline), s, dir, *color, clip);
+                        decorate_line(frame, s, x, baseline, *color);
+                    }
                     baseline += advance;
                 }
             }
@@ -235,7 +282,7 @@ fn paint_node<A: App>(ctx: &Context, frame: &mut Frame<'_>, app: &mut A, i: usiz
                 }
                 if i == caret_line && !p.is_empty() {
                     // Shape preedit with the text, for correct bidi and Arabic joining.
-                    // `break_lines` trims trailing spaces from `b`, so `at` can sit past `b`.
+                    // Bound IME composition to the current paragraph.
                     let b = b.min(text.end);
                     let a = a.min(b);
                     let line_end = strings[b as usize..text.end as usize]
@@ -456,9 +503,11 @@ fn switch(
     clip: Rect,
     (on, hover, press): (f32, f32, f32),
 ) {
-    // The track deepens under the pointer.
-    let off = theme.border_strong.mix(theme.muted_foreground, 0.3 * hover);
-    let on_color = theme.ring.mix(Color::hex(0xffffff), 0.1 * hover);
+    // Keep a neutral track visible at rest. Disabled opacity belongs to the widget.
+    let off = theme
+        .border_strong
+        .mix(theme.muted_foreground, 0.2 + 0.15 * hover);
+    let on_color = theme.switch_on.mix(theme.foreground, 0.1 * hover);
     let track = off.mix(on_color, on);
     frame.rect_clipped(rect, rect.h / 2.0, track, clip);
     // Held, the knob stretches along its way, as if about to move.

@@ -1,7 +1,10 @@
 use serde_json::Value;
 
 use crate::{
-    chat_ui::types::{Message, MessageSegment},
+    chat_ui::{
+        live_steer::{parse_user_end, string_array},
+        types::{Message, MessageSegment},
+    },
     protocol::{Event, ToolExec, extract_details_meta, extract_result_text, summarize_args_value},
 };
 
@@ -25,7 +28,20 @@ pub fn parse_event(line: &str) -> Option<Event> {
         "agent_start" => Some(Event::AgentStart),
         "message_start" => (frame["message"]["role"].as_str() == Some("assistant"))
             .then_some(Event::AssistantStart),
-        "message_end" => parse_assistant_end(&frame["message"]),
+        "message_end" => match frame["message"]["role"].as_str() {
+            Some("assistant") => parse_assistant_end(&frame["message"]),
+            Some("user") => parse_user_end(&frame["message"]),
+            _ => None,
+        },
+        "session_info_changed" => Some(Event::SessionInfoChanged(
+            frame["name"]
+                .as_str()
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned),
+        )),
+        "queue_update" => Some(Event::QueueUpdate {
+            follow_up: string_array(&frame["followUp"]),
+        }),
         "extension_error" => frame["error"]
             .as_str()
             .map(|m| Event::MessageError(m.into())),
@@ -42,6 +58,7 @@ pub fn parse_event(line: &str) -> Option<Event> {
         "tool_execution_end" => Some(Event::ToolEnd {
             id: frame["toolCallId"].as_str()?.to_owned(),
             output: extract_result_text(&frame["result"]),
+            images: super::tool_images::from_result(&frame["result"]),
             is_error: frame["isError"].as_bool().unwrap_or(false),
             meta: extract_details_meta(&frame["result"]),
         }),
@@ -61,16 +78,15 @@ fn parse_assistant_end(msg: &Value) -> Option<Event> {
         return None;
     }
     let mut segments = Vec::new();
-    let mut text_parts = Vec::new();
     let mut thinking_parts = Vec::new();
     if let Some(arr) = msg["content"].as_array() {
         for (idx, block) in arr.iter().enumerate() {
             match block["type"].as_str().unwrap_or("") {
                 "text" => {
                     let t = block["text"].as_str().unwrap_or("").to_owned();
-                    text_parts.push(t.clone());
                     segments.push(MessageSegment {
                         kind: "text".into(),
+                        phase: super::phase::MessagePhase::from_block(block, msg),
                         text: t,
                         ..Default::default()
                     });
@@ -105,7 +121,7 @@ fn parse_assistant_end(msg: &Value) -> Option<Event> {
     }
     Some(Event::AssistantEnd(Message {
         role: "assistant".into(),
-        text: text_parts.join("\n"),
+        text: super::phase::joined_text(&segments),
         thinking: thinking_parts.join("\n\n"),
         segments,
         error_message: msg["errorMessage"].as_str().map(str::to_owned),

@@ -75,7 +75,7 @@ impl Context {
 
     /// Scroll area being dragged or flinging.
     pub(crate) fn scrolling(&self) -> Option<Id> {
-        self.inertia.target()
+        self.inertia.target().or_else(|| self.wheel.as_ref().map(|w| w.id))
     }
 
     /// `top` is the topmost widget under the pointer and its layer.
@@ -115,6 +115,12 @@ impl Context {
             {
                 let max = (state.extent - state.viewport).max(0.0);
                 let before = state.offset;
+                if self.wheel_lines && !state.horizontal && self.theme.motion > 0.0
+                    && !self.input.touch_scroll && !self.input.down
+                {
+                    self.queue_wheel(id, delta, before, max);
+                    continue;
+                }
                 state.offset = (before + delta).clamp(0.0, max);
                 if delta < 0.0 {
                     state.stick = false;

@@ -100,3 +100,44 @@ fn oldest_rail_tick_opens_history_outside_the_initial_window() {
     assert!(app.0.ui.history.jump.is_none());
     assert_eq!(app.0.ui.history.reading_offset, Some(0.0));
 }
+
+#[test]
+fn full_history_preserves_distance_from_bottom_after_scrolling_in_preview() {
+    struct Thread(HistoryWindow, usize, f32);
+    impl App for Thread {
+        fn ui(&mut self, ui: &mut Ui<'_>) {
+            let mut rects = Vec::new();
+            let (_, scroll) = ui
+                .scroll()
+                .stick_to_bottom()
+                .w(960.0)
+                .h(600.0)
+                .children_with_response(|ui| {
+                    for _ in 0..self.1 {
+                        let (_, row) = ui.row().w_fill().h(100.0).children_with_response(|_| {});
+                        rects.push(row.rect());
+                    }
+                });
+            self.0.update(ui, &scroll, 0, &rects);
+            if let Some((offset, height, extent)) = ui.scroll_metrics(&scroll) {
+                self.2 = extent - height - offset;
+            }
+        }
+    }
+    let mut thread = Thread(HistoryWindow::default(), 12, 0.0);
+    let mut ctx = Context::new(skin::theme(true));
+    let mut target = Offscreen::new(960.0, 600.0, 1.0).unwrap();
+    ctx.frame(&mut target, &mut thread);
+    ctx.input.pointer = Some((500.0, 300.0));
+    ctx.input.scroll = -120.0;
+    ctx.frame(&mut target, &mut thread);
+    ctx.frame(&mut target, &mut thread);
+    assert_eq!(thread.2, 120.0);
+    let preview = std::mem::take(&mut thread.0);
+    thread.0.adopt_preview(&preview);
+    thread.1 = 20;
+    for _ in 0..3 {
+        ctx.frame(&mut target, &mut thread);
+    }
+    assert_eq!(thread.2, 120.0);
+}

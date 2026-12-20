@@ -73,6 +73,7 @@ mod layout;
 mod locale;
 mod offscreen;
 mod paint;
+mod paint_text;
 mod platform;
 mod style;
 mod theme;
@@ -91,6 +92,7 @@ pub use cpui_render::{
     FontWeights, Frame, GenericFamily, Metrics, Rect, Snapshot, Stroke,
 };
 pub use date::Date;
+pub use element::TextFade;
 pub use file_dialog::{FileDialog, FileDialogKind, FileFilter};
 pub use id::Id;
 pub use input::{CursorIcon, Input, Key, KeyCode, Mods, Shortcut};

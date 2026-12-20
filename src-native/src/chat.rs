@@ -1,11 +1,9 @@
 use std::collections::{HashMap, VecDeque};
 
-use cpui::Waker;
-
 use crate::{
     context_window,
     mention_search::MentionSearch,
-    protocol::{self, Message, Model, PiCommand, Request},
+    protocol::{Message, Model, PiCommand, Request},
     worker::Worker,
 };
 
@@ -44,6 +42,13 @@ pub struct Chat {
     pub request_text: String,
     pub connected: bool,
     pub loading_history: bool,
+    pub(crate) history_token: Option<String>,
+    pub(crate) preview: crate::history_preview::Preview,
+    pub(crate) cached_open: bool,
+    pub(crate) pending_send: Option<crate::resume_send::PendingSend>,
+    pub(crate) history_images: crate::history_images::HistoryImages,
+    pub(crate) history_bytes: usize,
+    pub(crate) switching: Option<crate::chat_sync::Switch>,
     pub ui: crate::chat_ui::UiState,
     pub(crate) timeline_content: Option<crate::timeline::TimelineContent>,
     pub(super) history_positions: HashMap<String, crate::timeline_window::ReadingPosition>,
@@ -51,57 +56,15 @@ pub struct Chat {
     pub(super) prompt_images: Vec<crate::chat_ui::types::MessageImage>,
     pub(super) generating: bool,
     pub(crate) refreshing_projects: bool,
+    pub(crate) session_persisted: bool,
     pub(super) cwd: String,
     pub(super) session: Option<String>,
-    ephemeral: bool,
+    pub(crate) ephemeral: bool,
 }
 
 impl Chat {
-    pub fn connect(&mut self, cwd: String, session: Option<String>, waker: Waker) {
-        let (draft, images) = if self.matches(&cwd, session.as_deref()) {
-            (
-                std::mem::take(&mut self.draft),
-                std::mem::take(&mut self.images),
-            )
-        } else {
-            Default::default()
-        };
-        let ephemeral = self.ephemeral;
-        if !ephemeral && let Some(path) = self.session_file.as_ref() {
-            if let Some(position) = self.ui.history.reading_position() {
-                self.history_positions.insert(path.clone(), position);
-            } else {
-                self.history_positions.remove(path);
-            }
-        }
-        let history_positions = std::mem::take(&mut self.history_positions);
-        let position = session
-            .as_ref()
-            .and_then(|path| history_positions.get(path))
-            .copied();
-        *self = Self {
-            draft,
-            images,
-            ephemeral,
-            history_positions,
-            context_windows: context_window::read_saved_windows(),
-            cwd: cwd.clone(),
-            session: session.clone(),
-            ..Self::default()
-        };
-        self.ui.history.restore(position);
-        match Worker::start(cwd, session, ephemeral, waker) {
-            Ok(worker) => {
-                self.worker = Some(worker);
-                self.send(protocol::command("get_state"));
-                self.send(protocol::command("get_available_models"));
-                self.send(protocol::command("get_available_thinking_levels"));
-                self.send(protocol::command("get_commands"));
-                self.send(protocol::command("get_session_stats"));
-                self.load_history();
-            }
-            Err(error) => self.error = Some(error),
-        }
+    pub(crate) fn session_path(&self) -> Option<&str> {
+        self.session_file.as_deref().or(self.session.as_deref())
     }
 
     pub fn side() -> Self {
@@ -137,20 +100,36 @@ impl Chat {
     }
 
     pub fn matches(&self, cwd: &str, session: Option<&str>) -> bool {
-        self.cwd == cwd
-            && (self.session.as_deref() == session
-                || matches!(session, Some(path) if self.session_file.as_deref() == Some(path)))
+        same_path(&self.cwd, cwd)
+            && match session {
+                Some(path) => self.session_path().is_some_and(|p| same_path(p, path)),
+                None => self.session.is_none(),
+            }
     }
 
     pub fn poll(&mut self) -> bool {
         while let Some(event) = self.worker.as_ref().and_then(Worker::next) {
             self.handle(event);
         }
+        self.poll_preview();
         std::mem::take(&mut self.refreshing_projects)
     }
 
     pub fn busy(&self) -> bool {
         self.generating || self.prompt.is_some()
+    }
+
+    pub fn has_pending_work(&self) -> bool {
+        self.busy()
+            || self.pending_send.is_some()
+            || self.ui.compacting
+            || !self.requests.is_empty()
+            || self.ui.pending_edit_prompt.is_some()
+            || self.ui.pending_fork_user.is_some()
+    }
+
+    pub fn has_worker(&self) -> bool {
+        self.worker.is_some()
     }
 
     pub fn is_ephemeral(&self) -> bool {
@@ -159,5 +138,20 @@ impl Chat {
 
     pub fn connecting(&self) -> bool {
         self.worker.is_some() && !self.connected
+    }
+}
+
+pub(crate) fn same_path(a: &str, b: &str) -> bool {
+    if a == b {
+        return true;
+    }
+    #[cfg(windows)]
+    {
+        let norm = |s: &str| s.strip_prefix(r"\\?\").unwrap_or(s).replace('/', "\\");
+        norm(a).eq_ignore_ascii_case(&norm(b))
+    }
+    #[cfg(not(windows))]
+    {
+        false
     }
 }

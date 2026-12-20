@@ -31,7 +31,6 @@ pub fn render_multi_footer(ui: &mut Ui<'_>, submit_label: &str, answered: bool) 
                 .bg(bg)
                 .children_with_response(|ui| {
                     ui.text(submit_label)
-                        .text_size(13.0)
                         .font_medium()
                         .text_color(colors.text_on_dark);
                     ui.row()

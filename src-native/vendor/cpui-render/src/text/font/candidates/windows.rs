@@ -5,13 +5,20 @@ use crate::text::font_path::{FontFile, windows_fonts};
 
 /// Returns the fonts of Windows.
 pub(super) fn defaults() -> Candidates {
-    let (mut mono, mut ui_paths): (Vec<FontFile>, Vec<FontFile>) = (Vec::new(), Vec::new());
     let fonts = windows_fonts();
     let system = |list: &[&str]| -> Vec<FontFile> {
         list.iter().map(|name| FontFile::first(fonts.join(name))).collect()
     };
-    mono.extend(system(&["CascadiaMono.ttf", "consola.ttf"]));
-    ui_paths.extend(system(&["segoeui.ttf"]));
+    // Keep the Windows UI stable regardless of optional design fonts installed by the user.
+    let ui_paths = system(&["segoeui.ttf", "arial.ttf"]);
+    let mono = system(&["consola.ttf", "CascadiaMono.ttf"]);
+    let mut cjk = system(&["NotoSansSC-VF.ttf", "NotoSansCJKsc-Regular.otf"]);
+    cjk.push(FontFile {
+        path: fonts.join("msyh.ttc"),
+        postscript: Some("MicrosoftYaHeiUI".to_owned()),
+        index: Some(1),
+    });
+    cjk.extend(system(&["msyh.ttc", "simsun.ttc"]));
 
     Candidates {
         mono,
@@ -24,15 +31,7 @@ pub(super) fn defaults() -> Candidates {
         mono_rest: Vec::new(),
         ui_rest: Vec::new(),
         fallbacks: vec![
-            vec![
-                FontFile {
-                    path: fonts.join("msyh.ttc"),
-                    postscript: Some("MicrosoftYaHeiUI".to_owned()),
-                    index: Some(1),
-                },
-                FontFile::first(fonts.join("msyh.ttc")),
-                FontFile::first(fonts.join("simsun.ttc")),
-            ],
+            cjk,
             // Arabic and Hebrew still use Segoe UI when the interface font is replaced.
             system(&["segoeui.ttf", "arial.ttf"]),
             system(&["seguisym.ttf"]),

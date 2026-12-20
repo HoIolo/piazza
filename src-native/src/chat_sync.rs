@@ -1,81 +1,91 @@
-use cpui::Waker;
 use serde_json::{Value, json};
 
 use crate::{
     chat::Chat,
-    protocol::{Model, SessionState, command},
+    protocol::{Event, Model, SessionState, command},
 };
 
+#[derive(Clone, Copy)]
+pub(crate) enum Switch {
+    Requested,
+    AfterSwitch,
+    AfterHistory,
+}
+
 impl Chat {
-    pub fn switch_or_connect(&mut self, cwd: String, session: Option<String>, waker: Waker) {
-        if !self.is_ephemeral()
-            && self.connected
-            && self.worker.is_some()
-            && self.cwd == cwd
-            && !self.busy()
-        {
-            if let Some(path) = self.session_file.as_ref() {
-                if let Some(pos) = self.ui.history.reading_position() {
-                    self.history_positions.insert(path.clone(), pos);
-                } else {
-                    self.history_positions.remove(path);
-                }
-            }
-            let pos = session
-                .as_ref()
-                .and_then(|path| self.history_positions.get(path))
-                .copied();
-            let req = match &session {
-                Some(path) => json!({
-                    "type": "switch_session",
-                    "id": "switch_session",
-                    "sessionPath": path,
-                }),
-                None => command("new_session"),
-            };
-            if self.send(req) {
-                self.messages.clear();
-                self.timeline_content = None;
-                self.stream.clear();
-                self.thinking_stream.clear();
-                self.requests.clear();
-                (
-                    self.error,
-                    self.tool,
-                    self.prompt,
-                    self.generating,
-                    self.stop_armed_at,
-                    self.exported_html,
-                    self.session_file,
-                    self.session_name,
-                ) = Default::default();
-                self.session = session.clone();
-                self.ui = Default::default();
-                self.ui.history.restore(pos);
-                self.loading_history = session.is_some();
-                return;
-            }
+    pub(crate) fn request_switch(&mut self) {
+        let req = match &self.session {
+            Some(path) => json!({
+                "type": "switch_session",
+                "id": "switch_session",
+                "sessionPath": path,
+                "ifRevision": self.history_token,
+            }),
+            None => command("new_session"),
+        };
+        if self.send(req) {
+            self.switching = Some(Switch::Requested);
+            self.loading_history = true;
+        } else {
+            self.closed("切换会话失败，请重试。".into());
         }
-        self.connect(cwd, session, waker);
+    }
+
+    // Pi can process RPC commands concurrently. Serialize session changes and
+    // discard superseded responses, keeping only the latest requested path.
+    pub(crate) fn skip_superseded(&mut self, event: &Event) -> bool {
+        let Some(wait) = self.switching else {
+            return false;
+        };
+        let Event::Response { command, .. } = event else {
+            return !matches!(event, Event::Closed(_) | Event::Request(_));
+        };
+        let switched = matches!(command.as_str(), "switch_session" | "new_session");
+        match wait {
+            Switch::Requested => return !switched,
+            Switch::AfterSwitch if switched => self.request_switch(),
+            Switch::AfterHistory if command == "get_native_history" => self.request_switch(),
+            _ => {}
+        }
+        true
     }
 
     pub(super) fn on_session_switched(&mut self, data: &Value) {
+        self.switching = None;
         self.loading_history = false;
         if data["cancelled"].as_bool() == Some(true) {
+            self.closed("切换会话已取消，请重试。".into());
             return;
         }
         self.sync_thinking_state();
+        if self.models.is_empty() {
+            self.send(command("get_available_models"));
+        }
+        if self.commands.is_empty() {
+            self.send(command("get_commands"));
+        }
         self.send(command("get_session_stats"));
         self.load_history();
     }
 
     pub(super) fn update_state(&mut self, state: SessionState) {
+        if !self.connected
+            && let Some(path) = self.session.as_deref()
+            && !state
+                .session_file
+                .as_deref()
+                .is_some_and(|file| crate::chat::same_path(path, file))
+        {
+            self.closed("后台会话与所选会话不一致，请重试。".into());
+            return;
+        }
         self.connected = true;
         (self.session_file, self.session_name) = (state.session_file, state.session_name);
         self.thinking_level = state.thinking_level.unwrap_or_else(|| "medium".into());
         self.model = state.model.map(|m| self.with_saved_window(m));
         self.model_choice.clone_from(&self.model);
         self.choose_default_model();
+        self.finish_cached_open();
         if self.model.is_some() && self.thinking_levels.is_empty() {
             self.send(command("get_available_thinking_levels"));
         }
@@ -98,6 +108,7 @@ impl Chat {
 
     pub fn resume(&mut self) {
         if !self.connected
+            || self.loading_history
             || self.busy()
             || !self.ui.paused
             || self.prompt.is_some()

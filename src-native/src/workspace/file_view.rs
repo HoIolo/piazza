@@ -84,7 +84,7 @@ pub fn text_preview(
         .p(layout.small)
         .rounded(layout.item_radius)
         .bg(colors.code)
-        .children(|ui| markdown_syntax::render_code(ui, text, false));
+        .children(|ui| markdown_syntax::render_code(ui, text, false, None));
     open_browser
 }
 

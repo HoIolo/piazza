@@ -164,3 +164,35 @@ fn lines_of_a_large_frame_stay_cached_across_frames() {
         assert!(first.iter().zip(&again).all(|(a, b)| Rc::ptr_eq(a, b)));
     }
 }
+
+/// Digits, spaces and ASCII punctuation after CJK keep the primary UI font when a line switches
+/// between simple (per-character) and shaped paths (such as during IME Pinyin preedit).
+#[test]
+fn digits_after_cjk_keep_primary_font_and_width_when_shaped() {
+    let r = renderer();
+    let simple = "1231321 达娃是比 17, 啊导哇打完的，12，达瓦";
+    let with_preedit = format!("{simple}a");
+    assert!(!is_complex(simple));
+    assert!(is_complex(&with_preedit));
+
+    let simple_w = r.font_system().measure(FACE, simple);
+    let prefix_w = r
+        .font_system()
+        .caret_x(FACE, &with_preedit, Direction::Ltr, simple.len());
+    assert!(
+        (simple_w - prefix_w).abs() < 0.01,
+        "prefix width drifted on IME preedit: simple={simple_w} vs shaped={prefix_w}"
+    );
+
+    let mut glyphs = r.fonts.0.borrow_mut();
+    let style = FontStyle::default();
+    let (digit_slot, _) = glyphs.fonts.resolve(FontKind::Ui, false, '1');
+    let line = glyphs.line(FontKind::Ui, style, FACE.size, &with_preedit, Some(Direction::Ltr));
+    for g in line.glyphs.iter().filter(|g| g.base.is_ascii_digit()) {
+        assert_eq!(
+            g.slot, digit_slot,
+            "digit {:?} fell back to slot {} instead of primary slot {}",
+            g.base, g.slot, digit_slot
+        );
+    }
+}

@@ -10,7 +10,7 @@ use super::{
     state::UiState,
     status_line::{self, StatusProps},
     types::{Message, ToolExec},
-    user_message::{self, UserAction},
+    user_message::{self, Placement, UserAction},
 };
 use crate::skin;
 
@@ -41,33 +41,34 @@ pub fn render(
     elapsed_ms: Option<u64>,
     finished_ms: Option<u64>,
     inner_width: f32,
-) -> (Option<ExchangeAction>, cpui::Rect) {
+) -> Option<ExchangeAction> {
     let layout = skin::layout();
     let meta = ex.meta(active, compacting, paused, elapsed_ms, finished_ms);
     let expanded = state.expanded_exchanges.contains(&index);
-    let changes = if !active && let Some(fin) = &ex.final_msg {
-        let mut msgs: Vec<&Message> = ex.intermediate.iter().collect();
-        msgs.push(fin);
-        exchange_file_changes(&msgs, tools, cwd)
+    let changes: &[_] = if !active && let Some(fin) = &ex.final_msg {
+        ex.changes.get_or_init(|| {
+            let mut msgs: Vec<&Message> = ex.intermediate.iter().collect();
+            msgs.push(fin);
+            exchange_file_changes(&msgs, tools, cwd)
+        })
     } else {
-        Vec::new()
+        &[]
     };
     let mut action = None;
     let mb = if is_last { 0.0 } else { layout.thread_inset };
-    let (_, section_resp) = ui.column().w_fill().pb(mb).children_with_response(|ui| {
+    ui.column().w_fill().pb(mb).children(|ui| {
         if let Some(user) = &ex.user
             && let Some(UserAction::EditSubmit {
                 user_index,
                 raw_text,
                 next_prompt,
-            }) = motion::rise_in(ui, ("u", index), |ui| {
+            }) = motion::rise_in(ui, "u", |ui| {
                 user_message::render(
                     ui,
                     state,
                     user,
                     &format!("ex:{index}:u"),
-                    ex.user_index,
-                    !disabled,
+                    Placement::Prompt(ex.user_index, !disabled),
                     inner_width,
                 )
             })
@@ -85,7 +86,6 @@ pub fn render(
                 index,
                 &StatusProps {
                     active,
-                    compacting,
                     duration_ms: meta.status_duration,
                     responded: meta.responded,
                     expandable: meta.expandable,
@@ -105,14 +105,15 @@ pub fn render(
                     index,
                     tools,
                     active,
-                    ex.final_msg.is_some(),
+                    ex.final_msg
+                        .as_ref()
+                        .is_some_and(|m| !active || assistant::has_process_body(m)),
                     inner_width,
                 );
             });
         }
         if let Some(fin) = &ex.final_msg {
-            let think_active = active && state.live_thinking_active;
-            match motion::rise_in(ui, ("a", index), |ui| {
+            match motion::rise_in(ui, "a", |ui| {
                 assistant::render(
                     ui,
                     state,
@@ -120,9 +121,8 @@ pub fn render(
                     &format!("ex:{index}:f"),
                     index,
                     tools,
-                    &changes,
+                    changes,
                     active,
-                    think_active,
                     active,
                     forkable && ex.user_index.is_some(),
                 )
@@ -135,16 +135,18 @@ pub fn render(
             }
         }
         for (si, steer) in ex.trailing_steers.iter().enumerate() {
-            let _ = user_message::render(
-                ui,
-                state,
-                steer,
-                &format!("ex:{index}:st:{si}"),
-                None,
-                false,
-                inner_width,
-            );
+            let after_output = si == 0 && (meta.show_status || ex.final_msg.is_some());
+            let _ = motion::rise_in(ui, ("st", si), |ui| {
+                user_message::render(
+                    ui,
+                    state,
+                    steer,
+                    &format!("ex:{index}:st:{si}"),
+                    Placement::Trailing(after_output),
+                    inner_width,
+                )
+            });
         }
     });
-    (action, section_resp.rect())
+    action
 }

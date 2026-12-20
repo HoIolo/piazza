@@ -8,6 +8,33 @@ use crate::style::Align;
 use crate::ui::Bitmap;
 use crate::ui::IconName;
 
+/// Streaming text fade parameters in character coordinates of a `Content::Text` node.
+///
+/// Characters at index `<= solid` render at full opacity, characters in `solid..tip` dissolve
+/// smoothly into a translucent misty edge, and characters past `tip` stay hidden. When `left_px`
+/// is positive, the leading `left_px` logical pixels inside the clip rect also fade softly in.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TextFade {
+    pub solid: f32,
+    pub tip: f32,
+    pub left_px: f32,
+}
+
+impl TextFade {
+    pub const fn tail(solid: f32, tip: f32) -> Self {
+        Self {
+            solid,
+            tip,
+            left_px: 0.0,
+        }
+    }
+
+    pub const fn with_left(mut self, left_px: f32) -> Self {
+        self.left_px = left_px;
+        self
+    }
+}
+
 #[derive(Debug, Clone)]
 pub(crate) enum Content {
     Box,
@@ -17,6 +44,14 @@ pub(crate) enum Content {
         color: Color,
         /// Horizontal highlight center, width and tint in the text node's local coordinates.
         sweep: Option<(f32, f32, Color)>,
+        /// Soft misty reveal fade on the trailing (and optionally left-clipped) edge.
+        fade: Option<TextFade>,
+        /// Line-height multiplier for wrapped text (default 1.5).
+        line_height: f32,
+        /// Draws a strikethrough line across each rendered line.
+        strike: bool,
+        /// Draws an underline beneath each rendered line.
+        underline: bool,
         /// Wraps to the container's width.
         wrap: bool,
         preformatted: bool,

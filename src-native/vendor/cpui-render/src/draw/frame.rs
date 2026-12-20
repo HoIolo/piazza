@@ -66,8 +66,8 @@ pub struct Frame<'a> {
     pub(crate) gamma: &'a [u8; 256],
     /// Whether `gamma` is the dark table; part of the glyph key.
     pub(crate) dark: bool,
-    /// Whether horizontal RGB LCD subpixel text rendering is active.
-    pub(crate) subpixel_lcd: bool,
+    /// Whether to use the native DirectWrite rasterizer for this surface.
+    pub(crate) native_text: bool,
     /// Scale factor.
     pub(crate) scale: f32,
     /// In logical pixels.
@@ -1004,7 +1004,7 @@ impl Frame<'_> {
             oblique: self.slanted(style, resolved.slot),
             widen: resolved.widen,
             dark: self.dark,
-            subpixel_lcd: false,
+            native_text: false,
         };
         let glyph = self.glyphs.get(key, size_px, self.gamma)?;
         (glyph.height > 0).then(|| {
@@ -1055,9 +1055,13 @@ impl Frame<'_> {
         }
 
         let s = self.scale;
-        // Quarter-pixel positions; full-width characters and emoji snap to whole pixels.
-        let quarters = if full_width(c) || self.glyphs.fonts.is_emoji_slot(slot) {
+        let native_text = self.native_text && s < 1.75;
+        // At low DPI preserve half-pixel CJK origins, with at most two masks per ideograph.
+        let quarters = if self.glyphs.fonts.is_emoji_slot(slot) {
             (x * s).round() * 4.0
+        } else if full_width(c) {
+            let steps = if native_text { 2.0 } else { 1.0 };
+            (x * s * steps).round() * (4.0 / steps)
         } else {
             (x * s * 4.0).round()
         };
@@ -1076,10 +1080,19 @@ impl Frame<'_> {
             subpixel,
             oblique,
             widen,
-            dark: self.dark,
-            subpixel_lcd: self.subpixel_lcd && self.scale < 1.75,
+            dark: if self.native_text {
+                !crate::renderer::is_dark(color)
+            } else {
+                self.dark
+            },
+            native_text,
         };
-        let Some(glyph) = self.glyphs.get(key, size_px, self.gamma) else {
+        let gamma = if key.dark == self.dark {
+            self.gamma
+        } else {
+            crate::renderer::inverted_gamma(key.dark)
+        };
+        let Some(glyph) = self.glyphs.get(key, size_px, gamma) else {
             return;
         };
 
@@ -1121,8 +1134,7 @@ impl Frame<'_> {
     }
 }
 
-/// East Asian wide characters snap to whole pixels, so thousands of ideographs are not cached
-/// once per subpixel position.
+/// Limit the number of cached subpixel variants for East Asian wide characters.
 fn full_width(c: char) -> bool {
     matches!(c as u32,
         0x1100..=0x115F | 0x2E80..=0x303E | 0x3041..=0x33FF | 0x3400..=0x4DBF

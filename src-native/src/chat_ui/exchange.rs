@@ -15,15 +15,32 @@ pub struct Exchange {
     pub others: Vec<Message>,
     pub trailing_steers: Vec<Message>,
     pub duration_ms: Option<u64>,
+    pub changes: std::sync::OnceLock<Vec<super::file_change_collect::FileChange>>,
 }
 
+#[cfg(test)]
 pub fn group_into_exchanges(chat: &Chat) -> Vec<Exchange> {
-    let mut all: Vec<Message> = chat
-        .messages
+    group_from(chat, 0, 0)
+}
+
+pub fn history(messages: &[Message]) -> Vec<Exchange> {
+    group(visible(messages), false, 0)
+}
+
+fn visible(messages: &[Message]) -> Vec<Message> {
+    messages
         .iter()
         .filter(|m| m.role != "toolResult" && m.role != "system")
-        .cloned()
-        .collect();
+        // A saved thought (including an aborted one) never owns the live preview.
+        .map(|m| Message {
+            thinking: String::new(),
+            ..m.clone()
+        })
+        .collect()
+}
+
+pub fn group_from(chat: &Chat, start: usize, ordinal: usize) -> Vec<Exchange> {
+    let mut all = visible(&chat.messages[start..]);
     if let Some(prompt) = &chat.prompt {
         all.push(Message {
             role: "user".into(),
@@ -33,13 +50,17 @@ pub fn group_into_exchanges(chat: &Chat) -> Vec<Exchange> {
             ..Message::default()
         });
     }
-    for round in &chat.ui.live_rounds {
-        all.push(round.clone());
-    }
+    all.extend(visible(&chat.ui.live_rounds));
     if let Some(live) = build_live_assistant(chat) {
         all.push(live);
     }
-    let live_thinking = chat.busy() && chat.ui.live_thinking_active;
+    for steer in &chat.ui.pending_steers {
+        all.push(steer.message.clone());
+    }
+    group(all, chat.busy() && chat.ui.live_thinking_active, ordinal)
+}
+
+fn group(all: Vec<Message>, live_thinking: bool, mut ordinal: usize) -> Vec<Exchange> {
     let mut result = Vec::new();
     let (mut user, mut buffer, mut started) = (None, Vec::new(), false);
     for msg in all {
@@ -61,7 +82,6 @@ pub fn group_into_exchanges(chat: &Chat) -> Vec<Exchange> {
     if started {
         result.push(build_exchange(user, buffer, live_thinking));
     }
-    let mut ordinal = 0usize;
     for ex in &mut result {
         if ex.user.is_some() {
             ex.user_index = Some(ordinal);
@@ -72,20 +92,17 @@ pub fn group_into_exchanges(chat: &Chat) -> Vec<Exchange> {
 }
 
 fn build_exchange(user: Option<Message>, buffer: Vec<Message>, live_thinking: bool) -> Exchange {
-    let assistants = merge_tool_rounds(&buffer, live_thinking);
-    let raw_final = assistants.last().cloned();
-    let prev = if assistants.len() > 1 {
-        assistants[..assistants.len() - 1].to_vec()
-    } else {
-        Vec::new()
-    };
-    let (intermediate, final_msg) = split_tool_rounds(prev, raw_final.clone(), live_thinking);
+    let mut assistants = merge_tool_rounds(&buffer, live_thinking);
     let (others, trailing_steers) = partition_side(&buffer);
     let started_at = user
         .as_ref()
         .and_then(|u| u.timestamp)
         .or_else(|| assistants.first().and_then(|a| a.timestamp));
-    let ended_at = raw_final.as_ref().and_then(end_time_of);
+    let ended_at = assistants.last().and_then(end_time_of);
+    let raw_final = assistants.pop();
+    let (mut intermediate, final_msg) = split_tool_rounds(assistants, raw_final, live_thinking);
+    // Keep interruption boundaries during merging, but never measure a hidden row.
+    intermediate.retain(super::assistant::has_process_body);
     Exchange {
         user,
         user_index: None,
@@ -93,6 +110,7 @@ fn build_exchange(user: Option<Message>, buffer: Vec<Message>, live_thinking: bo
         final_msg,
         others,
         trailing_steers,
+        changes: Default::default(),
         duration_ms: started_at.zip(ended_at).map(|(s, e)| e.saturating_sub(s)),
     }
 }

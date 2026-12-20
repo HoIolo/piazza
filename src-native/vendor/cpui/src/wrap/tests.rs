@@ -145,6 +145,23 @@ fn scripts_without_spaces_split_anywhere_without_the_feature() {
     assert_eq!(units("สวัสดีครับ").count(), 1);
 }
 
+#[test]
+fn editable_lines_preserve_spaces_and_wrap_them_at_the_edge() {
+    for (text, expected) in [
+        ("  ", vec!["  "]),
+        ("中  A ", vec!["中  ", "A "]),
+        ("A     B", vec!["A  ", "   ", "B"]),
+        ("    ", vec!["   ", " "]),
+        (" a \n  \nb ", vec![" a ", "  ", "b "]),
+        ("ab cd ", vec!["ab ", "cd "]),
+    ] {
+        let mut rows = Vec::new();
+        wrap_lines::<true>(text, 30.0, w, |r| rows.push(&text[r]));
+        assert_eq!(rows, expected);
+    }
+    assert_eq!(lines("ab cd ", 30.0), ["ab", "cd"]);
+}
+
 /// Random edits wrapped again incrementally give the lines of wrapping from scratch.
 #[test]
 fn rewrapping_after_edits_matches_wrapping_from_scratch() {
@@ -186,7 +203,9 @@ fn rewrapping_after_edits_matches_wrapping_from_scratch() {
             text.replace_range(a..b, &inserted);
             wrapped.rewrap(&text, width, (0, 0), w, &mut kept);
             let mut fresh = Vec::new();
-            break_lines(&text, width, w, |r| fresh.push((r.start, r.end)));
+            wrap_lines::<true>(&text, width, w, |r| fresh.push((r.start, r.end)));
+            let restored: String = kept.iter().map(|&(a, b)| &text[a..b]).collect();
+            assert_eq!(restored, text.replace('\n', ""));
             assert_eq!(kept, fresh, "{text:?} at {width}");
         }
     }

@@ -4,6 +4,7 @@ use accesskit::Role;
 use cpui_render::{Color, Font, FontKind, FontWeight};
 
 use super::{Element, Kind, Response, TextSpec, Ui, Widget};
+use crate::element::TextFade;
 use crate::id::Id;
 use crate::input::CursorIcon;
 use crate::style::{Align, Length, Sizing};
@@ -53,6 +54,10 @@ impl<'a> Ui<'a> {
             font: Font::ui(self.text_size.unwrap_or(theme.font_size)),
             color: self.text_color.unwrap_or(theme.foreground),
             sweep: None,
+            fade: None,
+            line_height: 1.5,
+            strike: false,
+            underline: false,
             wrap: !self.single_line,
             preformatted: false,
             shrink: true,
@@ -158,6 +163,26 @@ impl Element<'_, '_, Text> {
     /// Paints a soft, localized highlight over this shaped single-line label.
     pub fn text_sweep(self, center: f32, width: f32, tint: Color) -> Self {
         self.with(|t| t.spec.sweep = Some((center, width, tint)))
+    }
+
+    /// Applies a smooth misty translucent reveal fade to streaming text lines.
+    pub fn text_fade(self, fade: TextFade) -> Self {
+        self.with(|t| t.spec.fade = Some(fade))
+    }
+
+    /// Sets the line-height multiplier for wrapped multi-line text (default `1.5`).
+    pub fn line_height(self, factor: f32) -> Self {
+        self.with(|t| t.spec.line_height = factor.max(1.0))
+    }
+
+    /// Draws a horizontal strikethrough across the text.
+    pub fn strikethrough(self) -> Self {
+        self.with(|t| t.spec.strike = true)
+    }
+
+    /// Draws a subtle underline beneath the text.
+    pub fn underline(self) -> Self {
+        self.with(|t| t.spec.underline = true)
     }
 
     /// Preserves explicit lines and their full width inside a horizontal scroll area.

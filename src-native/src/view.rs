@@ -18,11 +18,8 @@ pub fn workspace(app: &mut Piazza, ui: &mut Ui<'_>) {
     let avail = (ui.window_size().0 - left - pad_left - pad_right - app.panel.width).max(0.0);
     let width = avail.min(layout.content).max(layout.gutter * 2.0);
     let body_width = (width - layout.gutter * 2.0).max(0.0);
-    let stage_bg = if app.agent_mode {
-        palette.agent_canvas
-    } else {
-        palette.canvas
-    };
+    let stage_bg = palette.canvas;
+    let stage_border = palette.hairline;
     ui.column()
         .fill()
         .min_w(crate::workspace::CHAT_MIN_WIDTH)
@@ -35,7 +32,7 @@ pub fn workspace(app: &mut Piazza, ui: &mut Ui<'_>) {
                 .fill()
                 .items_center()
                 .rounded(layout.surface)
-                .border(1, palette.hairline)
+                .border(1, stage_border)
                 .bg(stage_bg)
                 .children(|ui| chat_stage(app, ui, avail, width, body_width));
             bottom_terminal::render(app, ui, !app.agent_mode && !app.workbench.open);
@@ -44,13 +41,15 @@ pub fn workspace(app: &mut Piazza, ui: &mut Ui<'_>) {
 
 fn chat_stage(app: &mut Piazza, ui: &mut Ui<'_>, avail: f32, width: f32, body_width: f32) {
     if app.workbench.open || app.agent_mode {
-        let model = app.chat.model.as_ref();
         return if app.workbench.open {
-            app.workbench.workbench_ui(ui, &app.cwd, model)
+            app.workbench
+                .workbench_ui(ui, &mut app.cwd, &app.projects.groups, &mut app.chat, avail)
         } else {
-            app.workbench.agent_ui(ui, &app.cwd, model, body_width)
+            app.workbench
+                .agent_ui(ui, &mut app.cwd, &app.projects.groups, &mut app.chat, avail)
         };
     }
+    app.workbench.poll_background(ui, &app.cwd);
     app.render_chat_error(ui, body_width);
     let has_session = app.selected.is_some() || app.chat.session_file.is_some();
     let loading = app.chat.messages.is_empty()
@@ -61,7 +60,9 @@ fn chat_stage(app: &mut Piazza, ui: &mut Ui<'_>, avail: f32, width: f32, body_wi
     let empty =
         !loading && app.chat.messages.is_empty() && !app.chat.busy() && app.chat.stream.is_empty();
     let has_cwd = !app.cwd.is_empty();
-    if loading {
+    if let Some(preview) = &mut app.chat.preview.view {
+        timeline::ui_in_stage(preview, ui, width, avail);
+    } else if loading {
         crate::chat_ui::skeleton::render(ui, width, avail);
     } else if empty {
         welcome::ui(app, ui, body_width);
@@ -82,6 +83,8 @@ fn chat_stage(app: &mut Piazza, ui: &mut Ui<'_>, avail: f32, width: f32, body_wi
                         .offset(0.0, 12.0)
                         .children(|ui| context_bar::ui(app, ui, body_width));
                 }
+                let pet_visible =
+                    !empty && !loading && !app.settings.open && !crate::dialogs::covered(ui);
                 let out = composer::ui(
                     &mut app.chat,
                     ui,
@@ -89,6 +92,7 @@ fn chat_stage(app: &mut Piazza, ui: &mut Ui<'_>, avail: f32, width: f32, body_wi
                     &app.project_trust,
                     &app.projects.groups,
                     0,
+                    pet_visible,
                 );
                 app.apply_composer(ui, out);
             });

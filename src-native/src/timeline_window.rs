@@ -21,6 +21,7 @@ struct Jump {
 
 #[derive(Default)]
 pub struct HistoryWindow {
+    last_extent: Option<f32>,
     count: usize,
     prepend_extent: Option<f32>,
     restore_offset: Option<f32>,
@@ -30,6 +31,14 @@ pub struct HistoryWindow {
 }
 
 impl HistoryWindow {
+    pub(crate) fn adopt_preview(&mut self, preview: &Self) {
+        // A reader who scrolled up should keep the same distance from the
+        // bottom when the older messages are inserted above the preview.
+        if preview.reading_offset.is_some() {
+            self.prepend_extent = preview.last_extent;
+        }
+    }
+
     pub fn start(&self, total: usize) -> usize {
         total.saturating_sub(self.count.max(PAGE_SIZE))
     }
@@ -75,12 +84,19 @@ impl HistoryWindow {
         let Some((offset, viewport, extent)) = ui.scroll_metrics(scroll) else {
             return start;
         };
+        let first_layout = self.last_extent.replace(extent).is_none();
         let Some(first) = exchanges.first().filter(|first| first.w > 0.0) else {
             return start;
         };
         let max = (extent - viewport).max(0.0);
         let mut offset = offset.clamp(0.0, max);
         if let Some(before) = self.prepend_extent.take() {
+            // The scroll metrics on the first pass can still belong to the
+            // preview. scroll_to_offset requests a layout pass, so keep the
+            // anchor through that pass only, even if the height is unchanged.
+            if first_layout && (extent - before).abs() < 0.5 {
+                self.prepend_extent = Some(before);
+            }
             offset = (offset + extent - before).clamp(0.0, max);
             ui.scroll_to_offset(scroll, offset);
         } else if let Some(saved) = self.restore_offset.take() {

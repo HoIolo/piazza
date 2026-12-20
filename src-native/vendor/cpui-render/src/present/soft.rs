@@ -27,6 +27,8 @@ pub(crate) struct Presenter {
     height: u32,
     /// `None` when released or never presented.
     presented: Option<Instant>,
+    #[cfg(windows)]
+    pub(crate) scrolling: bool,
     /// False on Wayland.
     releasable: bool,
 }
@@ -49,6 +51,8 @@ impl Presenter {
             width: 0,
             height: 0,
             presented: None,
+            #[cfg(windows)]
+            scrolling: false,
             releasable: !wayland,
         };
         let size = super::surface_size(window);
@@ -58,6 +62,7 @@ impl Presenter {
 
     /// Sizes below 1 become 1. A released surface picks the size up when rebuilt.
     pub(crate) fn resize(&mut self, width: u32, height: u32, _scale: f64) {
+        self.presented = None;
         self.width = width.max(1);
         self.height = height.max(1);
         if let Some(surface) = &mut self.surface {
@@ -71,8 +76,8 @@ impl Presenter {
 
     /// Draws into the window buffer (stride equals width) and presents it.
     ///
-    /// The second argument of `paint` is the buffer's age, `None` if unknown; what it returns is
-    /// unused here. Always returns
+    /// The second argument of `paint` is the buffer's age, `None` if unknown. On Windows the
+    /// returned bounds limit the GDI copy during continuous scrolling. Always returns
     /// `true`, even when no buffer was available, as retrying would not help.
     pub(crate) fn frame(
         &mut self,
@@ -96,13 +101,31 @@ impl Presenter {
         }
         // Buffer age; 0 means unknown.
         let age = u32::from(buffer.age());
-        let _ = paint(
+        let _painted = paint(
             Canvas::new(&mut buffer[..], width, height, width),
             (age > 0).then_some(age),
         );
-        let _ = buffer.present();
+        #[cfg(windows)]
+        let result = {
+            let recent = self.presented.is_some_and(|at| at.elapsed() < Duration::from_millis(50));
+            if self.scrolling && recent && age == 1
+                && let Some(rect) = _painted.filter(|r| !r.is_empty())
+            {
+                // The renderer has already clipped these bounds to the window.
+                buffer.present_with_damage(&[softbuffer::Rect {
+                    x: rect.x0 as u32,
+                    y: rect.y0 as u32,
+                    width: nonzero((rect.x1 - rect.x0) as u32),
+                    height: nonzero((rect.y1 - rect.y0) as u32),
+                }])
+            } else {
+                buffer.present()
+            }
+        };
+        #[cfg(not(windows))]
+        let result = buffer.present();
         flush_copies();
-        self.presented = Some(Instant::now());
+        self.presented = result.ok().map(|_| Instant::now());
         true
     }
 
@@ -134,6 +157,8 @@ impl Presenter {
 
     /// Nothing to do; [`Self::make_idle_purgeable`] releases idle buffers.
     pub(crate) fn set_occluded(&mut self, _occluded: bool) -> bool {
+        #[cfg(windows)]
+        { self.presented = None; }
         false
     }
 }

@@ -19,7 +19,7 @@ const CACHE_CAP: usize = 64;
 
 #[derive(Clone)]
 struct Decoded {
-    raw: Vec<u8>,
+    raw: std::sync::Arc<Vec<u8>>,
     full: Option<Bitmap>,
     thumb: Option<Bitmap>,
 }
@@ -43,7 +43,11 @@ fn decode_cached(data: &str) -> Decoded {
         let thumb = full
             .as_ref()
             .map(|b| image_lightbox::thumb::rounded_cover_thumb(b, 156, 16.0));
-        let entry = Decoded { raw, full, thumb };
+        let entry = Decoded {
+            raw: std::sync::Arc::new(raw),
+            full,
+            thumb,
+        };
         let mut map = cell.borrow_mut();
         if map.len() >= CACHE_CAP {
             map.clear();
@@ -60,7 +64,10 @@ pub fn render(ui: &mut Ui<'_>, images: &[MessageImage]) {
     }
     let layout = skin::layout();
     let colors = skin::palette(ui.theme().is_dark());
-    let decoded: Vec<Decoded> = images.iter().map(|img| decode_cached(&img.data)).collect();
+    let decoded: Vec<Decoded> = images
+        .iter()
+        .map(|img| decode_cached(&crate::history_images::resolve(img)))
+        .collect();
     let mut open_idx = None;
     ui.row().justify_end().gap(layout.small).children(|ui| {
         for (idx, item) in decoded.iter().enumerate() {
@@ -106,7 +113,7 @@ pub fn render(ui: &mut Ui<'_>, images: &[MessageImage]) {
                 gallery.push(LightboxImage {
                     name: format!("image-{}.png", idx + 1),
                     bitmap,
-                    raw_bytes: item.raw,
+                    raw_bytes: (*item.raw).clone(),
                 });
             }
         }

@@ -39,6 +39,7 @@ pub fn restore_tools(
                     args_json: seg.args_json.clone(),
                     command_arg,
                     output: res.map(|r| r.text.clone()).unwrap_or_default(),
+                    images: res.map(|r| r.images.clone()).unwrap_or_default(),
                     running: false,
                     is_error: res.is_some_and(|r| r.is_error),
                     diff: details.map(|d| d.diff.clone()).unwrap_or_default(),
@@ -52,6 +53,14 @@ pub fn restore_tools(
         tools.insert(k.clone(), v.clone());
     }
     tools
+}
+
+pub fn segment_view(msg: &Message) -> std::borrow::Cow<'_, [MessageSegment]> {
+    if msg.segments.is_empty() {
+        std::borrow::Cow::Owned(effective_segments(msg))
+    } else {
+        std::borrow::Cow::Borrowed(&msg.segments)
+    }
 }
 
 pub fn effective_segments(msg: &Message) -> Vec<MessageSegment> {
@@ -98,9 +107,14 @@ pub fn was_paused(messages: &[Message]) -> bool {
 }
 
 pub fn build_live_assistant(chat: &Chat) -> Option<Message> {
+    let thinking = if chat.busy() && chat.ui.live_thinking_active {
+        chat.thinking_stream.as_str()
+    } else {
+        ""
+    };
     let has_content = !chat.ui.live_segments.is_empty()
         || !chat.stream.is_empty()
-        || !chat.thinking_stream.is_empty()
+        || !thinking.trim().is_empty()
         || chat.tool.is_some();
     if !has_content {
         return None;
@@ -116,7 +130,7 @@ pub fn build_live_assistant(chat: &Chat) -> Option<Message> {
     Some(Message {
         role: "assistant".into(),
         text: chat.stream.clone(),
-        thinking: chat.thinking_stream.clone(),
+        thinking: thinking.into(),
         segments,
         timestamp: chat.ui.turn_started_ms,
         ..Message::default()

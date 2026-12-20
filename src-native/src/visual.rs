@@ -92,6 +92,7 @@ fn capture() {
     crate::visual_sidebar::capture_interactions(dir);
     crate::visual_composer::capture_composer_views(dir);
     crate::chat_ui::visual_chat::capture_chat_views(dir);
+    crate::workbench::visual_agent::capture_agent_views(dir);
 }
 
 pub fn write_preview(path: &Path, width: u32, height: u32, pixels: &[u32]) -> io::Result<()> {

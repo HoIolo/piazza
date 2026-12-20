@@ -14,6 +14,8 @@ pub struct ToolSummary {
 #[serde(default, rename_all = "camelCase")]
 pub struct MessageSegment {
     pub kind: String,
+    #[serde(alias = "textSignature")]
+    pub phase: super::phase::MessagePhase,
     pub text: String,
     pub id: String,
     pub name: String,
@@ -34,7 +36,8 @@ pub struct ToolDetailsMeta {
 #[serde(default, rename_all = "camelCase")]
 pub struct MessageImage {
     pub mime_type: String,
-    pub data: String,
+    pub data: std::sync::Arc<String>,
+    pub history_ref: Option<std::sync::Arc<String>>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -68,6 +71,7 @@ pub struct ToolExec {
     pub args_json: String,
     pub command_arg: Option<String>,
     pub output: String,
+    pub images: Vec<MessageImage>,
     pub running: bool,
     pub is_error: bool,
     pub diff: String,

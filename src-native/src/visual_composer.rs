@@ -156,3 +156,36 @@ fn plus_mention_panel_is_async_floating_full_height_and_keeps_composer_stationar
     ctx.frame(&mut target, &mut app);
     assert!(!app.0.chat.attach_open);
 }
+
+#[test]
+fn digits_after_cjk_do_not_jitter_during_ime_preedit() {
+    let sample = "1231321 达娃是比 17, 啊导哇打完的，12，达瓦";
+    let mut base = fixture(false);
+    base.chat.draft = sample.into();
+    base.chat.focus_draft_end = true;
+    let (mut app, mut ctx) = (Preview(base), Context::new(skin::theme(false)));
+    let mut target = Offscreen::new(1280.0, 800.0, 1.0).unwrap();
+    settle(&mut ctx, &mut target, &mut app, 4);
+    let plain = target.snapshot().pixels.clone();
+
+    ctx.input.preedit = "a".into();
+    ctx.input.preedit_cursor = Some((1, 1));
+    ctx.frame(&mut target, &mut app);
+    let composing = target.snapshot().pixels.clone();
+
+    // Text line starts around y=672..702, x=410..700 covers "1231321 达娃是比 17, 啊导哇打完的，12"
+    // well left of the trailing "达瓦a" preedit. Digits must stay pixel-identical during preedit.
+    let w = 1280usize;
+    let mut diff_px = 0usize;
+    for y in 668..706 {
+        for x in 408..690 {
+            if plain[y * w + x] != composing[y * w + x] {
+                diff_px += 1;
+            }
+        }
+    }
+    assert_eq!(
+        diff_px, 0,
+        "digits/text before IME preedit shifted or resized ({diff_px} changed pixels)"
+    );
+}

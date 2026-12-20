@@ -1,6 +1,6 @@
 [package]
 name = "cpui-render"
-description = "The rendering layer of CPUI (local Piazza patch with Windows ClearType LCD subpixel text)."
+description = "The rendering layer of CPUI (local Piazza patch with Windows DirectWrite grayscale text)."
 version = "0.1.1"
 edition = "2024"
 rust-version = "1.89"

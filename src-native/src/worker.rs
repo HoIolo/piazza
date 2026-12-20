@@ -20,6 +20,19 @@ pub struct Worker {
 }
 
 impl Worker {
+    #[cfg(test)]
+    pub(crate) fn recording() -> (Self, async_mpsc::Receiver<Value>) {
+        let (commands, inbox) = async_mpsc::channel(16);
+        let (_, events) = mpsc::channel();
+        let worker = Self {
+            commands,
+            events,
+            shutdown: None,
+            thread: None,
+        };
+        (worker, inbox)
+    }
+
     pub fn start(
         cwd: String,
         session: Option<String>,
@@ -85,6 +98,12 @@ impl Worker {
 
     pub fn next(&self) -> Option<Event> {
         self.events.try_recv().ok()
+    }
+
+    // A retired session has its own event channel. Let the worker consume the
+    // shutdown signal without blocking the UI on an in-flight JSON decode.
+    pub(crate) fn retire(mut self) {
+        self.thread.take();
     }
 }
 

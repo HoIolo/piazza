@@ -89,7 +89,9 @@ impl Driver {
     }
 
     fn selected(&self) -> std::ops::Range<usize> {
-        self.ctx.text_selection.map_or(0..0, |(_, c)| c.selection())
+        self.ctx
+            .text_selection
+            .map_or(0..0, super::super::text::TextSelection::single_range)
     }
 }
 

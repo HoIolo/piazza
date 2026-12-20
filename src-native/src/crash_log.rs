@@ -92,7 +92,7 @@ mod tests {
         (ctx.input.pressed, ctx.input.down, ctx.input.released) = (false, false, true);
         ctx.frame(&mut target, &mut app);
         ctx.input.released = false;
-        // Caret is now at byte 6 (after trailing space), while wrapped line ends at byte 5.
+        // Compose after several spaces without losing the insertion position.
         ctx.input.text.push_str("  ");
         ctx.frame(&mut target, &mut app);
         ctx.input.preedit = "nihao".into();

@@ -14,6 +14,9 @@ use crate::input::KeySet;
 use crate::style::{Sizing, Style};
 
 mod editor;
+mod grow;
+
+use grow::AutoGrow;
 
 use editor::{Editor, Layout};
 
@@ -33,6 +36,7 @@ pub struct TextInput<'v> {
     placeholder: Range<u32>,
     width: Sizing,
     rows: Option<u32>,
+    grow: Option<AutoGrow>,
     autofocus: bool,
     /// In multiline mode, plain Enter submits instead of inserting a newline (Shift+Enter inserts newline).
     submit_on_enter: bool,
@@ -87,6 +91,7 @@ impl<'a> Ui<'a> {
             placeholder: 0..0,
             width: Sizing::FILL,
             rows: None,
+            grow: None,
             autofocus: false,
             submit_on_enter: false,
             bare: false,
@@ -195,7 +200,16 @@ impl Element<'_, '_, TextInput<'_>> {
     /// # });
     /// ```
     pub fn multiline(self, rows: u32) -> Self {
-        self.with(|i| i.rows = Some(rows.max(1)))
+        self.with(|i| {
+            i.rows = Some(rows.max(1));
+            i.grow = None;
+        })
+    }
+
+    /// Sizes a wrapping editor to its rendered lines, starting at `min_rows`.
+    /// The text viewport is capped at the last whole line within `max_height` logical pixels.
+    pub fn auto_grow(self, min_rows: u32, max_height: f32, ease: fn(f32) -> f32) -> Self {
+        self.multiline(min_rows).with(|i| i.grow = Some(AutoGrow { max_height, ease }))
     }
 
     /// Takes the focus when first shown.
@@ -345,6 +359,7 @@ impl Widget for TextInput<'_> {
             placeholder,
             width,
             rows,
+            grow,
             autofocus,
             submit_on_enter,
             bare,
@@ -407,6 +422,10 @@ impl Widget for TextInput<'_> {
         let ctx = &mut *ui.ctx;
         let kept = ctx.carets.get(&id).map(|&(cursor, scroll, _)| (cursor, scroll));
         let mut scroll = kept.map_or((0.0, 0.0), |(_, scroll)| scroll);
+        let grow = grow.filter(|_| multiline);
+        if grow.is_some() && let Some(state) = ctx.scroll.get(&id) {
+            scroll.1 = state.offset;
+        }
         let (wrapped, lines) = match multiline {
             true => ctx.wraps.remove(&id).map(|(w, l, _)| (w, l)).unwrap_or_default(),
             false => (Default::default(), std::mem::take(&mut ctx.scratch_lines)),
@@ -430,7 +449,8 @@ impl Widget for TextInput<'_> {
             // Before the width is known, only paragraphs break: a pixel would put every
             // character on a line of its own.
             wrap: multiline.then_some(if last.w > 0.0 {
-                view.0.max(1.0)
+                // Reserve the caret width even when a trailing space exactly fills the row.
+                (view.0 - 1.5).max(1.0)
             } else {
                 f32::INFINITY
             }),
@@ -484,7 +504,17 @@ impl Widget for TextInput<'_> {
         }
 
         let caret_point = editor.point(editor.cursor.caret);
-        scroll = editor.scroll_to(caret_point, scroll, view, line);
+        let min_rows = rows.unwrap_or(1);
+        let mut height = line + editor.layout.advance * (min_rows - 1) as f32;
+        let mut overflow = false;
+        if let Some(grow) = grow {
+            let edited = response.changed || kept.is_none_or(|(c, _)| c != editor.cursor)
+                || (focused && (!ctx.input.keys.is_empty() || !ctx.input.preedit.is_empty()));
+            (height, scroll.1, overflow) = grow.layout(ctx, &editor, height, line, caret_point.1, edited);
+            scroll.0 = 0.0;
+        } else {
+            scroll = editor.scroll_to(caret_point, scroll, view, line);
+        }
         let cursor = editor.cursor;
         ctx.carets.insert(id, (cursor, scroll, ctx.frames));
         // Report the selection's ends for touch handles, omitting an end scrolled out of view. A
@@ -515,8 +545,6 @@ impl Widget for TextInput<'_> {
         let hover = ui.ctx.animate(id, 0, if response.hovered { 1.0 } else { 0.0 });
         let ring = ui.ctx.animate(id, 1, if focused { 1.0 } else { 0.0 });
         let invalid = ui.invalid;
-        let advance = editor.layout.advance;
-        let height = line + advance * (rows.unwrap_or(1) - 1) as f32;
         let framed = |base: Style| {
             base.w(width)
                 .h(height + 2.0 * pad.1)
@@ -548,6 +576,12 @@ impl Widget for TextInput<'_> {
             }
         }
         let node = ui.leaf(style, (0.0, height), element);
+        if grow.is_some() {
+            ui.ctx.measured.push((id, node));
+        }
+        if overflow && !disabled {
+            ui.ctx.scrollers.push((id, node, false));
+        }
         // Only an editable input asks for the IME and soft keyboard; read-only text is still
         // selected and copied through keys and touch.
         if focused && !read_only {

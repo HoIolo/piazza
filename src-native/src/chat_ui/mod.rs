@@ -21,10 +21,20 @@ pub mod file_change_card;
 pub mod file_change_collect;
 pub mod file_change_rows;
 pub mod format;
+pub mod live_steer;
+#[cfg(test)]
+mod live_steer_tests;
+#[cfg(test)]
+mod steer_spacing_tests;
 pub mod markdown_table;
 pub mod message_images;
 pub mod motion;
+pub(crate) mod phase;
+#[cfg(test)]
+mod phase_tests;
 pub mod process_area;
+#[cfg(test)]
+mod resume_tests;
 pub mod questionnaire;
 pub mod questionnaire_custom;
 pub mod questionnaire_keys;
@@ -35,6 +45,9 @@ pub mod rpc_actions;
 pub mod skeleton;
 pub mod state;
 pub mod status_line;
+pub mod stream_reveal;
+#[cfg(test)]
+mod stream_reveal_tests;
 pub mod thinking;
 pub mod tool_block;
 mod tool_copy;
@@ -42,6 +55,8 @@ pub mod tool_details;
 pub mod tool_format;
 pub mod tool_group;
 pub mod tool_icons;
+mod tool_images;
+mod tool_thumbnail;
 #[cfg(test)]
 mod tool_interaction_tests;
 mod tool_row;
@@ -56,6 +71,8 @@ pub mod visual_chat;
 mod visual_chat_tests;
 #[cfg(test)]
 mod visual_parity_tests;
+#[cfg(test)]
+mod typography_tests;
 
 pub use state::UiState;
 

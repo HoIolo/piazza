@@ -1,5 +1,9 @@
 //! Label text: line wrapping, selection, copying and position mapping.
 
+mod multi;
+#[cfg(test)]
+mod tests;
+
 use cpui_render::{Font, Renderer};
 
 use super::Context;
@@ -8,6 +12,65 @@ use crate::edit::Cursor;
 use crate::element::Content;
 use crate::id::Id;
 use crate::input::{Key, KeySet};
+use crate::CursorIcon;
+
+use multi::node_selection_range;
+
+/// One endpoint of a label text selection.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct TextPoint {
+    pub(crate) id: Id,
+    pub(crate) offset: usize,
+}
+
+/// Label text selection spanning one or more selectable text widgets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct TextSelection {
+    pub(crate) anchor: TextPoint,
+    pub(crate) caret: TextPoint,
+}
+
+impl TextSelection {
+    pub(crate) fn collapsed(id: Id, offset: usize) -> Self {
+        let p = TextPoint { id, offset };
+        Self {
+            anchor: p,
+            caret: p,
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn single_range(self) -> std::ops::Range<usize> {
+        if self.anchor.id == self.caret.id {
+            self.anchor.offset.min(self.caret.offset)..self.anchor.offset.max(self.caret.offset)
+        } else {
+            0..0
+        }
+    }
+}
+
+pub(super) fn clamp_byte_offset(text: &str, mut pos: usize) -> usize {
+    pos = pos.min(text.len());
+    while !text.is_char_boundary(pos) {
+        pos -= 1;
+    }
+    pos
+}
+
+fn ordered_endpoints(a: (usize, usize), b: (usize, usize)) -> ((usize, usize), (usize, usize)) {
+    if a.0 < b.0 || (a.0 == b.0 && a.1 <= b.1) {
+        (a, b)
+    } else {
+        (b, a)
+    }
+}
+
+fn find_selectable(list: &[(Id, u32)], id: Id) -> Option<(usize, u32)> {
+    list.iter()
+        .enumerate()
+        .find(|&(_, &(i, _))| i == id)
+        .map(|(idx, &(_, n))| (idx, n))
+}
 
 impl Context {
     /// Wraps text to its laid-out width, or ellipsizes unwrapped overflow, and writes back heights.
@@ -17,6 +80,7 @@ impl Context {
             let Content::Text {
                 text,
                 font,
+                line_height,
                 wrap,
                 preformatted,
                 ..
@@ -24,7 +88,13 @@ impl Context {
             else {
                 continue;
             };
-            let (range, face, wrap, preformatted) = (text.clone(), *font, *wrap, *preformatted);
+            let (range, face, line_height, wrap, preformatted) = (
+                text.clone(),
+                *font,
+                *line_height,
+                *wrap,
+                *preformatted,
+            );
             let node = &self.tree.nodes[i];
             let width = node.rect.w - node.style.padding.left - node.style.padding.right;
             let s = &self.strings[range.start as usize..range.end as usize];
@@ -64,44 +134,25 @@ impl Context {
             };
             let m = renderer.font_system().metrics(face);
             let line = (m.ascent + m.descent).ceil();
-            self.tree.nodes[i].content.1 =
-                line + crate::wrap::line_advance(line, face.size) * (count - 1) as f32;
+            self.tree.nodes[i].content.1 = line
+                + crate::wrap::line_advance_scaled(line, face.size, line_height)
+                    * (count - 1) as f32;
             if let Content::Text { lines, .. } = &mut self.elements[i] {
                 *lines = start..self.lines.len() as u32;
             }
         }
     }
 
-    /// Updates label selection and handles copy.
+    /// Updates label selection across one or more selectable nodes and handles copy.
     pub(super) fn select_text(&mut self, renderer: &Renderer) {
-        let node_of = |list: &[(Id, u32)], id| list.iter().find(|(i, _)| *i == id).map(|&(_, n)| n);
-        let hit = (self.hot)
-            .and_then(|id| Some((id, node_of(&self.selectables, id)?)))
+        let hit = self
+            .hot
+            .and_then(|id| Some((id, find_selectable(&self.selectables, id)?.1)))
             .zip(self.input.pointer);
         // Keep the selection when pressing a handle or the edit menu.
         let on_touch_ui = self.hot.is_some_and(|id| self.touch.contains(id));
         if self.input.pressed && !on_touch_ui {
-            self.text_selection = hit.map(|((id, node), at)| {
-                let pos = self.text_offset(renderer, node, at);
-                let s = self.text_of_node(node);
-                let cursor = match self.clicks {
-                    2 => {
-                        let word = crate::edit::word_at(s, pos);
-                        Cursor {
-                            caret: word.end,
-                            anchor: word.start,
-                        }
-                    }
-                    n if n >= 3 => Cursor::all(s),
-                    _ => {
-                        let same = self.text_selection.filter(|(i, _)| *i == id);
-                        let mut cursor = same.map_or(Cursor::at(pos), |(_, c)| c);
-                        cursor.move_to(pos, self.input.shift && same.is_some());
-                        cursor
-                    }
-                };
-                (id, cursor)
-            });
+            self.handle_text_press(renderer, hit);
         }
         // Long press selects the word.
         if let Some(((id, node), at)) =
@@ -109,67 +160,166 @@ impl Context {
         {
             let pos = self.text_offset(renderer, node, at);
             let word = crate::edit::word_at(self.text_of_node(node), pos);
-            let cursor = Cursor {
-                caret: word.end,
-                anchor: word.start,
+            let sel = TextSelection {
+                anchor: TextPoint {
+                    id,
+                    offset: word.start,
+                },
+                caret: TextPoint {
+                    id,
+                    offset: word.end,
+                },
             };
-            (self.text_selection, self.touch.owner) = (Some((id, cursor)), Some(id));
+            self.text_selection = Some(sel);
+            self.text_dragging = false;
+            self.touch.owner = Some(id);
         }
-        let Some((id, mut cursor)) = self.text_selection else {
+        if !self.input.down || self.input.released || self.input.cancel {
+            self.text_dragging = false;
+        }
+        let Some(mut sel) = self.text_selection else {
             return;
         };
-        let Some(node) = node_of(&self.selectables, id) else {
+        let Some((anchor_idx, anchor_node)) = find_selectable(&self.selectables, sel.anchor.id)
+        else {
             self.text_selection = None;
+            self.text_dragging = false;
             return;
         };
-        if self.active == Some(id)
+        let scope = self.selection_scope(anchor_node);
+        if find_selectable(&self.selectables, sel.caret.id).is_none() {
+            sel.caret = sel.anchor;
+        }
+        if self.text_dragging
             && self.dragged()
+            && self.touch.owner.is_none()
             && let Some(at) = self.input.pointer
         {
-            cursor.move_to(self.text_offset(renderer, node, at), true);
+            self.cursor = CursorIcon::Text;
+            let view = self.auto_scroll_selection(scope, at.1);
+            let target = view.map_or(at, |v| (at.0, at.1.clamp(v.y, v.bottom())));
+            if let Some(point) = self.text_point_at(renderer, scope, target, Some(anchor_idx)) {
+                sel.caret = point;
+            }
         }
-        cursor = cursor.clamp(self.text_of_node(node));
-        if self.touch.owner == Some(id) {
+        let Some((caret_idx, caret_node)) = find_selectable(&self.selectables, sel.caret.id) else {
+            self.text_selection = None;
+            self.text_dragging = false;
+            return;
+        };
+        sel.anchor = self.clamp_point(sel.anchor, anchor_node);
+        sel.caret = self.clamp_point(sel.caret, caret_node);
+        if self.touch.owner == Some(sel.anchor.id) && sel.anchor.id == sel.caret.id {
+            let mut cursor = Cursor {
+                anchor: sel.anchor.offset,
+                caret: sel.caret.offset,
+            };
             if let Some((end, at)) = self.touch.drag {
-                cursor = move_end(cursor, end, self.text_offset(renderer, node, at));
+                cursor = move_end(cursor, end, self.text_offset(renderer, anchor_node, at));
             }
             match self.touch.command.take() {
                 Some(EditCommand::Copy) => {
-                    let text = &self.text_of_node(node)[cursor.selection()];
+                    let text = &self.text_of_node(anchor_node)[cursor.selection()];
                     self.clipboard = Some(text.to_owned());
                     self.touch.owner = None;
                 }
                 Some(EditCommand::SelectAll) => {
-                    cursor = Cursor {
-                        caret: self.text_of_node(node).len(),
-                        anchor: 0,
-                    };
+                    cursor = Cursor::all(self.text_of_node(anchor_node));
                 }
                 _ => {}
             }
+            sel.anchor.offset = cursor.anchor;
+            sel.caret.offset = cursor.caret;
         }
         if self.input.keys.contains(&Key::Escape) {
-            cursor = Cursor::at(cursor.caret);
+            sel.anchor = sel.caret;
+            self.text_dragging = false;
         }
-        let range = cursor.selection();
-        if !range.is_empty() {
+        let (start, end) = ordered_endpoints((anchor_idx, sel.anchor.offset), (caret_idx, sel.caret.offset));
+        let mut has_any = false;
+        for i in start.0..=end.0 {
+            let (_, node) = self.selectables[i];
+            if self.selection_scope(node) != scope {
+                continue;
+            }
+            let len = self.text_of_node(node).len();
+            let range = node_selection_range(i, len, start, end);
+            if !range.is_empty() {
+                has_any = true;
+                if let Content::Text { selection, .. } = &mut self.elements[node as usize] {
+                    *selection = range.start as u32..range.end as u32;
+                }
+            }
+        }
+        if has_any {
             self.claim_keys(KeySet::of(&[Key::Escape, Key::Copy]));
+            if self.input.keys.contains(&Key::Copy) && self.focus.is_none() {
+                self.clipboard = Some(self.collect_selected_text(scope, start, end));
+            }
         }
-        if self.input.keys.contains(&Key::Copy) && self.focus.is_none() && !range.is_empty() {
-            self.clipboard = Some(self.text_of_node(node)[range.clone()].to_owned());
-        }
-        if self.touch.owner == Some(id) && !range.is_empty() {
+        if self.touch.owner == Some(sel.anchor.id) && sel.anchor.id == sel.caret.id && has_any {
+            let range = start.1..end.1;
             let ends = [(range.start, false), (range.end, true)]
-                .map(|(pos, end)| Some(self.text_point(renderer, node, pos, end)));
+                .map(|(pos, end)| Some(self.text_point(renderer, anchor_node, pos, end)));
             self.touch.write(false, ends, false);
         }
-        self.text_selection = Some((id, cursor));
-        if let Content::Text { selection, .. } = &mut self.elements[node as usize] {
-            *selection = range.start as u32..range.end as u32;
-        }
+        self.text_selection = Some(sel);
     }
 
-    fn text_of_node(&self, node: u32) -> &str {
+    fn handle_text_press(&mut self, renderer: &Renderer, hit: Option<((Id, u32), (f32, f32))>) {
+        self.text_dragging = false;
+        if let Some(((id, node), at)) = hit {
+            let pos = self.text_offset(renderer, node, at);
+            let s = self.text_of_node(node);
+            let sel = match self.clicks {
+                2 => {
+                    let word = crate::edit::word_at(s, pos);
+                    TextSelection {
+                        anchor: TextPoint {
+                            id,
+                            offset: word.start,
+                        },
+                        caret: TextPoint {
+                            id,
+                            offset: word.end,
+                        },
+                    }
+                }
+                n if n >= 3 => self.triple_click_selection(id, node),
+                _ => self.click_selection(node, TextPoint { id, offset: pos }),
+            };
+            self.text_selection = Some(sel);
+            self.text_dragging = !self.input.touch;
+            return;
+        }
+        if !self.input.touch
+            && let Some(at) = self.input.pointer
+            && let Some(scope) = self.empty_space_scope()
+            && let Some(point) = self.text_point_at(renderer, scope, at, None)
+            && let Some((_, node)) = find_selectable(&self.selectables, point.id)
+        {
+            self.text_selection = Some(self.click_selection(node, point));
+            self.text_dragging = true;
+            return;
+        }
+        self.text_selection = None;
+    }
+
+    fn click_selection(&self, node: u32, point: TextPoint) -> TextSelection {
+        if self.input.shift
+            && let Some(prev) = self.text_selection
+            && let Some((_, anchor_node)) = find_selectable(&self.selectables, prev.anchor.id)
+            && self.selection_scope(anchor_node) == self.selection_scope(node)
+        {
+            return TextSelection {
+                anchor: prev.anchor,
+                caret: point,
+            };
+        }
+        TextSelection::collapsed(point.id, point.offset)
+    }
+
+    pub(super) fn text_of_node(&self, node: u32) -> &str {
         match &self.elements[node as usize] {
             Content::Text { text, .. } => &self.strings[text.start as usize..text.end as usize],
             _ => "",
@@ -206,7 +356,7 @@ impl Context {
     }
 
     /// Nearest byte position to a window point.
-    fn text_offset(&self, renderer: &Renderer, node: u32, (x, y): (f32, f32)) -> usize {
+    pub(super) fn text_offset(&self, renderer: &Renderer, node: u32, (x, y): (f32, f32)) -> usize {
         let Some(rows) = self.text_rows(renderer, node) else {
             return 0;
         };
@@ -225,6 +375,7 @@ impl Context {
         let Content::Text {
             text,
             font,
+            line_height,
             lines,
             align,
             ..
@@ -232,7 +383,7 @@ impl Context {
         else {
             return None;
         };
-        let face = *font;
+        let (face, lh) = (*font, *line_height);
         let n = &self.tree.nodes[node as usize];
         let m = renderer.font_system().metrics(face);
         let line = (m.ascent + m.descent).ceil();
@@ -247,7 +398,7 @@ impl Context {
             top: n.rect.y + n.style.padding.top,
             inner: n.rect.w - n.style.padding.left - n.style.padding.right,
             line,
-            advance: crate::wrap::line_advance(line, face.size),
+            advance: crate::wrap::line_advance_scaled(line, face.size, lh),
         })
     }
 }
