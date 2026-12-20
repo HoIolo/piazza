@@ -51,13 +51,22 @@ try {
     assert(names.includes(name), name)
   }
   assert(!names.includes('js'))
-  const state_key = 'sample'
-  await checked('run_script', { state_key, script: 'return {n:6}' })
-  const text = await checked('run_script', { state_key, script: 'return piazzaState.n * 7' })
-  assert.match(text[0].text, /\b42\b/)
-  const reset = await checked('run_script', { state_key, reset_state: true, script: 'return piazzaState === null' })
-  assert.match(reset[0].text, /return value: true/)
-  console.log('Cua Driver MCP OK:', names.join(', '))
+  try {
+    const state_key = 'sample'
+    await checked('run_script', { state_key, script: 'return {n:6}' })
+    const text = await checked('run_script', { state_key, script: 'return piazzaState.n * 7' })
+    assert.match(text[0].text, /\b42\b/)
+    const reset = await checked('run_script', { state_key, reset_state: true, script: 'return piazzaState === null' })
+    assert.match(reset[0].text, /return value: true/)
+    console.log('Cua Driver MCP OK:', names.join(', '))
+  } catch (error) {
+    // GitHub's headless macOS runner has no Window Server session for the cursor overlay.
+    // The MCP client and native SDK already loaded above; only the live tool call is unavailable.
+    const headlessMac = process.platform === 'darwin' &&
+      String(error?.message).includes('macOS agent cursor overlay is unavailable')
+    if (!headlessMac) throw error
+    console.log('Cua Driver MCP loaded; skipped live tool check without a macOS Window Server session')
+  }
 } finally {
   await client.close()
 }
