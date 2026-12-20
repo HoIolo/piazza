@@ -1,4 +1,5 @@
-use cpui::{IconName, Ui};
+use crate::sidebar_icons::actions as icons;
+use cpui::Ui;
 use serde_json::{Value, json};
 
 use super::{general::set_setting, primitives};
@@ -66,14 +67,7 @@ impl PackagesPane {
                         primitives::divider(ui);
                     }
                     primitives::row(ui, pkg, None, |ui| {
-                        if ui
-                            .button("移除")
-                            .icon(IconName::Trash)
-                            .icon_only()
-                            .small()
-                            .ghost()
-                            .clicked()
-                        {
+                        if super::list_primitives::icon_action(ui, icons::TRASH, "移除", true) {
                             remove_idx = Some(idx);
                         }
                     });

@@ -1,4 +1,5 @@
-use cpui::{CursorIcon, IconName, Rect, Ui};
+use crate::sidebar_icons as icons;
+use cpui::{CursorIcon, Rect, Ui};
 
 use crate::{sidebar_state::SidebarState, skin};
 
@@ -26,10 +27,7 @@ pub fn group_header(state: &mut SidebarState, ui: &mut Ui<'_>) -> bool {
                             .font_medium()
                             .text_color(colors.sidebar_muted);
                         if !state.projects_open {
-                            ui.icon(IconName::ChevronRight)
-                                .size(12)
-                                .text_color(colors.sidebar_muted)
-                                .passive();
+                            icons::GROUP_RIGHT.show(ui, colors.sidebar_muted);
                         }
                     });
                 if toggle.hovered() {
@@ -51,10 +49,7 @@ pub fn group_header(state: &mut SidebarState, ui: &mut Ui<'_>) -> bool {
                         .rounded(6.0)
                         .hover(|s| s.bg(colors.selected))
                         .children_with_response(|ui| {
-                            ui.icon(IconName::Plus)
-                                .size(16)
-                                .text_color(plus_fg)
-                                .passive();
+                            icons::PLUS.show(ui, plus_fg);
                         });
                     if plus.hovered() {
                         ui.set_cursor(CursorIcon::Pointer);

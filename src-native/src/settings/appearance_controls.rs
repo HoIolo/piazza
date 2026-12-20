@@ -1,11 +1,12 @@
 use super::{appearance_actions::footer, appearance_swatches::swatches, primitives};
+use crate::sidebar_icons::actions as icons;
 use crate::{
     chat_ui::motion::ease,
     skin,
     skin_presets::{self, Customization},
     skin_tokens::px,
 };
-use cpui::{IconName, Ui};
+use cpui::Ui;
 use std::time::Instant;
 
 #[derive(Default)]
@@ -63,17 +64,12 @@ impl Controls {
                 "自定义画布与文字色",
                 Some("按个人喜好覆写当前主题的底色与主文字色"),
                 |ui| {
-                    if ui
-                        .button(if *advanced { "收起" } else { "展开" })
-                        .icon(if *advanced {
-                            IconName::ChevronUp
-                        } else {
-                            IconName::ChevronDown
-                        })
-                        .outline()
-                        .small()
-                        .clicked()
-                    {
+                    let (label, icon) = if *advanced {
+                        ("收起", icons::UP)
+                    } else {
+                        ("展开", icons::DOWN)
+                    };
+                    if super::list_primitives::pill_button(ui, Some(icon), label, false) {
                         *advanced = !*advanced;
                     }
                 },

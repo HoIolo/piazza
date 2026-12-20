@@ -1,7 +1,8 @@
-use cpui::{Color, CursorIcon, Rect, Ui};
+use cpui::{CursorIcon, Rect, Ui};
 
 use crate::{
-    app::Piazza, codex_icons, sidebar_mascot, sidebar_state::SidebarState, skin, window_chrome,
+    app::Piazza, sidebar_icons as icons, sidebar_state::SidebarState, skin, window_chrome,
+    workbench::chrome as agent_chrome,
 };
 
 pub fn header(app: &mut Piazza, ui: &mut Ui<'_>) {
@@ -32,9 +33,9 @@ pub fn header(app: &mut Piazza, ui: &mut Ui<'_>) {
             window_chrome::drag_spacer(ui);
             ui.row().gap(2.0).items_center().children(|ui| {
                 open_search =
-                    header_icon_btn(&mut app.sidebar, ui, "hdr:search", codex_icons::search);
+                    header_icon_btn(&mut app.sidebar, ui, "hdr:search", icons::SEARCH);
                 toggle_sidebar =
-                    header_icon_btn(&mut app.sidebar, ui, "hdr:toggle", codex_icons::panel_left);
+                    header_icon_btn(&mut app.sidebar, ui, "hdr:toggle", icons::PANEL);
             });
         });
     if open_search {
@@ -49,7 +50,7 @@ fn header_icon_btn(
     state: &mut SidebarState,
     ui: &mut Ui<'_>,
     key: &str,
-    paint: fn(&mut Ui<'_>, f32, Color),
+    icon: icons::Glyph,
 ) -> bool {
     let colors = skin::palette(ui.theme().is_dark());
     let fg = if state.is_active_row(key) {
@@ -64,7 +65,7 @@ fn header_icon_btn(
         .center()
         .rounded(skin::layout().item_radius)
         .hover(|s| s.bg(colors.sidebar_hover))
-        .children_with_response(|ui| paint(ui, 20.0, fg));
+        .children_with_response(|ui| icon.show(ui, fg));
     if resp.hovered() {
         ui.set_cursor(CursorIcon::Pointer);
         state.next_hovered = Some(key.to_owned());
@@ -75,20 +76,24 @@ fn header_icon_btn(
 pub fn mode_switch(app: &mut Piazza, ui: &mut Ui<'_>) {
     let layout = skin::layout();
     let colors = skin::palette(ui.theme().is_dark());
-    let bg_active = !app.workbench.snapshot.live.is_empty();
+    let attention_count = app.workbench.attention_count();
+    let bg_active =
+        !app.workbench.snapshot.live.is_empty() || app.workbench.active_count() > 0;
     ui.row()
         .w_fill()
         .pl(layout.gutter)
         .pr(layout.medium)
         .pb(layout.small)
         .children(|ui| {
+            let track_bg = colors.hover;
+            let track_border = colors.border;
             ui.row()
                 .w_fill()
                 .p(layout.tiny)
                 .gap(layout.tiny)
                 .rounded(layout.row_radius)
-                .border(1, colors.border)
-                .bg(colors.hover)
+                .border(1, track_border)
+                .bg(track_bg)
                 .children(|ui| {
                     for (is_agent, label, key) in [
                         (false, "开发会话", "mode:dev"),
@@ -105,19 +110,29 @@ pub fn mode_switch(app: &mut Piazza, ui: &mut Ui<'_>) {
                             .rounded(layout.tree_radius)
                             .when(active, |c| c.bg(colors.input).shadow_sm())
                             .children_with_response(|ui| {
-                                if is_agent {
-                                    sidebar_mascot::small(ui);
-                                }
                                 let fg = if active || hovered {
                                     colors.primary
                                 } else {
                                     colors.secondary
                                 };
-                                ui.text(label).text_size(12.0).text_color(fg);
-                                if is_agent && bg_active {
+                                if is_agent {
+                                    let star_fg = if active {
+                                        colors.agent_accent
+                                    } else {
+                                        fg
+                                    };
+                                    icons::SPARK.show(ui, star_fg);
+                                }
+                                ui.text(label)
+                                    .text_size(12.0)
+                                    .when(active, |t| t.font_medium())
+                                    .text_color(fg);
+                                if is_agent && attention_count > 0 {
+                                    agent_chrome::attention_badge(ui, attention_count);
+                                } else if is_agent && bg_active {
                                     let accent = colors.agent_accent;
-                                    ui.canvas(4.0, 4.0).passive().paint(move |p| {
-                                        p.rounded(Rect::new(0.0, 0.0, 4.0, 4.0), 2.0, accent);
+                                    ui.canvas(5.0, 5.0).passive().paint(move |p| {
+                                        p.rounded(Rect::new(0.0, 0.0, 5.0, 5.0), 2.5, accent);
                                     });
                                 }
                             });

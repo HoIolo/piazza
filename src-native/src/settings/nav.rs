@@ -1,10 +1,15 @@
-use cpui::{CursorIcon, IconName, Ui};
+use cpui::{CursorIcon, Ui};
 
 use super::{
     metadata::{GROUPS, Item},
     section::Section,
 };
-use crate::{skin, skin_tokens::px, window_chrome};
+use crate::{
+    sidebar_icons::{actions, settings},
+    skin,
+    skin_tokens::px,
+    window_chrome,
+};
 
 pub(super) enum NavAction {
     Back,
@@ -46,10 +51,7 @@ pub(super) fn sidebar(ui: &mut Ui<'_>, query: &mut String, current: Section) -> 
                 .as_button("返回应用", None)
                 .hover(|style| style.bg(colors.hover))
                 .children_with_response(|ui| {
-                    ui.icon(IconName::ArrowLeft)
-                        .size(16)
-                        .text_color(colors.primary)
-                        .passive();
+                    settings::BACK.show(ui, colors.primary);
                     ui.text("返回应用")
                         .text_size(px("fs-nav"))
                         .text_color(colors.primary);
@@ -68,7 +70,7 @@ pub(super) fn sidebar(ui: &mut Ui<'_>, query: &mut String, current: Section) -> 
                         ui.row().px(layout.small).pb(layout.small).children(|ui| {
                             ui.text(title)
                                 .text_size(px("fs-group"))
-                                .text_color(colors.tertiary);
+                                .text_color(colors.secondary);
                         });
                         for item in items.iter().filter(|item| item.matches(&query)) {
                             if entry(ui, item, item.section == current) {
@@ -100,12 +102,9 @@ fn search(ui: &mut Ui<'_>, query: &mut String) {
                 .rounded(layout.item_radius)
                 .bg(colors.hover)
                 .children(|ui| {
-                    ui.icon(IconName::Search)
-                        .size(15)
-                        .text_color(colors.tertiary)
-                        .passive();
+                    actions::SEARCH.show(ui, colors.secondary);
                     ui.text_input(query)
-                        .placeholder("搜索设置...")
+                        .placeholder("搜索设置…")
                         .small()
                         .w_fill()
                         .bare();
@@ -121,25 +120,27 @@ fn entry(ui: &mut Ui<'_>, item: &Item, active: bool) -> bool {
     } else {
         colors.hover
     };
+    let fg = if active {
+        colors.primary
+    } else {
+        colors.sidebar_text
+    };
     let (_, response) = ui
         .row()
         .w_fill()
         .h(34.0)
         .px(layout.small)
-        .gap(layout.medium)
+        .gap(layout.small)
         .items_center()
         .rounded(layout.item_radius)
         .as_button(item.label, None)
         .when(active, |row| row.bg(bg))
         .hover(|style| style.bg(bg))
         .children_with_response(|ui| {
-            ui.icon(item.icon)
-                .size(17)
-                .text_color(colors.primary)
-                .passive();
+            item.icon.show(ui, fg);
             ui.text(item.label)
                 .text_size(px("fs-nav"))
-                .text_color(colors.primary)
+                .text_color(fg)
                 .truncate();
         });
     if response.hovered() {

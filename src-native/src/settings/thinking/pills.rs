@@ -26,10 +26,9 @@ pub(super) fn level_summary(ui: &mut Ui<'_>, map: Option<&LevelMap>) {
                 .bg(bg)
                 .border(1, border)
                 .children(|ui| {
-                    let t = ui.text(map::label(level)).text_size(11.5).text_color(fg);
-                    if on {
-                        t.font_medium();
-                    }
+                    ui.text(map::label(level))
+                        .text_size(px("fs-code"))
+                        .text_color(fg);
                 });
         }
         if !map::supports_off(map) {
@@ -40,7 +39,7 @@ pub(super) fn level_summary(ui: &mut Ui<'_>, map: Option<&LevelMap>) {
                 .border(1, colors.border)
                 .children(|ui| {
                     ui.text("不支持关闭")
-                        .text_size(11.5)
+                        .text_size(px("fs-code"))
                         .text_color(colors.tertiary);
                 });
         }
@@ -78,14 +77,11 @@ pub(super) fn level_pill(ui: &mut Ui<'_>, level: &str, map: Option<&LevelMap>) -
         .as_button(name, None)
         .hover(|s| s.border(1, colors.border_strong))
         .children_with_response(|ui| {
-            ui.text(&display)
-                .text_size(px("fs-desc"))
-                .font_medium()
-                .text_color(fg);
+            ui.text(&display).text_size(px("fs-desc")).text_color(fg);
             if let Some(val) = mapped {
                 ui.text(val)
                     .mono()
-                    .text_size(11.5)
+                    .text_size(px("fs-code"))
                     .text_color(colors.tertiary);
             }
         });
@@ -102,6 +98,9 @@ pub(super) fn badge(ui: &mut Ui<'_>, text: &str, fg: Color, bg: Color) {
         .rounded(px("r-pill"))
         .bg(bg)
         .children(|ui| {
-            ui.text(text).text_size(11.5).text_color(fg).no_shrink();
+            ui.text(text)
+                .text_size(px("fs-code"))
+                .text_color(fg)
+                .no_shrink();
         });
 }

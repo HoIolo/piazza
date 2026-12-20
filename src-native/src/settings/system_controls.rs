@@ -10,23 +10,29 @@ pub(super) fn computer_use(ui: &mut Ui<'_>, settings: &mut Value) -> bool {
         .as_bool()
         .unwrap_or(true);
     let mut changed = false;
-    primitives::card(ui, Some("内置桌面控制（Open Computer Use）"), |ui| {
+    primitives::card(ui, Some("内置桌面控制（Cua Driver）"), |ui| {
         if primitives::toggle_row(
             ui,
             "启用内置桌面控制",
-            "开箱内置 MCP 工具集，可在后台操作桌面应用并在右上角显示实时预览",
+            "支持批量操作和界面验证，在右上角预览受控窗口，部分应用需要前台操作",
             &mut enabled,
         ) {
             ensure_obj(settings, "computerUse")["enabled"] = json!(enabled);
             changed = true;
         }
         primitives::divider(ui);
+        let label = "显示虚拟鼠标光标";
         primitives::row(
             ui,
-            "显示虚拟鼠标光标",
-            Some("执行点击、输入与拖拽时在目标应用上展示轻量软件光标"),
+            label,
+            Some("操作桌面时显示 Cua Driver 虚拟光标，驱动不支持时使用内置光标"),
             |ui| {
-                if ui.switch(&mut cursor, "").disabled(!enabled).changed() {
+                if ui
+                    .switch(&mut cursor, "")
+                    .aria_label(label)
+                    .disabled(!enabled)
+                    .changed()
+                {
                     ensure_obj(settings, "computerUse")["visualCursor"] = json!(cursor);
                     changed = true;
                 }

@@ -1,4 +1,5 @@
-use cpui::{CursorIcon, IconName, Ui};
+use crate::sidebar_icons::actions as icons;
+use cpui::{CursorIcon, Ui};
 
 use crate::{
     chat_ui::motion::ease,
@@ -82,22 +83,16 @@ fn render_preset(ui: &mut Ui<'_>, preset: &Preset, width: f32, active: bool) -> 
                 .gap(layout.tiny)
                 .items_center()
                 .children(|ui| {
-                    ui.text(&preset.name)
-                        .text_size(px("fs-desc"))
-                        .font_medium()
-                        .truncate();
+                    ui.text(&preset.name).text_size(px("fs-body")).truncate();
                     if active {
                         ui.spacer();
-                        ui.icon(IconName::Check)
-                            .size(14)
-                            .text_color(colors.blue)
-                            .passive();
+                        icons::CHECK.show(ui, colors.blue);
                     }
                 });
             ui.row().px(2.0).w_fill().children(|ui| {
                 ui.text(&preset.tagline)
                     .text_size(px("fs-code"))
-                    .text_color(colors.tertiary)
+                    .text_color(colors.secondary)
                     .truncate();
             });
         });

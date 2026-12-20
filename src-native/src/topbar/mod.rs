@@ -4,14 +4,15 @@ pub mod open;
 pub mod session;
 pub mod workspace_controls;
 
-use cpui::{CursorIcon, Key, Ui};
+use cpui::{CursorIcon, IconName, Key, Ui};
 use serde_json::json;
 
-use crate::{app::Piazza, codex_icons, form_controls, skin, window_chrome};
+use crate::{
+    app::Piazza, form_controls, sidebar_icons, skin, window_chrome, workbench::chrome as agent_chrome,
+};
 
 pub fn ui(app: &mut Piazza, ui: &mut Ui<'_>) {
     let layout = skin::layout();
-    let colors = skin::palette(ui.theme().is_dark());
     let pl = if !app.sidebar.open && app.sidebar.width < 12.0 && cfg!(target_os = "macos") {
         84.0
     } else {
@@ -20,6 +21,8 @@ pub fn ui(app: &mut Piazza, ui: &mut Ui<'_>) {
     let normal = !app.agent_mode && !app.workbench.open;
     let pr = if !app.panel.open && normal {
         window_chrome::top_right_reserve() + workspace_controls::extra_width(app) + layout.small
+    } else if !normal {
+        window_chrome::controls_width() + layout.small
     } else {
         layout.small
     };
@@ -34,17 +37,44 @@ pub fn ui(app: &mut Piazza, ui: &mut Ui<'_>) {
             if !app.sidebar.open && app.sidebar.width < 12.0 {
                 sidebar_expand_btn(app, ui);
             }
-            if !app.cwd.is_empty() && !app.workbench.open {
+            if app.workbench.open {
+                workbench_header(app, ui);
+            } else if app.agent_mode {
+                agent_header(app, ui);
+            } else if !app.cwd.is_empty() {
                 title_area(app, ui);
-            } else if app.workbench.open {
-                ui.text("任务工作台")
-                    .text_size(14.0)
-                    .font_medium()
-                    .text_color(colors.primary);
             }
             window_chrome::drag_spacer(ui);
             right_tools(app, ui, normal);
         });
+}
+
+fn agent_header(app: &Piazza, ui: &mut Ui<'_>) {
+    let colors = skin::palette(ui.theme().is_dark());
+    let title = app.workbench.active_title().unwrap_or("新任务");
+    ui.row().gap(6.0).items_center().children(|ui| {
+        ui.text(title)
+            .text_size(14.0)
+            .font_medium()
+            .text_color(colors.primary)
+            .truncate();
+    });
+}
+
+fn workbench_header(app: &Piazza, ui: &mut Ui<'_>) {
+    let colors = skin::palette(ui.theme().is_dark());
+    let title = match app.workbench.tab {
+        crate::workbench::WorkbenchTab::Attention => "待处理",
+        crate::workbench::WorkbenchTab::AllRuns
+        | crate::workbench::WorkbenchTab::Agents
+        | crate::workbench::WorkbenchTab::Sources => "后台与监听",
+    };
+    ui.row().gap(8.0).items_center().children(|ui| {
+        ui.text(title)
+            .text_size(14.0)
+            .font_medium()
+            .text_color(colors.primary);
+    });
 }
 
 fn sidebar_expand_btn(app: &mut Piazza, ui: &mut Ui<'_>) {
@@ -62,7 +92,7 @@ fn sidebar_expand_btn(app: &mut Piazza, ui: &mut Ui<'_>) {
         .center()
         .rounded(skin::layout().item_radius)
         .hover(|s| s.bg(colors.sidebar_hover))
-        .children_with_response(|ui| codex_icons::panel_left(ui, 20.0, fg));
+        .children_with_response(|ui| sidebar_icons::PANEL.show(ui, fg));
     ui.local_mut("tb-side-hov", || false, |h| *h = btn.hovered());
     if btn.hovered() {
         ui.set_cursor(CursorIcon::Pointer);
@@ -85,7 +115,7 @@ fn title_area(app: &mut Piazza, ui: &mut Ui<'_>) {
                 .autofocus()
                 .show();
             if input.submitted() {
-                commit_rename(app, ui);
+                commit_rename(app);
             } else if ui.input().keys.contains(&Key::Escape) {
                 app.renaming = false;
             }
@@ -111,28 +141,53 @@ fn title_area(app: &mut Piazza, ui: &mut Ui<'_>) {
     });
 }
 
-fn commit_rename(app: &mut Piazza, ui: &mut Ui<'_>) {
+fn commit_rename(app: &mut Piazza) {
     let name = app.rename_draft.trim().to_owned();
     if !name.is_empty() {
-        app.title.clone_from(&name);
-        app.chat.session_name = Some(name.clone());
+        // session_info_changed updates both title and sidebar after Pi persists the name.
         app.chat
             .send_command(json!({ "type": "set_session_name", "id": "rename", "name": name }));
-        app.projects.refresh(&ui.waker());
     }
     app.renaming = false;
 }
 
 fn right_tools(app: &mut Piazza, ui: &mut Ui<'_>, normal: bool) {
+    let colors = skin::palette(ui.theme().is_dark());
     ui.row()
         .gap(skin::layout().tiny)
         .items_center()
         .children(|ui| {
-            if !app.cwd.is_empty() && normal {
+            if app.workbench.open {
+                if topbar_pill(ui, IconName::ArrowLeft, "返回对话", false, false) {
+                    app.workbench.open = false;
+                    app.agent_mode = true;
+                }
+            } else if app.agent_mode {
+                let att = app.workbench.attention_count();
+                let running = app.workbench.running_count();
+                if att > 0 || running > 0 || app.workbench.show_hud {
+                    let label = match (running, att) {
+                        (r, a) if r > 0 && a > 0 => format!("{r} 运行中 · {a} 待处理"),
+                        (_, a) if a > 0 => format!("{a} 项待处理"),
+                        (r, _) if r > 0 => format!("{r} 个任务运行中"),
+                        _ => "任务抽屉".into(),
+                    };
+                    if topbar_status_pill(
+                        ui,
+                        &label,
+                        running > 0,
+                        att > 0,
+                        app.workbench.show_hud,
+                    ) {
+                        app.workbench.show_hud = !app.workbench.show_hud;
+                    }
+                }
+            } else if !app.cwd.is_empty() && normal {
                 open::button(app, ui);
                 env::menu(app, ui);
             }
-            if !app.cwd.is_empty()
+            if normal
+                && !app.cwd.is_empty()
                 && !app.chat.connected
                 && !app.chat.busy()
                 && ui.button("重新连接").small().ghost().clicked()
@@ -140,4 +195,107 @@ fn right_tools(app: &mut Piazza, ui: &mut Ui<'_>, normal: bool) {
                 app.reconnect(&ui.waker());
             }
         });
+    let _ = colors;
+}
+
+fn topbar_pill(ui: &mut Ui<'_>, icon: IconName, label: &str, active: bool, warm: bool) -> bool {
+    let dark = ui.theme().is_dark();
+    let colors = skin::palette(dark);
+    let accent = if warm {
+        agent_chrome::amber_accent(dark)
+    } else {
+        colors.agent_accent
+    };
+    let fg = if active || warm {
+        accent
+    } else {
+        colors.secondary
+    };
+    let bg = if active {
+        accent.alpha(if dark { 0.18 } else { 0.11 })
+    } else if warm {
+        accent.alpha(if dark { 0.14 } else { 0.09 })
+    } else {
+        colors.surface.alpha(0.0)
+    };
+    let (_, btn) = ui
+        .row()
+        .h(26.0)
+        .px(9.0)
+        .gap(5.0)
+        .items_center()
+        .rounded(999.0)
+        .bg(bg)
+        .border(
+            1,
+            if active || warm {
+                accent.alpha(0.32)
+            } else {
+                colors.border
+            },
+        )
+        .hover(|s| s.bg(colors.hover).border(1, colors.border_strong))
+        .children_with_response(|ui| {
+            ui.icon(icon).size(13).text_color(fg).passive();
+            ui.text(label)
+                .text_size(12.0)
+                .font_medium()
+                .text_color(fg)
+                .no_shrink();
+        });
+    if btn.hovered() {
+        ui.set_cursor(CursorIcon::Pointer);
+    }
+    btn.clicked()
+}
+
+fn topbar_status_pill(
+    ui: &mut Ui<'_>,
+    label: &str,
+    running: bool,
+    has_attention: bool,
+    open: bool,
+) -> bool {
+    let dark = ui.theme().is_dark();
+    let colors = skin::palette(dark);
+    let accent = if has_attention {
+        agent_chrome::amber_accent(dark)
+    } else {
+        colors.agent_accent
+    };
+    let bg = if open {
+        accent.alpha(if dark { 0.20 } else { 0.13 })
+    } else {
+        accent.alpha(if dark { 0.12 } else { 0.08 })
+    };
+    let (_, btn) = ui
+        .row()
+        .h(26.0)
+        .px(10.0)
+        .gap(6.0)
+        .items_center()
+        .rounded(999.0)
+        .bg(bg)
+        .border(1, accent.alpha(if open { 0.42 } else { 0.24 }))
+        .hover(|s| s.bg(accent.alpha(if dark { 0.24 } else { 0.16 })))
+        .children_with_response(|ui| {
+            if running {
+                ui.spinner().size(11.0);
+            } else {
+                agent_chrome::status_dot(ui, accent, has_attention);
+            }
+            ui.text(label)
+                .text_size(12.0)
+                .font_medium()
+                .text_color(accent)
+                .no_shrink();
+            ui.icon(IconName::PanelRight)
+                .size(12)
+                .text_color(accent.alpha(0.85))
+                .passive();
+        });
+    if btn.hovered() {
+        ui.set_cursor(CursorIcon::Pointer);
+    }
+    btn.clicked()
 }

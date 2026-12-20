@@ -1,4 +1,5 @@
-use cpui::{CursorIcon, IconName, Ui};
+use crate::sidebar_icons::actions as icons;
+use cpui::{CursorIcon, Ui};
 use serde_json::Value;
 
 use super::{list_primitives, models_providers::ProviderAction};
@@ -26,8 +27,7 @@ pub(super) fn model_row(ui: &mut Ui<'_>, provider: &str, m: &Value) -> Option<Mo
     ui.key((provider, id), |ui| {
         ui.row()
             .w_fill()
-            .pl(layout.gutter)
-            .pr(layout.medium)
+            .px(layout.gutter)
             .py(layout.small)
             .gap(layout.medium)
             .items_center()
@@ -38,14 +38,14 @@ pub(super) fn model_row(ui: &mut Ui<'_>, provider: &str, m: &Value) -> Option<Mo
                     .items_center()
                     .children(|ui| {
                         ui.text(display)
-                            .text_size(px("fs-nav"))
+                            .text_size(px("fs-body"))
                             .text_color(colors.primary)
                             .truncate();
                         if display != id {
                             ui.text(id)
                                 .mono()
-                                .text_size(12.0)
-                                .text_color(colors.tertiary)
+                                .text_size(px("fs-code"))
+                                .text_color(colors.secondary)
                                 .truncate();
                         }
                     });
@@ -60,10 +60,10 @@ pub(super) fn model_row(ui: &mut Ui<'_>, provider: &str, m: &Value) -> Option<Mo
                     }
                 });
                 ui.row().gap(layout.tiny).items_center().children(|ui| {
-                    if list_primitives::icon_action(ui, IconName::Edit, "编辑模型", false) {
+                    if list_primitives::icon_action(ui, icons::EDIT, "编辑模型", false) {
                         act = Some(ModelRowAction::Edit);
                     }
-                    if list_primitives::icon_action(ui, IconName::Trash, "删除模型", true) {
+                    if list_primitives::icon_action(ui, icons::TRASH, "删除模型", true) {
                         act = Some(ModelRowAction::Delete);
                     }
                 });
@@ -84,10 +84,7 @@ pub(super) fn add_footer(ui: &mut Ui<'_>, key: &str) -> Option<ProviderAction> {
         .as_button("添加模型", None)
         .hover(|s| s.bg(colors.hover))
         .children_with_response(|ui| {
-            ui.icon(IconName::Plus)
-                .size(14)
-                .text_color(colors.blue)
-                .passive();
+            icons::PLUS.show(ui, colors.blue);
             ui.text("添加模型")
                 .text_size(px("fs-desc"))
                 .text_color(colors.blue);
@@ -108,7 +105,7 @@ fn cap_tag(ui: &mut Ui<'_>, text: &str) {
         .bg(colors.hover)
         .children(|ui| {
             ui.text(text)
-                .text_size(12.0)
+                .text_size(px("fs-code"))
                 .text_color(colors.secondary)
                 .no_shrink();
         });

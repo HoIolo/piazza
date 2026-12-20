@@ -1,6 +1,7 @@
 use std::fmt::Display;
 
-use cpui::{Align, CursorIcon, IconName, Response, Side, Sizing, Ui};
+use crate::sidebar_icons::actions as icons;
+use cpui::{Align, CursorIcon, Response, Side, Sizing, Ui};
 
 use super::{FOCUS_RING_W, FieldChrome};
 use crate::{skin, skin_tokens::px};
@@ -54,14 +55,11 @@ pub(super) fn trigger_button(
             colors.primary
         };
         {
-            let mut txt = ui
+            let txt = ui
                 .text(shown)
-                .text_size(px("fs-desc"))
+                .text_size(px("fs-body"))
                 .text_color(fg)
                 .truncate();
-            if !empty {
-                txt = txt.font_medium();
-            }
             if fixed_or_full {
                 let _ = txt.w_fill();
             }
@@ -69,12 +67,8 @@ pub(super) fn trigger_button(
         if !fixed_or_full {
             ui.spacer();
         }
-        let ch = if was_open {
-            IconName::ChevronUp
-        } else {
-            IconName::ChevronDown
-        };
-        ui.icon(ch).size(14).text_color(colors.secondary).passive();
+        let ch = if was_open { icons::UP } else { icons::DOWN };
+        ch.show(ui, colors.secondary);
     });
     if !disabled && trigger.hovered() {
         ui.set_cursor(CursorIcon::Pointer);
@@ -128,23 +122,13 @@ fn option_row(ui: &mut Ui<'_>, label: &str, selected: bool) -> bool {
         .when(selected, |r| r.bg(colors.hover))
         .hover(|s| s.bg(colors.sidebar_hover))
         .children_with_response(|ui| {
-            {
-                let mut txt = ui
-                    .text(label)
-                    .text_size(px("fs-desc"))
-                    .text_color(colors.primary)
-                    .truncate()
-                    .w_fill();
-                if selected {
-                    txt = txt.font_medium();
-                }
-                let _ = txt;
-            }
+            ui.text(label)
+                .text_size(px("fs-body"))
+                .text_color(colors.primary)
+                .truncate()
+                .w_fill();
             if selected {
-                ui.icon(IconName::Check)
-                    .size(14)
-                    .text_color(colors.blue)
-                    .passive();
+                icons::CHECK.show(ui, colors.blue);
             }
         });
     if row.hovered() {

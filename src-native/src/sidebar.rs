@@ -1,8 +1,9 @@
-use cpui::{IconName, Shortcut, Ui};
+use crate::sidebar_icons as icons;
+use cpui::{Shortcut, Ui};
 
 use crate::{
     app::Piazza, session_search, sidebar_agent, sidebar_chrome, sidebar_footer, sidebar_rows,
-    sidebar_tree, skin,
+    sidebar_tree, skin, workbench::WorkbenchTab,
 };
 
 pub fn ui(app: &mut Piazza, ui: &mut Ui<'_>) {
@@ -12,13 +13,13 @@ pub fn ui(app: &mut Piazza, ui: &mut Ui<'_>) {
     if ui.shortcut_pressed(Shortcut::command(',')) {
         app.settings.open_default();
     }
-    if !app.chat.busy() && ui.shortcut_pressed(Shortcut::command('n')) {
+    if ui.shortcut_pressed(Shortcut::command('n')) {
         start_new_conversation(app, ui);
     }
     if ui.shortcut_pressed(Shortcut::command('k')) {
         ui.open_dialog("sessions-search");
     }
-    if ui.shortcut_pressed(Shortcut::command('o')) && !app.chat.busy() {
+    if ui.shortcut_pressed(Shortcut::command('o')) {
         app.choose_project(ui);
     }
     if app.sidebar.width < 1.0 {
@@ -26,11 +27,7 @@ pub fn ui(app: &mut Piazza, ui: &mut Ui<'_>) {
         return;
     }
     let colors = skin::palette(ui.theme().is_dark());
-    let bg = if app.agent_mode {
-        colors.agent_sidebar
-    } else {
-        colors.sidebar
-    };
+    let bg = colors.sidebar;
     app.sidebar.begin_frame();
     let mut tree_action = None;
     let preferred = app.sidebar.preferred();
@@ -89,40 +86,99 @@ fn nav_items(app: &mut Piazza, ui: &mut Ui<'_>) {
     let new_hovered = app.sidebar.is_active_row("nav:new");
     let mut hover_new = false;
     let mut clicked_new = false;
+    let mut open_tab: Option<WorkbenchTab> = None;
     let mut toggle_wb = false;
     let mut open_pkg = false;
+    let attention_count = app.workbench.attention_count();
     ui.column()
         .w_fill()
         .pl(skin::layout().small)
         .pr(skin::layout().tiny)
         .gap(0.0)
         .children(|ui| {
-            let (clicked, hovered) =
-                sidebar_agent::nav_row(ui, None, "新对话", new_hovered.then_some(hint), false);
+            let agent_styled = app.agent_mode || app.workbench.open;
+            let (clicked, hovered) = sidebar_agent::nav_row(
+                ui,
+                icons::COMPOSE,
+                "新对话",
+                new_hovered.then_some(hint),
+                0,
+                false,
+                agent_styled,
+            );
             clicked_new = clicked;
             hover_new = hovered;
-            if !app.agent_mode {
+            if app.agent_mode {
+                let (att, _) = sidebar_agent::nav_row(
+                    ui,
+                    icons::INBOX,
+                    "待处理",
+                    None,
+                    attention_count,
+                    app.workbench.open && app.workbench.tab == WorkbenchTab::Attention,
+                    true,
+                );
+                if att {
+                    open_tab = Some(WorkbenchTab::Attention);
+                }
+                let (runs, _) = sidebar_agent::nav_row(
+                    ui,
+                    icons::ACTIVITY,
+                    "后台与监听",
+                    None,
+                    0,
+                    app.workbench.open && app.workbench.tab != WorkbenchTab::Attention,
+                    true,
+                );
+                if runs {
+                    open_tab = Some(WorkbenchTab::AllRuns);
+                }
+            } else {
                 let (wb, _) = sidebar_agent::nav_row(
                     ui,
-                    Some(IconName::Diagram),
+                    icons::BOARD,
                     "任务工作台",
                     None,
+                    attention_count,
                     app.workbench.open,
+                    agent_styled,
                 );
                 toggle_wb = wb;
-                let (pkg, _) =
-                    sidebar_agent::nav_row(ui, Some(IconName::Cube), "扩展包", None, false);
+                let (pkg, _) = sidebar_agent::nav_row(
+                    ui,
+                    icons::PACKAGE,
+                    "扩展包",
+                    None,
+                    0,
+                    false,
+                    false,
+                );
                 open_pkg = pkg;
             }
         });
     if hover_new {
         app.sidebar.next_hovered = Some("nav:new".into());
     }
-    if clicked_new && (app.agent_mode || !app.chat.busy()) {
+    if clicked_new {
         start_new_conversation(app, ui);
     }
+    if let Some(tab) = open_tab {
+        if app.workbench.open && app.workbench.tab == tab {
+            app.workbench.open = false;
+        } else {
+            app.workbench.open_tab(tab);
+        }
+    }
     if toggle_wb {
-        app.workbench.open = !app.workbench.open;
+        if app.workbench.open {
+            app.workbench.open = false;
+        } else {
+            app.workbench.open_tab(if attention_count > 0 {
+                WorkbenchTab::Attention
+            } else {
+                WorkbenchTab::AllRuns
+            });
+        }
     }
     if open_pkg {
         app.settings.open_packages();

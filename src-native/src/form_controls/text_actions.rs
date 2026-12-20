@@ -1,4 +1,5 @@
-use cpui::{Color, CursorIcon, IconName, Response, Ui};
+use crate::sidebar_icons::{Glyph, actions as icons};
+use cpui::{Color, CursorIcon, Response, Ui};
 
 use crate::skin;
 
@@ -10,7 +11,7 @@ pub(super) struct TextOpts<'v> {
     pub password: bool,
     pub revealable: bool,
     pub disabled: bool,
-    pub icon: Option<IconName>,
+    pub icon: Option<Glyph>,
     pub clearable: bool,
 }
 
@@ -56,15 +57,15 @@ pub(super) fn trailing_buttons(
         toggled: false,
     };
     if clearable && has_value {
-        let btn = inline_icon_btn(ui, IconName::Close, "清空", fg);
+        let btn = inline_icon_btn(ui, icons::CLOSE, "清空", fg);
         state.hovered |= btn.hovered();
         state.cleared = btn.clicked();
     }
     if show_reveal {
         let (icon, label) = if revealed {
-            (IconName::EyeOff, "隐藏密码")
+            (icons::EYE_OFF, "隐藏密码")
         } else {
-            (IconName::Eye, "显示密码")
+            (icons::EYE, "显示密码")
         };
         let btn = inline_icon_btn(ui, icon, label, fg);
         state.hovered |= btn.hovered();
@@ -76,7 +77,7 @@ pub(super) fn trailing_buttons(
     state
 }
 
-fn inline_icon_btn(ui: &mut Ui<'_>, icon: IconName, label: &str, fg: Color) -> Response {
+fn inline_icon_btn(ui: &mut Ui<'_>, icon: Glyph, label: &str, fg: Color) -> Response {
     let colors = skin::palette(ui.theme().is_dark());
     let (_, btn) = ui
         .row()
@@ -86,7 +87,7 @@ fn inline_icon_btn(ui: &mut Ui<'_>, icon: IconName, label: &str, fg: Color) -> R
         .as_button(label, None)
         .hover(|s| s.bg(colors.hover))
         .children_with_response(|ui| {
-            ui.icon(icon).size(13).text_color(fg).passive();
+            icon.show(ui, fg);
         });
     if btn.hovered() {
         ui.set_cursor(CursorIcon::Pointer);

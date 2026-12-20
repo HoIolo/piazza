@@ -135,21 +135,26 @@ pub fn color(name: &str, dark: bool) -> Color {
 }
 
 pub fn token(name: &str, dark: bool) -> &'static str {
-    let (light, rest) = TOKENS
-        .split_once("[data-theme='dark'] {")
-        .expect("Piazza dark theme block");
-    let dark_block = rest.split_once('}').expect("Piazza dark theme end").0;
-    if dark {
-        if let Some(value) = read_token(dark_block, name) {
-            return value;
-        }
+    type Tokens = std::collections::HashMap<&'static str, &'static str>;
+    static INDEX: OnceLock<[Tokens; 2]> = OnceLock::new();
+    let [light, overrides] = INDEX.get_or_init(|| {
+        let (light, rest) = TOKENS.split_once("[data-theme='dark'] {").unwrap();
+        [light, rest.split_once('}').unwrap().0].map(|block| {
+            let mut map = Tokens::new();
+            let entries = block
+                .lines()
+                .filter_map(|s| s.trim().strip_prefix("--")?.split_once(':'));
+            for (key, value) in entries {
+                map.entry(key)
+                    .or_insert_with(|| value.split(';').next().unwrap().trim());
+            }
+            map
+        })
+    });
+    if dark && let Some(value) = overrides.get(name) {
+        return value;
     }
-    read_token(light, name).unwrap_or_else(|| panic!("Piazza token {name} is missing"))
-}
-
-fn read_token<'a>(block: &'a str, name: &str) -> Option<&'a str> {
-    block.lines().find_map(|line| {
-        let (key, value) = line.trim().strip_prefix("--")?.split_once(':')?;
-        (key == name).then(|| value.split(';').next().unwrap_or(value).trim())
-    })
+    light
+        .get(name)
+        .unwrap_or_else(|| panic!("Piazza token {name} is missing"))
 }

@@ -21,9 +21,10 @@ pub fn toolbar(
 ) -> Option<&'static str> {
     let (layout, colors) = (skin::layout(), skin::palette(ui.theme().is_dark()));
     let (busy, side_chat, compact) = (chat.busy(), chat.is_ephemeral(), width <= 380.0);
-    let model_disabled = !chat.connected || chat.models.is_empty();
+    let model_disabled = !chat.connected || chat.cached_open || chat.models.is_empty();
     let paused = !side_chat && chat.ui.paused && chat.prompt.is_none();
     let action = match (busy, has_text, paused) {
+        _ if chat.pending_send.is_some() => Primary::Stop,
         (true, true, _) => Primary::Steer,
         (true, false, _) => Primary::Stop,
         (false, false, true) => Primary::Resume,
@@ -48,7 +49,7 @@ pub fn toolbar(
         .w_fill()
         .px(layout.small)
         .pb(layout.small)
-        .gap(if side_chat { 4.0 } else { 5.0 })
+        .gap(layout.tiny)
         .items_center()
         .children(|ui| {
             let open = chat.attach_open;
@@ -73,13 +74,11 @@ pub fn toolbar(
             toggle_attach = attach.clicked();
             trust_picked = composer_trust::picker(ui, project_trust, compact);
             ui.spacer();
-            ui.row().gap(4.0).items_center().children(|ui| {
-                ui.row().gap(0.0).items_center().children(|ui| {
-                    if !side_chat {
-                        composer_ring::context_ring(chat, ui);
-                    }
-                    composer_picker::model_picker(chat, ui, model_disabled, model_max);
-                });
+            ui.row().gap(layout.tiny).items_center().children(|ui| {
+                if !side_chat {
+                    composer_ring::context_ring(chat, ui);
+                }
+                composer_picker::model_picker(chat, ui, model_disabled, model_max);
                 run_primary = action_button(ui, action, stop_armed, primary_enabled);
             });
         });

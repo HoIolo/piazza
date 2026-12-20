@@ -3,7 +3,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-use cpui::{IconName, Ui};
+use crate::sidebar_icons::actions as icons;
+use cpui::Ui;
 
 use super::primitives;
 use crate::{agent_resources, form_controls, skin, skin_tokens::px};
@@ -71,10 +72,7 @@ impl InstructionsPane {
                 ui.spacer();
                 if show_saved {
                     let color = skin::palette(ui.theme().is_dark()).diff_add;
-                    ui.icon(IconName::Check)
-                        .size(13)
-                        .text_color(color)
-                        .passive();
+                    icons::CHECK.show(ui, color);
                     ui.text("已保存").text_sm().text_color(color).no_shrink();
                     ui.request_repaint();
                 }
@@ -87,13 +85,12 @@ impl InstructionsPane {
                     } else {
                         "打开所在文件夹"
                     };
-                    if ui
-                        .button(label)
-                        .icon(IconName::FolderOpen)
-                        .outline()
-                        .small()
-                        .clicked()
-                    {
+                    if super::list_primitives::pill_button(
+                        ui,
+                        Some(icons::OPEN_FOLDER),
+                        label,
+                        false,
+                    ) {
                         let _ = crate::external::open_with("", &parent.to_string_lossy());
                     }
                 }

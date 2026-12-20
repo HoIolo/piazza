@@ -36,11 +36,11 @@ pub fn context_ring(chat: &Chat, ui: &mut Ui<'_>) {
     };
     let (_, trigger) = ui
         .row()
-        .w(20.0)
+        .w(22.0)
         .h(22.0)
         .center()
-        .offset(1.0, 1.5)
-        .rounded(10.0)
+        .offset(0.0, 0.5)
+        .rounded(11.0)
         .hover(|s| s.bg(colors.hover))
         .children_with_response(|ui| {
             ui.canvas(16.0, 16.0).passive().paint(move |p| {
@@ -73,20 +73,17 @@ pub fn context_ring(chat: &Chat, ui: &mut Ui<'_>) {
             .opacity(shown)
             .offset(0.0, (1.0 - shown) * 4.0)
             .children(|ui| {
-                ui.text("上下文窗口：")
-                    .text_size(12.0)
-                    .text_color(Color::hex(0xffffff).alpha(0.62));
+                let ink = Color::hex(0xffffff);
+                ui.text("上下文窗口").text_color(ink.alpha(0.82));
                 ui.text(format!("{percent}% 已用"))
-                    .text_size(12.0)
-                    .text_color(Color::hex(0xffffff).alpha(0.72));
+                    .font_medium()
+                    .text_color(ink);
                 ui.text(format!(
                     "已用 {} 标记，共 {}",
                     compact_tokens(used),
                     compact_tokens(total)
                 ))
-                .text_size(12.0)
-                .font_medium()
-                .text_color(Color::hex(0xffffff));
+                .text_color(ink.alpha(0.9));
             });
     }
 }

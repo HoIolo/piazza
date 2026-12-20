@@ -1,3 +1,4 @@
+use crate::sidebar_icons as icons;
 use cpui::{Align, CursorIcon, IconName, Side, Ui};
 
 use crate::{
@@ -45,10 +46,7 @@ pub fn footer(app: &mut Piazza, ui: &mut Ui<'_>) {
                     })
                 })
                 .children_with_response(|ui| {
-                    ui.icon(IconName::Gear)
-                        .size(18)
-                        .text_color(colors.primary)
-                        .passive();
+                    icons::SETTINGS.show(ui, colors.primary);
                     ui.text("Piazza")
                         .text_size(14.0)
                         .text_color(colors.primary)
@@ -104,10 +102,7 @@ pub fn footer(app: &mut Piazza, ui: &mut Ui<'_>) {
                 .rounded(layout.tree_radius)
                 .hover(|s| s.bg(colors.sidebar_hover))
                 .children_with_response(|ui| {
-                    ui.icon(IconName::Help)
-                        .size(16)
-                        .text_color(help_fg)
-                        .passive();
+                    icons::HELP.show(ui, help_fg);
                 });
             if help.hovered() {
                 ui.set_cursor(CursorIcon::Pointer);

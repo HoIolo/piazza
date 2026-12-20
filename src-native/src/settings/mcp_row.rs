@@ -1,4 +1,5 @@
-use cpui::{IconName, Ui};
+use crate::sidebar_icons::actions as icons;
+use cpui::Ui;
 use serde_json::Value;
 
 use super::list_primitives;
@@ -28,7 +29,6 @@ pub(super) fn render(ui: &mut Ui<'_>, name: &str, cfg: &Value) -> Option<McpRowA
                 .children(|ui| {
                     ui.text(name)
                         .text_size(px("fs-body"))
-                        .font_medium()
                         .text_color(colors.primary);
                     list_primitives::badge(ui, if is_http { "HTTP" } else { "stdio" }, is_http);
                 });
@@ -41,18 +41,18 @@ pub(super) fn render(ui: &mut Ui<'_>, name: &str, cfg: &Value) -> Option<McpRowA
             ui.text(&detail)
                 .mono()
                 .text_size(px("fs-code"))
-                .text_color(colors.tertiary)
+                .text_color(colors.secondary)
                 .truncate()
                 .w_fill();
         },
         |ui| {
-            if ui.switch(&mut enabled, "").changed() {
+            if ui.switch(&mut enabled, "").aria_label(name).changed() {
                 act = Some(McpRowAction::Toggle(enabled));
             }
-            if list_primitives::icon_action(ui, IconName::Edit, "编辑", false) {
+            if list_primitives::icon_action(ui, icons::EDIT, "编辑", false) {
                 act = Some(McpRowAction::Edit);
             }
-            if list_primitives::icon_action(ui, IconName::Trash, "删除服务器", true) {
+            if list_primitives::icon_action(ui, icons::TRASH, "删除服务器", true) {
                 act = Some(McpRowAction::Delete);
             }
         },

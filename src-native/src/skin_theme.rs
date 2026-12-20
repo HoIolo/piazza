@@ -29,6 +29,7 @@ pub fn theme_with_scale(dark: bool, font_size: f32) -> Theme {
         accent_foreground: tokens.composer_primary_text,
         border: tokens.border,
         border_strong: tokens.border_strong,
+        switch_on: tokens.blue,
         ring: tokens.blue.alpha(if dark { 0.32 } else { 0.20 }),
         font_size_title: px("fs-hero"),
         font_size_heading: px("fs-section"),

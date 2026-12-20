@@ -1,6 +1,7 @@
 use std::path::Path;
 
-use cpui::{IconName, Ui};
+use crate::sidebar_icons::actions as icons;
+use cpui::Ui;
 
 use super::{list_primitives, primitives};
 use crate::{
@@ -28,7 +29,6 @@ pub(super) fn render(ui: &mut Ui<'_>, item: &MemoryItem) -> Option<MemoryRowActi
                 .children(|ui| {
                     ui.text(&item.title)
                         .text_size(px("fs-body"))
-                        .font_medium()
                         .text_color(colors.primary);
                     list_primitives::badge(ui, if is_proj { "项目" } else { "全局" }, is_proj);
                     list_primitives::badge(ui, category_label(&item.category), false);
@@ -45,32 +45,32 @@ pub(super) fn render(ui: &mut Ui<'_>, item: &MemoryItem) -> Option<MemoryRowActi
                         list_primitives::tag_chip(
                             ui,
                             &format!("#{tag}"),
-                            colors.tertiary,
+                            colors.secondary,
                             colors.hover,
                         );
                     }
                     ui.spacer();
                     if let Some(date) = item.updated_at.get(..16) {
                         ui.text(date.replace('T', " "))
-                            .text_size(11.0)
-                            .text_color(colors.tertiary)
+                            .text_size(px("fs-code"))
+                            .text_color(colors.secondary)
                             .no_shrink();
                     }
                 });
             }
         },
         |ui| {
-            if list_primitives::icon_action(ui, IconName::Edit, "编辑记忆", false) {
+            if list_primitives::icon_action(ui, icons::EDIT, "编辑记忆", false) {
                 act = Some(MemoryRowAction::Edit);
             }
-            if list_primitives::icon_action(ui, IconName::FolderOpen, "打开目录", false) {
+            if list_primitives::icon_action(ui, icons::OPEN_FOLDER, "打开目录", false) {
                 let dir = Path::new(&item.file_path)
                     .parent()
                     .map(|p| p.to_string_lossy().into_owned())
                     .unwrap_or_else(|| item.file_path.clone());
                 let _ = external::open_with("", &dir);
             }
-            if list_primitives::icon_action(ui, IconName::Trash, "删除记忆", true) {
+            if list_primitives::icon_action(ui, icons::TRASH, "删除记忆", true) {
                 act = Some(MemoryRowAction::Delete);
             }
         },

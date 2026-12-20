@@ -2,7 +2,12 @@ use std::collections::{HashMap, HashSet};
 
 use cpui::Ui;
 
-use crate::{sidebar_resize, sidebar_title::MarqueeState, skin};
+use crate::{
+    sidebar_resize,
+    sidebar_title::MarqueeState,
+    sidebar_tree::{drag::Drag, order::Order},
+    skin,
+};
 
 pub const PAGE_SIZE: usize = 5;
 
@@ -14,8 +19,8 @@ pub struct SidebarState {
     dragging: bool,
     pub collapsed: HashSet<String>,
     pub hidden_projects: HashSet<String>,
-    pub pinned_projects: HashSet<String>,
-    pub pinned_sessions: HashSet<String>,
+    pub order: Order,
+    pub drag: Drag,
     pub visible_counts: HashMap<String, usize>,
     pub hovered: Option<String>,
     pub next_hovered: Option<String>,
@@ -39,8 +44,8 @@ impl Default for SidebarState {
             dragging: false,
             collapsed: HashSet::new(),
             hidden_projects: HashSet::new(),
-            pinned_projects: HashSet::new(),
-            pinned_sessions: HashSet::new(),
+            order: Order::load(),
+            drag: Drag::default(),
             visible_counts: HashMap::new(),
             hovered: None,
             next_hovered: None,
@@ -77,7 +82,8 @@ impl SidebarState {
     }
 
     pub fn is_active_row(&self, key: &str) -> bool {
-        self.hovered.as_deref() == Some(key) || self.open_menu.as_deref() == Some(key)
+        !self.drag.active()
+            && (self.hovered.as_deref() == Some(key) || self.open_menu.as_deref() == Some(key))
     }
 
     pub fn toggle(&mut self) {
@@ -137,14 +143,15 @@ impl SidebarState {
     }
 
     pub fn toggle_pin_project(&mut self, cwd: &str) {
-        if !self.pinned_projects.remove(cwd) {
-            self.pinned_projects.insert(cwd.to_owned());
+        if !self.order.pinned_projects.remove(cwd) {
+            self.order.pinned_projects.insert(cwd.to_owned());
         }
     }
 
     pub fn toggle_pin_session(&mut self, path: &str) {
-        if !self.pinned_sessions.remove(path) {
-            self.pinned_sessions.insert(path.to_owned());
+        self.order.invalidate_sessions();
+        if !self.order.pinned_sessions.remove(path) {
+            self.order.pinned_sessions.insert(path.to_owned());
         }
     }
 }

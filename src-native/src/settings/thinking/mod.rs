@@ -2,7 +2,8 @@ pub mod map;
 mod pills;
 pub mod presets;
 
-use cpui::{CursorIcon, IconName, Ui};
+use crate::sidebar_icons::actions as icons;
+use cpui::{CursorIcon, Ui};
 
 use self::{
     map::{LEVELS, parse_raw, raw_text, toggle},
@@ -18,12 +19,11 @@ pub(super) fn render(ui: &mut Ui<'_>, draft: &mut ModelDraft) {
     if !draft.reasoning {
         ui.column().w_fill().gap(4.0).children(|ui| {
             ui.text("思考强度")
-                .text_size(px("fs-desc"))
-                .font_medium()
-                .text_color(colors.secondary);
+                .text_size(px("fs-body"))
+                .text_color(colors.primary);
             ui.text("开启「支持推理」后可配置思考强度档位")
                 .text_size(px("fs-desc"))
-                .text_color(colors.tertiary);
+                .text_color(colors.secondary);
         });
         return;
     }
@@ -47,13 +47,12 @@ pub(super) fn render(ui: &mut Ui<'_>, draft: &mut ModelDraft) {
     ui.column().w_fill().gap(8.0).children(|ui| {
         ui.row().w_fill().gap(8.0).items_center().children(|ui| {
             ui.text("思考强度")
-                .text_size(px("fs-desc"))
-                .font_medium()
-                .text_color(colors.secondary);
+                .text_size(px("fs-body"))
+                .text_color(colors.primary);
             if draft.thinking_custom {
                 badge(ui, "自定义", colors.blue, colors.blue.alpha(0.12));
             } else if let Some(lbl) = preset_label {
-                badge(ui, &format!("已匹配 {lbl}"), colors.tertiary, colors.hover);
+                badge(ui, &format!("已匹配 {lbl}"), colors.secondary, colors.hover);
             }
         });
         level_summary(ui, effective);
@@ -70,14 +69,14 @@ pub(super) fn render(ui: &mut Ui<'_>, draft: &mut ModelDraft) {
             .as_button(toggle_lbl, None)
             .children_with_response(|ui| {
                 let ch = if advanced {
-                    IconName::ChevronUp
+                    icons::UP
                 } else {
-                    IconName::ChevronDown
+                    icons::DOWN
                 };
-                ui.icon(ch).size(13).text_color(colors.tertiary).passive();
+                ch.show(ui, colors.secondary);
                 ui.text(toggle_lbl)
                     .text_size(px("fs-desc"))
-                    .text_color(colors.tertiary);
+                    .text_color(colors.secondary);
             });
         if btn.hovered() {
             ui.set_cursor(CursorIcon::Pointer);
@@ -93,8 +92,8 @@ pub(super) fn render(ui: &mut Ui<'_>, draft: &mut ModelDraft) {
                 .bg(colors.canvas)
                 .children(|ui| {
                     ui.text("点击档位切换是否支持；有值的档位会把该字符串发给厂商（如 high）。留空的扩展档视为不支持。")
-                        .text_size(11.5)
-                        .text_color(colors.tertiary)
+                        .text_size(px("fs-code"))
+                        .text_color(colors.secondary)
                         .w_fill();
                     ui.flow().w_fill().gap(6.0).children(|ui| {
                         for level in LEVELS {
@@ -104,7 +103,7 @@ pub(super) fn render(ui: &mut Ui<'_>, draft: &mut ModelDraft) {
                         }
                     });
                     ui.row().w_fill().gap(8.0).items_center().children(|ui| {
-                        ui.text("映射值").text_size(11.5).text_color(colors.tertiary).no_shrink();
+                        ui.text("映射值").text_size(px("fs-code")).text_color(colors.secondary).no_shrink();
                         raw_changed = form_controls::text_input(ui, &mut draft.thinking_raw)
                             .placeholder("留空表示不覆盖")
                             .compact()

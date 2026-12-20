@@ -18,8 +18,7 @@ pub fn badge(ui: &mut Ui<'_>, text: &str, accent: bool) {
         .bg(bg)
         .children(|ui| {
             ui.text(text)
-                .text_size(11.0)
-                .font_medium()
+                .text_size(px("fs-code"))
                 .text_color(fg)
                 .no_shrink();
         });
@@ -41,7 +40,6 @@ pub fn connected_badge(ui: &mut Ui<'_>, text: &str) {
                 .paint(move |p| p.rounded(Rect::new(0.0, 0.0, 6.0, 6.0), 3.0, add));
             ui.text(text)
                 .text_size(px("fs-code"))
-                .font_medium()
                 .text_color(add)
                 .no_shrink();
         });
@@ -49,7 +47,7 @@ pub fn connected_badge(ui: &mut Ui<'_>, text: &str) {
 
 /// Exact React `.empty`: centered muted message inside a capability card.
 pub fn empty_state(ui: &mut Ui<'_>, text: &str) {
-    let color = skin::palette(ui.theme().is_dark()).tertiary;
+    let color = skin::palette(ui.theme().is_dark()).secondary;
     ui.row()
         .w_fill()
         .py(px("sp-8"))
@@ -67,6 +65,9 @@ pub fn tag_chip(ui: &mut Ui<'_>, text: &str, fg: Color, bg: Color) {
         .rounded(px("r-pill"))
         .bg(bg)
         .children(|ui| {
-            ui.text(text).text_size(11.0).text_color(fg).no_shrink();
+            ui.text(text)
+                .text_size(px("fs-code"))
+                .text_color(fg)
+                .no_shrink();
         });
 }

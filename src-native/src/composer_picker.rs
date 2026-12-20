@@ -4,9 +4,12 @@ use crate::{chat::Chat, composer_model_list, composer_slider, skin};
 
 pub fn model_picker(chat: &mut Chat, ui: &mut Ui<'_>, disabled: bool, max_w: f32) {
     let (layout, colors) = (skin::layout(), skin::palette(ui.theme().is_dark()));
-    let connecting = chat.connecting() && chat.model.is_none();
-    let (fallback, fg) = if connecting {
-        ("正在连接…", colors.tertiary)
+    let connecting = chat.model.is_none() && (chat.connecting() || chat.loading_history);
+    let restoring = chat.session.is_some() && connecting;
+    let (fallback, fg) = if restoring {
+        ("正在恢复会话…", colors.tertiary)
+    } else if chat.connecting() {
+        ("正在启动 Pi…", colors.tertiary)
     } else {
         ("未选择模型", colors.primary)
     };
@@ -19,9 +22,8 @@ pub fn model_picker(chat: &mut Chat, ui: &mut Ui<'_>, disabled: bool, max_w: f32
         .row()
         .max_w(max_w.clamp(64.0, 256.0))
         .h(28.0)
-        .pl(5.0)
-        .pr(7.0)
-        .gap(4.0)
+        .px(layout.small)
+        .gap(layout.tiny)
         .rounded(14.0)
         .items_center()
         .hover(|s| s.bg(colors.hover))
@@ -30,7 +32,7 @@ pub fn model_picker(chat: &mut Chat, ui: &mut Ui<'_>, disabled: bool, max_w: f32
             if connecting {
                 ui.spinner().size(12.0);
             }
-            ui.row().gap(4.0).items_baseline().children(|ui| {
+            ui.row().gap(layout.tiny).items_baseline().children(|ui| {
                 ui.text(&name).text_size(13.0).text_color(fg).truncate();
                 if let Some(tag) = level_tag {
                     ui.text(tag)

@@ -1,4 +1,5 @@
-use cpui::{IconName, Ui};
+use crate::sidebar_icons::actions as icons;
+use cpui::Ui;
 
 use super::{
     list_primitives, primitives,
@@ -59,7 +60,7 @@ impl Resources {
                             Some(260.0),
                         );
                     });
-                if list_primitives::pill_button(ui, Some(IconName::Plus), "新建技能", false) {
+                if list_primitives::pill_button(ui, Some(icons::PLUS), "新建技能", false) {
                     self.dialog.open_new(ui);
                 }
             });

@@ -1,4 +1,5 @@
-use cpui::{CursorIcon, IconName, Ui};
+use crate::sidebar_icons as icons;
+use cpui::{CursorIcon, Ui};
 
 pub use crate::sidebar_session_row::session_row;
 use crate::{
@@ -13,6 +14,7 @@ pub fn project_row(
     name: &str,
     collapsed: bool,
     pinned: bool,
+    running: bool,
 ) -> Option<TreeAction> {
     let layout = skin::layout();
     let colors = skin::palette(ui.theme().is_dark());
@@ -20,55 +22,55 @@ pub fn project_row(
     let show_hover = state.is_active_row(&key);
     let menu_open = state.open_menu.as_deref() == Some(key.as_str());
     let mut new_clicked = false;
+    let mut control_pressed = false;
     let mut more_resp = None;
     let (_, row) = ui
         .row()
         .w_fill()
         .h(layout.nav_row)
         .pl(layout.small)
-        .pr(layout.tiny)
+        .pr(if show_hover {
+            layout.tiny
+        } else {
+            layout.small
+        })
         .gap(layout.small)
         .rounded(layout.row_radius)
         .when(menu_open, |c| c.bg(colors.sidebar_highlight))
         .hover(|s| s.bg(colors.sidebar_highlight))
         .children_with_response(|ui| {
             ui.row().w(16.0).h(20.0).center().children(|ui| {
-                if show_hover {
-                    let ch = if collapsed {
-                        IconName::ChevronRight
-                    } else {
-                        IconName::ChevronDown
-                    };
-                    ui.icon(ch)
-                        .size(14)
-                        .text_color(colors.sidebar_muted)
-                        .passive();
-                } else {
-                    let folder = if collapsed {
-                        IconName::Folder
-                    } else {
-                        IconName::FolderOpen
-                    };
-                    ui.icon(folder)
-                        .size(16)
-                        .text_color(colors.sidebar_text)
-                        .passive();
-                }
+                let (glyph, color) = match (show_hover, collapsed) {
+                    (true, true) => (icons::RIGHT, colors.sidebar_muted),
+                    (true, false) => (icons::DOWN, colors.sidebar_muted),
+                    (false, true) => (icons::FOLDER, colors.sidebar_text),
+                    (false, false) => (icons::OPEN_FOLDER, colors.sidebar_text),
+                };
+                glyph.show(ui, color);
             });
             ui.text(name)
                 .text_size(14.0)
                 .text_color(colors.sidebar_text)
                 .truncate()
                 .w_fill();
+            let opacity = ui.animate(("project-ring", cwd), f32::from(collapsed && running));
+            if opacity > 0.0 {
+                ui.row()
+                    .opacity(opacity)
+                    .children(crate::sidebar_session_row::running_ring);
+            }
             if show_hover {
                 ui.row().gap(layout.tiny).items_center().children(|ui| {
                     more_resp = Some(sidebar_menus::more_action(ui, menu_open));
-                    if sidebar_menus::compose_action(ui).clicked() {
-                        new_clicked = true;
-                    }
+                    let compose = sidebar_menus::compose_action(ui);
+                    control_pressed = compose.pressed();
+                    new_clicked = compose.clicked();
                 });
             }
         });
+    if !menu_open && !control_pressed && !more_resp.as_ref().is_some_and(cpui::Response::pressed) {
+        state.drag.press(ui, &row, None, cwd, name, pinned);
+    }
     if row.hovered() {
         ui.set_cursor(CursorIcon::Pointer);
         state.next_hovered = Some(key.clone());
@@ -88,7 +90,16 @@ pub fn project_row(
 }
 
 pub fn apply_tree_action(app: &mut Piazza, ui: &mut Ui<'_>, action: TreeAction) {
+    let save = matches!(
+        action,
+        TreeAction::Move(_) | TreeAction::PinProject(_) | TreeAction::PinSession(_)
+    );
     match action {
+        TreeAction::Move(change) => {
+            if !change.apply(&mut app.sidebar, &app.projects.groups) {
+                return;
+            }
+        }
         TreeAction::Switch(cwd, session, title) => {
             app.workbench.open = false;
             app.switch_to(cwd, session, title, &ui.waker());
@@ -101,16 +112,30 @@ pub fn apply_tree_action(app: &mut Piazza, ui: &mut Ui<'_>, action: TreeAction) 
         }
         TreeAction::PinSession(path) => app.sidebar.toggle_pin_session(&path),
         TreeAction::DeleteSession(path) => {
+            app.bg_chats.stop_matching(&path);
+            let is_current = app
+                .chat
+                .session_file
+                .as_deref()
+                .is_some_and(|p| crate::chat::same_path(p, &path))
+                || app
+                    .selected
+                    .as_deref()
+                    .is_some_and(|p| crate::chat::same_path(p, &path));
+            if is_current {
+                app.discard_and_fresh_session(ui);
+            }
             if let Err(error) = sessions::trash(&path) {
                 app.chat.error = Some(format!("删除对话失败：{error}"));
                 return;
             }
-            if app.chat.session_file.as_deref() == Some(path.as_str())
-                || app.selected.as_deref() == Some(path.as_str())
-            {
-                app.fresh_session(ui);
-            }
             app.projects.refresh(&ui.waker());
         }
+    }
+    if save {
+        if let Err(error) = app.sidebar.order.save() {
+            app.projects.error = Some(format!("保存侧栏排序失败：{error}"));
+        }
+        ui.request_repaint();
     }
 }

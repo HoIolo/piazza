@@ -88,11 +88,13 @@ impl ModelDialog {
                         .show();
                 });
                 form_fields::inline_field(ui, "支持推理", |ui| {
-                    ui.switch(&mut self.draft.reasoning, "");
+                    ui.switch(&mut self.draft.reasoning, "")
+                        .aria_label("支持推理");
                 });
                 super::thinking::render(ui, &mut self.draft);
                 form_fields::inline_field(ui, "支持图片输入", |ui| {
-                    ui.switch(&mut self.draft.has_image, "");
+                    ui.switch(&mut self.draft.has_image, "")
+                        .aria_label("支持图片输入");
                 });
                 form_fields::field(
                     ui,

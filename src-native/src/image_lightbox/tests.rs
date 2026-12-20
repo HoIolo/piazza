@@ -18,8 +18,9 @@ fn clicking_composer_and_message_thumbnails_opens_lightbox() {
         role: "user".into(),
         text: "看看截图".into(),
         images: vec![MessageImage {
+            history_ref: None,
             mime_type: "image/png".into(),
-            data: b64,
+            data: b64.into(),
         }],
         ..Message::default()
     }];

@@ -1,8 +1,9 @@
-use cpui::{IconName, Ui};
+use crate::sidebar_icons::actions as icons;
+use cpui::Ui;
 
 use super::{
     appearance, editors, mcp_pane, memory_pane, metadata, models_pane, packages_pane, resources,
-    shortcuts_about, system_pane,
+    shortcuts_about, system_pane, utilities,
 };
 use crate::skin;
 
@@ -11,6 +12,7 @@ pub(super) enum Section {
     #[default]
     Appearance,
     Shortcuts,
+    Utilities,
     Models,
     Instructions,
     Memory,
@@ -25,6 +27,7 @@ pub(super) enum Section {
 impl Section {
     pub(super) fn from_name(name: &str) -> Self {
         match name {
+            "utilities" => Self::Utilities,
             "models" => Self::Models,
             "memory" => Self::Memory,
             "skills" => Self::Skills,
@@ -38,6 +41,7 @@ impl Section {
 #[derive(Default)]
 pub(super) struct Panes {
     pub appearance: appearance::AppearancePane,
+    utilities: utilities::UtilitiesPane,
     instructions: editors::InstructionsPane,
     pub models: models_pane::ModelsPane,
     resources: resources::Resources,
@@ -59,7 +63,7 @@ impl Panes {
             .children(|ui| {
                 ui.column().fill().gap(layout.tiny).children(|ui| {
                     ui.text(item.label)
-                        .text_size(crate::skin_tokens::px("fs-settings-title"))
+                        .text_size(crate::skin_tokens::px("fs-settings-page"))
                         .font_medium();
                     ui.text(item.subtitle)
                         .text_size(crate::skin_tokens::px("fs-desc"))
@@ -75,10 +79,7 @@ impl Panes {
                             .rounded(crate::skin_tokens::px("r-pill"))
                             .bg(colors.hover)
                             .children(|ui| {
-                                ui.icon(IconName::Check)
-                                    .size(13)
-                                    .text_color(colors.secondary)
-                                    .passive();
+                                icons::CHECK.show(ui, colors.secondary);
                                 ui.text("已自动保存")
                                     .text_size(crate::skin_tokens::px("fs-code"))
                                     .text_color(colors.secondary)
@@ -98,6 +99,7 @@ impl Panes {
     ) -> bool {
         match section {
             Section::Appearance => self.appearance.ui(ui, error),
+            Section::Utilities => self.utilities.ui(ui),
             Section::Shortcuts => {
                 shortcuts_about::shortcuts(ui);
                 false

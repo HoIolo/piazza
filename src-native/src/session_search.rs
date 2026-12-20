@@ -15,7 +15,7 @@ pub fn ui(app: &mut Piazza, ui: &mut Ui<'_>) {
         .children(|ui| {
             form_controls::text_input(ui, &mut app.search)
                 .placeholder("搜索命令、会话或项目…")
-                .icon(IconName::Search)
+                .icon(crate::sidebar_icons::actions::SEARCH)
                 .clearable()
                 .autofocus()
                 .show();
@@ -95,7 +95,7 @@ pub fn ui(app: &mut Piazza, ui: &mut Ui<'_>) {
                                 IconName::Folder,
                                 &session.title,
                                 &group.name,
-                                app.chat.busy(),
+                                false,
                             ) {
                                 picked = Some(PaletteAction::Jump(
                                     group.cwd.clone(),

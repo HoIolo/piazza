@@ -1,4 +1,5 @@
-use cpui::{IconName, Ui};
+use crate::sidebar_icons::actions as icons;
+use cpui::Ui;
 use serde_json::{Value, json};
 
 use super::{
@@ -48,19 +49,15 @@ impl McpPane {
                         if let Ok(dir) = data_dir::agent_dir()
                             && list_primitives::pill_button(
                                 ui,
-                                Some(IconName::FolderOpen),
+                                Some(icons::OPEN_FOLDER),
                                 "打开配置目录",
                                 false,
                             )
                         {
                             let _ = external::open_with("", &dir.to_string_lossy());
                         }
-                        if list_primitives::pill_button(
-                            ui,
-                            Some(IconName::Plus),
-                            "添加服务器",
-                            false,
-                        ) {
+                        if list_primitives::pill_button(ui, Some(icons::PLUS), "添加服务器", false)
+                        {
                             self.dialog.open_new(ui);
                         }
                     });

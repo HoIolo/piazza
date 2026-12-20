@@ -2,36 +2,6 @@ use std::f32::consts::{FRAC_PI_2, PI};
 
 use cpui::{Color, Rect, Stroke, Ui};
 
-/// Exact Codex 20×20 ComposeIcon: single-pass SDF strokes + true arcs, snapped to physical pixels.
-pub fn compose(ui: &mut Ui<'_>, size: f32, color: Color) {
-    ui.canvas(size, size).passive().paint(move |p| {
-        let s = size / 20.0;
-        let w = (1.33 * s).max(1.0);
-        let r = 2.5 * s;
-        let shapes = [
-            Stroke::Line(9.5 * s, 4.0 * s, 6.5 * s, 4.0 * s),
-            Stroke::Arc(6.5 * s, 6.5 * s, r, -PI, -FRAC_PI_2),
-            Stroke::Line(4.0 * s, 6.5 * s, 4.0 * s, 13.5 * s),
-            Stroke::Arc(6.5 * s, 13.5 * s, r, FRAC_PI_2, PI),
-            Stroke::Line(6.5 * s, 16.0 * s, 13.5 * s, 16.0 * s),
-            Stroke::Arc(13.5 * s, 13.5 * s, r, 0.0, FRAC_PI_2),
-            Stroke::Line(16.0 * s, 13.5 * s, 16.0 * s, 10.5 * s),
-            Stroke::Line(9.0 * s, 11.0 * s, 9.4 * s, 8.8 * s),
-            Stroke::Line(9.4 * s, 8.8 * s, 14.3 * s, 3.9 * s),
-            Stroke::Line(9.0 * s, 11.0 * s, 11.2 * s, 10.6 * s),
-            Stroke::Line(11.2 * s, 10.6 * s, 16.1 * s, 5.7 * s),
-            Stroke::Arc(
-                15.2 * s,
-                4.8 * s,
-                1.27 * s,
-                -3.0 * FRAC_PI_2 / 2.0,
-                FRAC_PI_2 / 2.0,
-            ),
-        ];
-        p.strokes(&shapes, w, color);
-    });
-}
-
 /// Exact Codex 20×20 SearchIcon: single-pass 1.33px circle + handle.
 pub fn search(ui: &mut Ui<'_>, size: f32, color: Color) {
     ui.canvas(size, size).passive().paint(move |p| {
@@ -43,11 +13,6 @@ pub fn search(ui: &mut Ui<'_>, size: f32, color: Color) {
         ];
         p.strokes(&shapes, w, color);
     });
-}
-
-/// Exact Codex 20×20 PanelLeftIcon: rounded 14×12 frame + left divider at x=7.5.
-pub fn panel_left(ui: &mut Ui<'_>, size: f32, color: Color) {
-    panel_frame(ui, size, color, Stroke::Line(7.5, 4.0, 7.5, 16.0));
 }
 
 /// Exact Codex 20×20 PanelRightIcon: rounded 14×12 frame + right divider at x=12.5.

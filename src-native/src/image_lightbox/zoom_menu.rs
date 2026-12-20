@@ -33,28 +33,27 @@ pub(super) fn zoom_menu(ui: &mut Ui<'_>, actual: f32, fit_scale: f32) -> (bool, 
     ui.popover(&trig)
         .side(Side::Bottom)
         .align(Align::End)
+        .w(128.0)
+        .menu_panel(
+            colors.popover_bg,
+            colors.popover_border,
+            layout.card,
+            colors.popover_shadow,
+        )
         .children(|ui| {
-            ui.column()
-                .w(128.0)
-                .p(4.0)
-                .gap(2.0)
-                .rounded(layout.card)
-                .bg(colors.popover_bg)
-                .border(1, colors.popover_border)
-                .shadow(16, 4, colors.popover_shadow)
-                .children(|ui| {
-                    if menu_row(ui, "适配窗口", (actual - fit_scale).abs() < 0.005) {
-                        fit = true;
+            ui.column().w_fill().gap(2.0).children(|ui| {
+                if menu_row(ui, "适配窗口", (actual - fit_scale).abs() < 0.005) {
+                    fit = true;
+                    ui.close_popover();
+                }
+                for step in ZOOM_STEPS {
+                    let text = format!("{}%", (step * 100.0).round() as i32);
+                    if menu_row(ui, &text, (step - actual).abs() < 0.005) {
+                        zoom_to = Some(step / fit_scale.max(0.01));
                         ui.close_popover();
                     }
-                    for step in ZOOM_STEPS {
-                        let text = format!("{}%", (step * 100.0).round() as i32);
-                        if menu_row(ui, &text, (step - actual).abs() < 0.005) {
-                            zoom_to = Some(step / fit_scale.max(0.01));
-                            ui.close_popover();
-                        }
-                    }
-                });
+                }
+            });
         });
     (fit, zoom_to)
 }

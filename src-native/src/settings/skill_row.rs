@@ -1,4 +1,5 @@
-use cpui::{IconName, Ui};
+use crate::sidebar_icons::actions as icons;
+use cpui::Ui;
 
 use super::list_primitives;
 use crate::{agent_resources::SkillRecord, external, skin, skin_tokens::px};
@@ -21,7 +22,6 @@ pub(super) fn render(ui: &mut Ui<'_>, item: &SkillRecord) -> Option<SkillRowActi
                 .children(|ui| {
                     ui.text(&item.name)
                         .text_size(px("fs-body"))
-                        .font_medium()
                         .text_color(colors.primary);
                     list_primitives::badge(ui, if is_proj { "项目" } else { "全局" }, is_proj);
                     if item.is_symlink {
@@ -37,18 +37,18 @@ pub(super) fn render(ui: &mut Ui<'_>, item: &SkillRecord) -> Option<SkillRowActi
             ui.text(&item.file_path)
                 .mono()
                 .text_size(px("fs-code"))
-                .text_color(colors.tertiary)
+                .text_color(colors.secondary)
                 .truncate()
                 .w_fill();
         },
         |ui| {
-            if list_primitives::icon_action(ui, IconName::Edit, "编辑 SKILL.md", false) {
+            if list_primitives::icon_action(ui, icons::EDIT, "编辑 SKILL.md", false) {
                 act = Some(SkillRowAction::Edit);
             }
-            if list_primitives::icon_action(ui, IconName::FolderOpen, "打开目录", false) {
+            if list_primitives::icon_action(ui, icons::OPEN_FOLDER, "打开目录", false) {
                 let _ = external::open_with("", &item.dir_path);
             }
-            if list_primitives::icon_action(ui, IconName::Trash, "删除技能", true) {
+            if list_primitives::icon_action(ui, icons::TRASH, "删除技能", true) {
                 act = Some(SkillRowAction::Delete);
             }
         },

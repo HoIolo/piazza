@@ -1,6 +1,6 @@
 use cpui::{Align, IconName, Side, Ui};
 
-pub use crate::sidebar_menu_ui::{compose_action, icon_action, menu_item, menu_sep, more_action};
+pub use crate::sidebar_menu_ui::{compose_action, menu_item, menu_sep, more_action, pin_action};
 pub use crate::sidebar_session_menu::session_menu;
 use crate::{
     external, form_controls, git, sidebar_state::SidebarState, sidebar_tree::TreeAction, skin,

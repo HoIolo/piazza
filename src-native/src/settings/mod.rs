@@ -39,10 +39,15 @@ mod section;
 mod shortcuts_about;
 mod skill_edit;
 mod skill_row;
+#[cfg(test)]
+mod switch_tests;
 mod system_controls;
 mod system_exec;
 mod system_pane;
 mod thinking;
+mod utilities;
+#[cfg(test)]
+mod visual;
 
 use std::time::Duration;
 

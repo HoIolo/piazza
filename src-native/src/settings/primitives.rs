@@ -16,7 +16,7 @@ pub fn card(ui: &mut Ui<'_>, title: Option<&str>, body: impl FnOnce(&mut Ui<'_>)
         .children(|ui| {
             if let Some(heading) = title {
                 ui.text(heading)
-                    .text_size(px("fs-section"))
+                    .text_size(px("fs-settings-section"))
                     .font_medium()
                     .text_color(colors.primary);
             }
@@ -39,10 +39,9 @@ pub fn row(ui: &mut Ui<'_>, label: &str, desc: Option<&str>, control: impl FnOnc
         .gap(layout.gutter)
         .items_center()
         .children(|ui| {
-            ui.column().fill().gap(3.0).children(|ui| {
+            ui.column().fill().gap(layout.tiny).children(|ui| {
                 ui.text(label)
                     .text_size(px("fs-body"))
-                    .font_medium()
                     .text_color(colors.primary);
                 if let Some(d) = desc {
                     ui.text(d)
@@ -58,7 +57,7 @@ pub fn row(ui: &mut Ui<'_>, label: &str, desc: Option<&str>, control: impl FnOnc
 pub fn toggle_row(ui: &mut Ui<'_>, label: &str, desc: &str, value: &mut bool) -> bool {
     let mut changed = false;
     row(ui, label, Some(desc), |ui| {
-        changed = ui.switch(value, "").changed();
+        changed = ui.switch(value, "").aria_label(label).changed();
     });
     changed
 }
@@ -99,7 +98,6 @@ pub fn segmented<'a>(ui: &mut Ui<'_>, items: &[(&'a str, &str)], current: &str) 
                     .children_with_response(|ui| {
                         ui.text(*label)
                             .text_size(px("fs-desc"))
-                            .font_medium()
                             .text_color(colors.secondary.mix(colors.primary, emphasis))
                             .no_shrink();
                     });
@@ -118,10 +116,10 @@ pub fn pill(ui: &mut Ui<'_>, text: &str, fg: Color, bg: Color) {
     ui.row()
         .px(8.0)
         .py(2.0)
-        .rounded(999.0)
+        .rounded(px("r-pill"))
         .bg(bg)
         .children(|ui| {
-            ui.text(text).text_size(11.5).text_color(fg).font_medium();
+            ui.text(text).text_size(px("fs-code")).text_color(fg);
         });
 }
 
@@ -138,7 +136,7 @@ pub fn kbd(ui: &mut Ui<'_>, keys: &[&str]) {
                 .children(|ui| {
                     ui.text(*key)
                         .mono()
-                        .text_size(11.5)
+                        .text_size(px("fs-code"))
                         .text_color(colors.secondary);
                 });
         }

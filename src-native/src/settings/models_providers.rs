@@ -1,4 +1,5 @@
-use cpui::{IconName, Ui};
+use crate::sidebar_icons::actions as icons;
+use cpui::Ui;
 use serde_json::Value;
 
 use super::{
@@ -23,7 +24,7 @@ pub(super) fn render(ui: &mut Ui<'_>, doc: &Value) -> Option<ProviderAction> {
         ui.row().py(layout.gutter).children(|ui| {
             ui.text("还没有自定义服务商，点击「添加自定义服务商」开始配置。")
                 .text_size(px("fs-desc"))
-                .text_color(colors.tertiary);
+                .text_color(colors.secondary);
         });
         return None;
     }
@@ -42,14 +43,13 @@ pub(super) fn render(ui: &mut Ui<'_>, doc: &Value) -> Option<ProviderAction> {
                     ui.row().gap(layout.small).items_center().children(|ui| {
                         ui.text(name)
                             .text_size(px("fs-body"))
-                            .font_medium()
                             .text_color(colors.primary)
                             .truncate();
                         if name != key {
                             ui.text(key)
                                 .mono()
-                                .text_size(12.0)
-                                .text_color(colors.tertiary);
+                                .text_size(px("fs-code"))
+                                .text_color(colors.secondary);
                         }
                     });
                     ui.row()
@@ -64,18 +64,18 @@ pub(super) fn render(ui: &mut Ui<'_>, doc: &Value) -> Option<ProviderAction> {
                             if !base_url.is_empty() {
                                 ui.text(base_url)
                                     .mono()
-                                    .text_size(12.0)
-                                    .text_color(colors.tertiary)
+                                    .text_size(px("fs-code"))
+                                    .text_color(colors.secondary)
                                     .truncate()
                                     .w_fill();
                             }
                         });
                 },
                 |ui| {
-                    if list_primitives::icon_action(ui, IconName::Edit, "编辑 Provider", false) {
+                    if list_primitives::icon_action(ui, icons::EDIT, "编辑 Provider", false) {
                         action = Some(ProviderAction::EditProvider(key.clone()));
                     }
-                    if list_primitives::icon_action(ui, IconName::Trash, "删除服务商", true) {
+                    if list_primitives::icon_action(ui, icons::TRASH, "删除服务商", true) {
                         action = Some(ProviderAction::DeleteProvider(key.clone()));
                     }
                 },
@@ -86,7 +86,7 @@ pub(super) fn render(ui: &mut Ui<'_>, doc: &Value) -> Option<ProviderAction> {
                 ui.row().p(layout.gutter).children(|ui| {
                     ui.text("还没有模型")
                         .text_size(px("fs-desc"))
-                        .text_color(colors.tertiary);
+                        .text_color(colors.secondary);
                 });
             } else if let Some(list) = models {
                 for (idx, m) in list.iter().enumerate() {

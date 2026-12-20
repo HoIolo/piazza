@@ -1,4 +1,5 @@
-use cpui::{IconName, Ui};
+use crate::sidebar_icons::actions as icons;
+use cpui::Ui;
 use serde_json::json;
 
 use super::{general::read_settings, list_primitives, memory_row, primitives};
@@ -65,7 +66,7 @@ pub(super) fn settings_card(
         {
             primitives::divider(ui);
             primitives::row(ui, "记忆存储目录", Some(root), |ui| {
-                if list_primitives::pill_button(ui, Some(IconName::FolderOpen), "打开目录", false)
+                if list_primitives::pill_button(ui, Some(icons::OPEN_FOLDER), "打开目录", false)
                 {
                     let _ = external::open_with("", root);
                 }

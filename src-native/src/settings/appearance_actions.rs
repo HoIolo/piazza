@@ -1,6 +1,7 @@
 use std::time::{Duration, Instant};
 
-use cpui::{IconName, Ui};
+use crate::sidebar_icons::actions as icons;
+use cpui::Ui;
 use serde_json::Value;
 
 use crate::{skin, skin_presets::Customization, skin_tokens::px};
@@ -25,24 +26,13 @@ pub(super) fn footer(
                 ui.request_repaint();
             }
             ui.spacer();
-            if ui
-                .button("复制主题")
-                .icon(IconName::Copy)
-                .outline()
-                .small()
-                .clicked()
-            {
+            if super::list_primitives::pill_button(ui, Some(icons::COPY), "复制主题", false) {
                 if let Ok(text) = serde_json::to_string_pretty(config) {
                     ui.copy_text(text);
                     *notice = Some(("已复制主题 JSON", Instant::now()));
                 }
             }
-            if ui
-                .button("从剪贴板导入")
-                .icon(IconName::Download)
-                .outline()
-                .small()
-                .clicked()
+            if super::list_primitives::pill_button(ui, Some(icons::DOWNLOAD), "从剪贴板导入", false)
             {
                 let parsed = ui
                     .clipboard_text()
@@ -57,12 +47,7 @@ pub(super) fn footer(
                 *notice = Some((message, Instant::now()));
             }
             if config != &Customization::default()
-                && ui
-                    .button("恢复默认")
-                    .icon(IconName::Undo)
-                    .outline()
-                    .small()
-                    .clicked()
+                && super::list_primitives::pill_button(ui, Some(icons::UNDO), "恢复默认", false)
             {
                 *config = Customization::default();
                 *notice = Some(("已恢复默认外观", Instant::now()));

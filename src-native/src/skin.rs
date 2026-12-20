@@ -18,8 +18,13 @@ pub struct Palette {
     pub agent_canvas: Color,
     pub agent_panel: Color,
     pub agent_accent: Color,
-    pub agent_honey: Color,
     pub agent_tint: Color,
+    pub agent_border: Color,
+    pub agent_scout: Color,
+    pub agent_scout_tint: Color,
+    pub agent_builder: Color,
+    #[allow(dead_code)]
+    pub agent_builder_tint: Color,
     pub canvas: Color,
     pub surface: Color,
     pub context_bar: Color,
@@ -87,25 +92,108 @@ fn build_palette(dark: bool) -> Palette {
         color("bg-canvas", dark),
         color("bg-surface", dark),
     );
-    let (oat, leaf_ink, primary, input) = (
-        color("agent-oat", dark),
-        color("agent-leaf-ink", dark),
-        color("text-primary", dark),
+    let custom_ink = crate::skin_custom::token("text-primary", dark).is_some();
+    let soft_light = !dark && !custom_ink;
+    let light_ink = if cfg!(windows) { color("text-primary", false) } else { Color::hex(0x424852) };
+    let (primary, input) = (
+        if soft_light {
+            light_ink
+        } else {
+            color("text-primary", dark)
+        },
         color("bg-input", dark),
     );
-    let agent_panel = surface.mix(oat, 0.39);
-    let agent_accent = leaf_ink.mix(primary, 0.11);
-    Palette {
-        sidebar,
-        sidebar_text: color("sidebar-text", dark),
-        sidebar_muted: color("sidebar-muted", dark),
-        sidebar_highlight: color("sidebar-row-highlight", dark),
-        agent_sidebar: sidebar.mix(oat, 0.43),
-        agent_canvas: canvas.mix(oat, 0.22),
+    let (
+        agent_sidebar,
+        agent_canvas,
         agent_panel,
         agent_accent,
-        agent_honey: color("agent-honey", dark),
-        agent_tint: agent_panel.mix(agent_accent, 0.11),
+        agent_tint,
+        agent_border,
+        agent_scout,
+        agent_scout_tint,
+        agent_builder,
+        agent_builder_tint,
+    ) = if dark {
+        let accent = Color::hex(0x9da2ff);
+        (
+            sidebar,
+            canvas,
+            surface,
+            accent,
+            accent.alpha(0.16),
+            color("border", true),
+            Color::hex(0x75cff8),
+            Color::hex(0x75cff8).alpha(0.14),
+            Color::hex(0xf799ac),
+            Color::hex(0xf799ac).alpha(0.14),
+        )
+    } else {
+        let accent = Color::hex(0x5c60cc);
+        (
+            sidebar,
+            canvas,
+            surface,
+            accent,
+            accent.alpha(0.09),
+            color("border", false),
+            Color::hex(0x2884b8),
+            Color::hex(0x2884b8).alpha(0.10),
+            Color::hex(0xcf5d74),
+            Color::hex(0xcf5d74).alpha(0.10),
+        )
+    };
+    let sidebar_text = if soft_light {
+        light_ink
+    } else {
+        color("sidebar-text", dark)
+    };
+    let sidebar_muted = if soft_light {
+        light_ink.alpha(0.56)
+    } else {
+        color("sidebar-muted", dark)
+    };
+    let secondary = if soft_light {
+        light_ink.alpha(0.76)
+    } else {
+        color("text-secondary", dark)
+    };
+    let tertiary = if soft_light {
+        light_ink.alpha(0.56)
+    } else {
+        color("text-tertiary", dark)
+    };
+    let activity = if soft_light {
+        light_ink.alpha(0.48)
+    } else {
+        color("text-activity", dark)
+    };
+    let send_btn = if soft_light && crate::skin_custom::token("send-btn", false).is_none() {
+        Color::hex(0x3a404a)
+    } else {
+        color("send-btn", dark)
+    };
+    let composer_primary =
+        if soft_light && crate::skin_custom::token("composer-primary", false).is_none() {
+            Color::hex(0x3a404a)
+        } else {
+            color("composer-primary", dark)
+        };
+    Palette {
+        sidebar,
+        sidebar_text,
+        sidebar_muted,
+        sidebar_highlight: color("sidebar-row-highlight", dark),
+        agent_sidebar,
+        agent_canvas,
+        agent_panel,
+        agent_accent,
+        agent_tint,
+        agent_border,
+        agent_scout,
+        agent_scout_tint,
+        agent_builder,
+        agent_builder_tint,
         canvas,
         surface,
         context_bar: color("bg-context-bar", dark),
@@ -133,17 +221,17 @@ fn build_palette(dark: bool) -> Palette {
         orange_access: color("orange-access", dark),
         badge_input_text: color("badge-input-text", dark),
         primary,
-        secondary: color("text-secondary", dark),
-        tertiary: color("text-tertiary", dark),
-        activity: color("text-activity", dark),
+        secondary,
+        tertiary,
+        activity,
         blue: color("blue-switch", dark),
         blue_link: color("blue-link", dark),
         diff_add: color("diff-add", dark),
         diff_del: color("diff-del", dark),
-        send_btn: color("send-btn", dark),
+        send_btn,
         send_btn_disabled: color("send-btn-disabled", dark),
         text_on_dark: color("text-on-dark", dark),
-        composer_primary: color("composer-primary", dark),
+        composer_primary,
         composer_primary_text: color("composer-primary-text", dark),
         slider_track: color("slider-track", dark),
         slider_tick: color("slider-tick", dark),

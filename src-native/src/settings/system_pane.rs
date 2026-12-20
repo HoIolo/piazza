@@ -24,7 +24,7 @@ impl SystemPane {
             primitives::row(
                 ui,
                 "运行时来源",
-                Some("Piazza 内置 Pi SDK、Node.js 与 Open Computer Use，无需另装"),
+                Some("Piazza 内置 Pi SDK、Node.js 与 Cua Driver，无需另装"),
                 |_| {},
             );
         });

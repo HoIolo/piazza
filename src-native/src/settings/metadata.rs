@@ -1,4 +1,4 @@
-use cpui::IconName;
+use crate::sidebar_icons::{Glyph, settings as icons};
 
 use super::section::Section;
 
@@ -6,7 +6,7 @@ pub struct Item {
     pub section: Section,
     pub label: &'static str,
     pub subtitle: &'static str,
-    pub icon: IconName,
+    pub icon: Glyph,
     keywords: &'static str,
 }
 
@@ -24,16 +24,23 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
             Item {
                 section: Section::Appearance,
                 label: "外观",
-                icon: IconName::Palette,
+                icon: icons::PALETTE,
                 subtitle: "切换明暗模式、个性化主题配色、强调色、对比度与对话字号",
                 keywords: "主题|浅色|深色|暗黑|配色|个性化|皮肤|强调色|对比度|护眼|catppuccin|tokyo|nord|gruvbox|字号|字体|theme|accent|font",
             },
             Item {
                 section: Section::Shortcuts,
                 label: "快捷键",
-                icon: IconName::Keyboard,
+                icon: icons::KEYBOARD,
                 subtitle: "Piazza 全局与聊天编辑快捷键一览",
                 keywords: "键盘|快捷键|命令面板|shortcut",
+            },
+            Item {
+                section: Section::Utilities,
+                label: "实用性功能",
+                icon: icons::TOOLS,
+                subtitle: "按需开启辅助功能，设置适用于所有项目",
+                keywords: "实用功能|实验性功能|rsi|经验|影子模式|编码|定位|修改|验证",
             },
         ],
     ),
@@ -43,42 +50,42 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
             Item {
                 section: Section::Models,
                 label: "模型与账号",
-                icon: IconName::Layers,
+                icon: icons::LAYERS,
                 subtitle: "连接厂商账号和 API Key，管理自定义服务商与模型",
                 keywords: "provider|api|key|模型|上下文|endpoint|baseurl",
             },
             Item {
                 section: Section::Instructions,
                 label: "全局指令",
-                icon: IconName::FileText,
+                icon: icons::DOCUMENT,
                 subtitle: "编辑全局 AGENTS.md，对所有项目的会话生效",
                 keywords: "agents.md|系统提示|规范|指令|prompt|instructions",
             },
             Item {
                 section: Section::Memory,
                 label: "记忆",
-                icon: IconName::Sparkle,
+                icon: icons::MEMORY,
                 subtitle: "管理全局与当前项目的长期记忆、后台自动提炼与 Dream 去重整理",
                 keywords: "memory|记忆|长期记忆|偏好|项目记忆|交接|handoff|自动提炼|dream|去重|整理|历史会话|session_search",
             },
             Item {
                 section: Section::Skills,
                 label: "技能",
-                icon: IconName::FolderOpen,
+                icon: icons::FOLDER,
                 subtitle: "浏览、创建和编辑全局与项目级 SKILL.md 技能",
                 keywords: "skill|技能|skill.md|能力",
             },
             Item {
                 section: Section::Mcp,
                 label: "MCP 服务器",
-                icon: IconName::Server,
+                icon: icons::SERVER,
                 subtitle: "管理全局 mcp.json 中的外部工具与服务连接",
                 keywords: "mcp|stdio|http|sse|工具|服务器",
             },
             Item {
                 section: Section::Packages,
                 label: "扩展与包",
-                icon: IconName::Package,
+                icon: icons::PACKAGE,
                 subtitle: "查看本地扩展脚本并管理 settings.json 中的扩展包",
                 keywords: "扩展|插件|包|npm|git|package|extension",
             },
@@ -90,14 +97,14 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
             Item {
                 section: Section::System,
                 label: "运行时与系统",
-                icon: IconName::Monitor,
+                icon: icons::MONITOR,
                 subtitle: "内置 Pi SDK、网络代理、执行容错与配置数据目录",
                 keywords: "pi|路径|运行时|代理|proxy|http|配置目录|数据|压缩|上下文|重试|图片|桌面控制|computer use|ocu|录屏|辅助功能|光标",
             },
             Item {
                 section: Section::About,
                 label: "关于",
-                icon: IconName::Info,
+                icon: icons::INFO,
                 subtitle: "版本号与自动更新",
                 keywords: "版本|更新|升级|about|version|update",
             },
@@ -121,6 +128,8 @@ mod tests {
     fn searches_settings_by_the_actual_control_keywords() {
         for (query, section) in [
             ("代理", Section::System),
+            ("rsi", Section::Utilities),
+            ("影子模式", Section::Utilities),
             ("tokyo", Section::Appearance),
             ("endpoint", Section::Models),
         ] {

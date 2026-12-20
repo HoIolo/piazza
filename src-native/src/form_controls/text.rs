@@ -1,4 +1,5 @@
-use cpui::{CursorIcon, IconName, Response, Sizing, Ui};
+use crate::sidebar_icons::{Glyph, actions as icons};
+use cpui::{CursorIcon, Response, Sizing, Ui};
 
 use super::{
     FOCUS_RING_W, FieldChrome, HEIGHT_COMPACT, HEIGHT_DEFAULT,
@@ -30,7 +31,7 @@ pub fn search_input<'u, 'a, 'v>(
 ) -> TextField<'u, 'a, 'v> {
     text_input(ui, value)
         .placeholder(placeholder)
-        .icon(IconName::Search)
+        .icon(icons::SEARCH)
         .clearable()
         .compact()
 }
@@ -64,7 +65,7 @@ impl<'v> TextField<'_, '_, 'v> {
         self.opts.disabled = disabled;
         self
     }
-    pub fn icon(mut self, icon: IconName) -> Self {
+    pub fn icon(mut self, icon: Glyph) -> Self {
         self.opts.icon = Some(icon);
         self
     }
@@ -112,7 +113,7 @@ impl<'v> TextField<'_, '_, 'v> {
             .children_with_response(|ui| {
                 let revealed = show_reveal && ui.local("fc-pwd-reveal", || false);
                 if let Some(icon) = o.icon {
-                    ui.icon(icon).size(14).text_color(colors.tertiary).passive();
+                    icon.show(ui, colors.tertiary);
                 }
                 let resp = bare_input(ui, self.value, o, revealed);
                 let trailing = trailing_buttons(

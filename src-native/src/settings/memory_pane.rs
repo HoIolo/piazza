@@ -1,4 +1,5 @@
-use cpui::{IconName, Ui};
+use crate::sidebar_icons::actions as icons;
+use cpui::Ui;
 
 use super::{
     list_primitives,
@@ -70,7 +71,7 @@ impl MemoryPane {
                             Some(240.0),
                         );
                     });
-                if list_primitives::pill_button(ui, Some(IconName::Plus), "新建记忆", false) {
+                if list_primitives::pill_button(ui, Some(icons::PLUS), "新建记忆", false) {
                     self.dialog.open_new(ui, &scope_cur, cwd.is_some());
                 }
             });

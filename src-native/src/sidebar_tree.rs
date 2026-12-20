@@ -2,7 +2,14 @@ use cpui::Ui;
 
 use crate::{app::Piazza, sidebar_rows, sidebar_tree_parts, skin};
 
+pub(crate) mod drag;
+mod feedback;
+pub(crate) mod order;
+#[cfg(test)]
+mod tests;
+
 pub enum TreeAction {
+    Move(drag::Move),
     Switch(String, Option<String>, String),
     ToggleCollapse(String),
     ToggleMore(String, usize),
@@ -15,32 +22,24 @@ pub enum TreeAction {
 pub fn render(app: &mut Piazza, ui: &mut Ui<'_>) -> Option<TreeAction> {
     let layout = skin::layout();
     let colors = skin::palette(ui.theme().is_dark());
-    let busy = app.chat.busy();
-    let has_request = !app.chat.requests.is_empty();
     let mut action = None;
     let mut add_project = false;
     let mut retry_projects = false;
 
-    let mut order: Vec<usize> = (0..app.projects.groups.len())
-        .filter(|&i| {
-            !app.sidebar
-                .hidden_projects
-                .contains(&app.projects.groups[i].cwd)
-        })
-        .collect();
-    order.sort_by_key(|&i| {
-        !app.sidebar
-            .pinned_projects
-            .contains(&app.projects.groups[i].cwd)
-    });
+    app.sidebar.drag.begin(ui);
+    let order = app
+        .sidebar
+        .order
+        .projects(&app.projects.groups, &app.sidebar.hidden_projects);
 
-    ui.scroll()
+    let (_, scroll) = ui
+        .scroll()
         .fill()
         .pl(layout.small)
         .pr(layout.tiny)
         .pb(layout.gutter)
         .gap(0.0)
-        .children(|ui| {
+        .children_with_response(|ui| {
             add_project = sidebar_tree_parts::group_header(&mut app.sidebar, ui);
             if !app.sidebar.projects_open {
                 return;
@@ -57,95 +56,101 @@ pub fn render(app: &mut Piazza, ui: &mut Ui<'_>) -> Option<TreeAction> {
                 });
             }
             for idx in order {
-                let group = &app.projects.groups[idx];
-                let collapsed = app.sidebar.collapsed.contains(&group.cwd);
-                let pinned = app.sidebar.pinned_projects.contains(&group.cwd);
-                ui.key(&group.cwd, |ui| {
-                    ui.column()
-                        .w_fill()
-                        .pb(if collapsed { 0.0 } else { layout.small })
-                        .children(|ui| {
-                            if let Some(a) = sidebar_rows::project_row(
-                                &mut app.sidebar,
-                                ui,
-                                &group.cwd,
-                                &group.name,
-                                collapsed,
-                                pinned,
-                            ) {
-                                action = Some(a);
-                            }
-                            if !collapsed && !group.sessions.is_empty() {
-                                let mut items: Vec<_> = group.sessions.iter().collect();
-                                items.sort_by_key(|s| {
-                                    !app.sidebar.pinned_sessions.contains(&s.path)
-                                });
-                                let total = items.len();
-                                let limit = app.sidebar.visible_limit(&group.cwd);
-                                ui.column()
-                                    .pl(layout.nav_indent - layout.small)
-                                    .pt(1.0)
-                                    .gap(1.0)
-                                    .w_fill()
-                                    .children(|ui| {
-                                        for session in items.into_iter().take(limit) {
-                                            ui.key(&session.path, |ui| {
-                                                let selected = !app.workbench.open
-                                                    && app
-                                                        .chat
-                                                        .matches(&group.cwd, Some(&session.path));
-                                                let s_pin = app
-                                                    .sidebar
-                                                    .pinned_sessions
-                                                    .contains(&session.path);
-                                                if let Some(a) = sidebar_rows::session_row(
-                                                    &mut app.sidebar,
-                                                    ui,
-                                                    &group.cwd,
-                                                    &session.path,
-                                                    &session.title,
-                                                    selected,
-                                                    s_pin,
-                                                    selected && busy,
-                                                    selected && has_request,
-                                                ) {
-                                                    action = Some(a);
-                                                }
-                                            });
-                                        }
-                                        if total > crate::sidebar_state::PAGE_SIZE {
-                                            let label = if total > limit {
-                                                "展开显示"
-                                            } else {
-                                                "收起"
-                                            };
-                                            if sidebar_tree_parts::more_button(
-                                                &mut app.sidebar,
-                                                ui,
-                                                &group.cwd,
-                                                label,
-                                            ) {
-                                                action = Some(TreeAction::ToggleMore(
-                                                    group.cwd.clone(),
-                                                    total,
-                                                ));
-                                            }
-                                        }
-                                    });
-                            }
-                        });
-                });
+                let key = app.projects.groups[idx].cwd.clone();
+                action = ui.key(&key, |ui| project(app, ui, idx)).or(action.take());
             }
             if let Some(error) = &app.projects.error {
                 ui.text(error).text_sm().text_color(colors.tertiary);
                 retry_projects = ui.button("重新读取项目").ghost().small().clicked();
             }
         });
-    if add_project && !busy {
+    if add_project {
         app.choose_project(ui);
     }
     if retry_projects {
         app.projects.refresh(&ui.waker());
+    }
+    app.sidebar.drag.finish(ui, &scroll, action)
+}
+
+fn project(app: &mut Piazza, ui: &mut Ui<'_>, idx: usize) -> Option<TreeAction> {
+    let layout = skin::layout();
+    let mut action = None;
+    let key = &app.projects.groups[idx].cwd;
+    let pinned = app.sidebar.order.pinned_projects.contains(key);
+    let opacity = app.sidebar.drag.opacity(ui, key, true);
+    let column = ui.column().w_fill().gap(0.0).opacity(opacity);
+    let (_, block) = column.children_with_response(|ui| {
+        let group = &app.projects.groups[idx];
+        let cwd = &group.cwd;
+        let collapsed = app.sidebar.collapsed.contains(cwd);
+        let running = collapsed && app.bg_chats.project_running(&app.chat, cwd);
+        action = sidebar_rows::project_row(
+            &mut app.sidebar,
+            ui,
+            cwd,
+            &group.name,
+            collapsed,
+            pinned,
+            running,
+        );
+        if group.sessions.is_empty() {
+            return;
+        }
+        let fade = ui.animate("sessions-opacity", f32::from(!collapsed));
+        ui.reveal_height("sessions", !collapsed, crate::chat_ui::motion::ease, |ui| {
+            ui.column()
+                .opacity(fade)
+                .pb(layout.small)
+                .pl(layout.nav_indent - layout.small)
+                .pt(1.0)
+                .gap(1.0)
+                .w_fill()
+                .children(|ui| {
+                    action = sessions(app, ui, idx).or(action.take());
+                });
+        });
+    });
+    let cwd = &app.projects.groups[idx].cwd;
+    app.sidebar.drag.target(None, cwd, pinned, block.rect());
+    action
+}
+
+fn sessions(app: &mut Piazza, ui: &mut Ui<'_>, idx: usize) -> Option<TreeAction> {
+    let group = &app.projects.groups[idx];
+    let cwd = &group.cwd;
+    let total = group.sessions.len();
+    let limit = app.sidebar.visible_limit(cwd);
+    let mut action = None;
+    for session in app.sidebar.order.visible(group, limit) {
+        ui.key(&session.path, |ui| {
+            let current = app.chat.matches(cwd, Some(&session.path));
+            let pinned = app.sidebar.order.pinned_sessions.contains(&session.path);
+            let bg = app.bg_chats.status_for(cwd, &session.path);
+            if let Some(next) = sidebar_rows::session_row(
+                &mut app.sidebar,
+                ui,
+                cwd,
+                &session.path,
+                &session.title,
+                current && !app.workbench.open,
+                pinned,
+                (current && (app.chat.busy() || app.chat.ui.compacting)) || bg.running,
+                (current && !app.chat.requests.is_empty()) || bg.waiting_input,
+            ) {
+                action = Some(next);
+            }
+        });
+    }
+    if total > crate::sidebar_state::PAGE_SIZE {
+        let label = if total > limit {
+            "展开显示"
+        } else {
+            "收起"
+        };
+        if sidebar_tree_parts::more_button(&mut app.sidebar, ui, cwd, label) {
+            action = Some(TreeAction::ToggleMore(cwd.clone(), total));
+        }
     }
     action
 }

@@ -104,7 +104,7 @@ fn paint_swatch(
                 Stroke::Line(9.5, 13.2, 11.8, 15.5),
                 Stroke::Line(11.8, 15.5, 16.6, 10.7),
             ];
-            p.strokes(&lines, 1.6, fg);
+            p.strokes(&lines, 1.2, fg);
         }
     } else {
         paint_conic_disc(p, 13.0, 13.0, 10.5, border);

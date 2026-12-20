@@ -1,4 +1,5 @@
-use cpui::{IconName, Ui};
+use crate::sidebar_icons::actions as icons;
+use cpui::Ui;
 use serde_json::Value;
 
 use super::{
@@ -23,6 +24,11 @@ pub(super) struct ModelsPane {
 }
 
 impl ModelsPane {
+    #[cfg(test)]
+    pub(super) fn preview_providers(&mut self) {
+        self.tab = 2;
+    }
+
     pub(super) fn ui(&mut self, ui: &mut Ui<'_>) -> bool {
         let cur = ["oauth", "api_key", "custom"][self.tab.min(2)];
         ui.column().w_fill().gap(px("sp-4")).children(|ui| {
@@ -68,11 +74,11 @@ impl ModelsPane {
                     .map_or_else(|| "models.json".into(), |p| p.display().to_string());
                 ui.text(format!("配置文件：{path}"))
                     .mono()
-                    .text_size(12.0)
-                    .text_color(colors.tertiary)
+                    .text_size(px("fs-code"))
+                    .text_color(colors.secondary)
                     .truncate()
                     .w_fill();
-                if list_primitives::pill_button(ui, Some(IconName::Plus), "添加自定义服务商", false)
+                if list_primitives::pill_button(ui, Some(icons::PLUS), "添加自定义服务商", false)
                 {
                     self.provider_dialog.open_new(ui);
                 }

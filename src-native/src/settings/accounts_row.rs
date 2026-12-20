@@ -1,4 +1,5 @@
-use cpui::{IconName, Ui};
+use crate::sidebar_icons::actions as icons;
+use cpui::Ui;
 use serde_json::{Value, json};
 
 use super::{accounts_rpc::Provider, list_primitives};
@@ -31,9 +32,9 @@ pub(super) fn provider_row(
         "配置 Key"
     };
     let icon = if access == "oauth" {
-        IconName::User
+        icons::USER
     } else {
-        IconName::Key
+        icons::KEY
     };
     let mut cmd = None;
     ui.key(&provider.id, |ui| {
@@ -46,7 +47,6 @@ pub(super) fn provider_row(
                     .children(|ui| {
                         ui.text(&provider.name)
                             .text_size(px("fs-body"))
-                            .font_medium()
                             .text_color(colors.primary);
                         if stored {
                             list_primitives::connected_badge(ui, badge);

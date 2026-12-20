@@ -24,7 +24,12 @@ pub fn token(name: &str, dark: bool) -> Option<Color> {
 
 fn build(dark: bool, config: &Customization) -> Tokens {
     let preset = find(&config.preset).palette(dark);
-    let ink = color(config.custom_ink.as_deref().unwrap_or(&preset.ink));
+    let preset_ink = if !dark && config.preset == "default" {
+        "#424852"
+    } else {
+        &preset.ink
+    };
+    let ink = color(config.custom_ink.as_deref().unwrap_or(preset_ink));
     let surface = color(config.custom_surface.as_deref().unwrap_or(&preset.surface));
     let accent = color(config.accent.as_deref().unwrap_or(&preset.accent));
     let sidebar = if config.custom_surface.is_some() {

@@ -1,10 +1,11 @@
-use cpui::{CursorIcon, IconName, Ui};
+use crate::sidebar_icons::Glyph;
+use cpui::{CursorIcon, Ui};
 
 pub use super::list_badges::{badge, connected_badge, empty_state, tag_chip};
 use crate::{form_controls, skin, skin_tokens::px};
 
 /// Exact React `<Pill>` button: 28px tall capsule with subtle border & hover fill.
-pub fn pill_button(ui: &mut Ui<'_>, icon: Option<IconName>, label: &str, disabled: bool) -> bool {
+pub fn pill_button(ui: &mut Ui<'_>, icon: Option<Glyph>, label: &str, disabled: bool) -> bool {
     let colors = skin::palette(ui.theme().is_dark());
     let fg = if disabled {
         colors.tertiary
@@ -24,8 +25,8 @@ pub fn pill_button(ui: &mut Ui<'_>, icon: Option<IconName>, label: &str, disable
         .when(!disabled, |r| r.hover(|s| s.bg(colors.hover)))
         .disabled(disabled)
         .children_with_response(|ui| {
-            if let Some(name) = icon {
-                ui.icon(name).size(13).text_color(fg).passive();
+            if let Some(glyph) = icon {
+                glyph.show(ui, fg);
             }
             ui.text(label)
                 .text_size(px("fs-desc"))
@@ -39,7 +40,7 @@ pub fn pill_button(ui: &mut Ui<'_>, icon: Option<IconName>, label: &str, disable
 }
 
 /// Exact React `.iconBtn`: 28×28 icon button with danger hover tint.
-pub fn icon_action(ui: &mut Ui<'_>, icon: IconName, label: &str, danger: bool) -> bool {
+pub fn icon_action(ui: &mut Ui<'_>, icon: Glyph, label: &str, danger: bool) -> bool {
     let colors = skin::palette(ui.theme().is_dark());
     let hovered = ui.local(("cap-icon", label), || false);
     let fg = if hovered && danger {
@@ -57,7 +58,7 @@ pub fn icon_action(ui: &mut Ui<'_>, icon: IconName, label: &str, danger: bool) -
         .as_button(label, None)
         .hover(|s| s.bg(colors.hover))
         .children_with_response(|ui| {
-            ui.icon(icon).size(14).text_color(fg).passive();
+            icon.show(ui, fg);
         });
     ui.local_mut(("cap-icon", label), || false, |h| *h = btn.hovered());
     if btn.hovered() {

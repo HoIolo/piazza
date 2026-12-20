@@ -1,6 +1,6 @@
 use cpui::{Color, CursorIcon, IconName, Rect, Sizing, Ui};
 
-use crate::{codex_icons, skin};
+use crate::{codex_icons, sidebar_icons as icons, skin};
 
 pub fn action_btn(
     ui: &mut Ui<'_>,
@@ -31,17 +31,15 @@ pub fn action_btn(
 }
 
 pub fn compose_action(ui: &mut Ui<'_>) -> cpui::Response {
-    action_btn(ui, false, |ui, fg| codex_icons::compose(ui, 16.0, fg))
+    action_btn(ui, false, |ui, fg| icons::COMPOSE.show(ui, fg))
 }
 
 pub fn more_action(ui: &mut Ui<'_>, open: bool) -> cpui::Response {
     action_btn(ui, open, |ui, fg| codex_icons::more(ui, 18.0, fg))
 }
 
-pub fn icon_action(ui: &mut Ui<'_>, icon: IconName, size: f32) -> cpui::Response {
-    action_btn(ui, false, |ui, fg| {
-        ui.icon(icon).size(size).text_color(fg).passive();
-    })
+pub fn pin_action(ui: &mut Ui<'_>) -> cpui::Response {
+    action_btn(ui, false, |ui, fg| icons::PIN.show(ui, fg))
 }
 
 pub fn menu_item(

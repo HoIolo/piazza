@@ -57,19 +57,18 @@ impl FieldChrome {
     }
 }
 
-/// Standard form field container: 13px medium label + control + optional 12px tertiary hint.
+/// Match field labels to their inputs and use the description style for hints.
 pub fn field(ui: &mut Ui<'_>, label: &str, hint: Option<&str>, control: impl FnOnce(&mut Ui<'_>)) {
     let colors = skin::palette(ui.theme().is_dark());
     ui.column().w_fill().gap(6.0).children(|ui| {
         ui.text(label)
-            .text_size(px("fs-desc"))
-            .font_medium()
+            .text_size(px("fs-body"))
             .text_color(colors.primary);
         control(ui);
         if let Some(h) = hint {
             ui.text(h)
-                .text_size(px("fs-code"))
-                .text_color(colors.tertiary)
+                .text_size(px("fs-desc"))
+                .text_color(colors.secondary)
                 .w_fill();
         }
     });
@@ -80,8 +79,7 @@ pub fn inline_field(ui: &mut Ui<'_>, label: &str, control: impl FnOnce(&mut Ui<'
     let colors = skin::palette(ui.theme().is_dark());
     ui.row().w_fill().items_center().children(|ui| {
         ui.text(label)
-            .text_size(px("fs-desc"))
-            .font_medium()
+            .text_size(px("fs-body"))
             .text_color(colors.primary);
         ui.spacer();
         control(ui);
@@ -113,8 +111,8 @@ pub fn footer(ui: &mut Ui<'_>, error: Option<&str>, confirm: &str) -> Option<boo
         .justify_end()
         .gap(layout.small)
         .children(|ui| {
-            let cancel = ui.button("取消").outline().small().clicked();
-            let save = ui.button(confirm).primary().small().clicked();
+            let cancel = ui.button("取消").outline().clicked();
+            let save = ui.button(confirm).primary().clicked();
             save.then_some(true).or(cancel.then_some(false))
         })
 }

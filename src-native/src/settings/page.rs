@@ -58,11 +58,14 @@ impl Settings {
                                     .panes
                                     .content(ui, self.section, &self.cwd, &mut self.error)
                                 {
-                                    if matches!(self.section, Section::Appearance | Section::System)
-                                    {
+                                    let live = matches!(
+                                        self.section,
+                                        Section::Appearance | Section::Utilities
+                                    );
+                                    if live || self.section == Section::System {
                                         self.saved_at = Some(now);
                                     }
-                                    self.runtime_change |= self.section != Section::Appearance;
+                                    self.runtime_change |= !live;
                                 }
                             });
                     });
