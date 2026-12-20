@@ -1,0 +1,9 @@
+{
+  "name": "piazza-replay",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "quickjs-emscripten": "0.31.0"
+  }
+}
