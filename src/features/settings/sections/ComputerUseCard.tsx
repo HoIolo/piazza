@@ -41,7 +41,7 @@ function PermissionRow({
   )
 }
 
-/** 内置 Open Computer Use 开关与系统权限状态卡片 */
+/** 内置 Cua Driver 开关与系统权限状态卡片 */
 export function ComputerUseCard({ settings }: SectionProps) {
   const { read, update, saving } = settings
   const enabled = read('computerUse.enabled', true)
@@ -80,10 +80,10 @@ export function ComputerUseCard({ settings }: SectionProps) {
   }
 
   return (
-    <Card title="内置桌面控制（Open Computer Use）">
+    <Card title="内置桌面控制（Cua Driver）">
       <Row
         title="启用内置桌面控制"
-        description="开箱内置 MCP 工具集，可在后台操作桌面应用并在右上角显示实时预览"
+        description="支持批量操作和界面验证，在右上角预览受控窗口，部分应用需要前台操作"
         control={
           <Toggle checked={enabled} onChange={(v) => updateAndReconnect('computerUse.enabled', v)} />
         }

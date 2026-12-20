@@ -49,7 +49,7 @@ Piazza 把 [pi](https://github.com/earendil-works/pi) 装进一个 Codex 风格�
 - 技能、提示词模板、MCP、扩展包、`AGENTS.md` 指令文档全部可视化增删改
 - 模型配置可视化：provider / model / 上下文窗口（200K、400K、1M 或自定义）；写前备份、原子落盘，保留手写字段与键顺序
 - 主题预设与自定义配色，浅色/深色同步切换
-- 电脑操控：内置 Open Computer Use，agent 操作桌面时用浮窗实时预览受控窗口（需要辅助功能与屏幕录制权限）
+- 电脑操控：内置 Cua Driver，agent 操作桌面时用浮窗实时预览受控窗口（需要辅助功能与屏幕录制权限）
 - 自动更新（签名校验）；首次启动可从 `~/.pi/agent` 导入既有配置
 
 ## 安装
@@ -203,7 +203,7 @@ cargo clippy --manifest-path src-tauri/Cargo.toml -- -D warnings
 - [pi](https://github.com/earendil-works/pi) —— agent 运行时、RPC 协议与会话格式都来自这里（MIT）
 - Codex 桌面版 —— 交互与视觉的参考对象。Piazza 与 OpenAI 无关，也不是官方产品
 - [Tauri](https://tauri.app)、[React](https://react.dev)、[xterm.js](https://xtermjs.org)
-- [open-computer-use](https://www.npmjs.com/package/open-computer-use) —— 桌面操控与窗口预览
+- [Cua Driver](https://github.com/trycua/cua/tree/main/libs/cua-driver) —— 桌面操控与窗口预览
 
 ## License
 

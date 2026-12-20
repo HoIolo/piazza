@@ -211,6 +211,10 @@ impl RpcState {
                 "PIAZZA_OCU_VISUAL_CURSOR",
                 if ocu_cursor { "1" } else { "0" },
             );
+            #[cfg(windows)]
+            if let Ok(settings) = crate::config::settings_path() {
+                command.env("PIAZZA_CUA_CURSOR_SETTINGS", settings);
+            }
             if let Ok(ocu_dir) = crate::computer_use::resolve_runtime_dir(&app) {
                 command.env("PIAZZA_OCU_RUNTIME_DIR", ocu_dir);
             }

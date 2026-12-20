@@ -24,14 +24,15 @@ use windows_sys::Win32::System::Threading::{
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     AllowSetForegroundWindow, BringWindowToTop, CreateWindowExW, DefWindowProcW, DestroyWindow,
-    DispatchMessageW, EnumWindows, GetMessageW, GetWindow, GetWindowTextLengthW, GetWindowTextW,
-    GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible, KillTimer, LoadCursorW,
-    PostMessageW, PostQuitMessage, RegisterClassExW, SetCursor, SetForegroundWindow, SetTimer,
-    SetWindowPos, ShowWindow, TranslateMessage, ASFW_ANY, GW_HWNDPREV, HWND_MESSAGE, HWND_TOP,
-    HWND_TOPMOST, IDC_HAND, MA_NOACTIVATE, MSG, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER,
-    SWP_NOSIZE, SWP_SHOWWINDOW, SW_HIDE, SW_RESTORE, SW_SHOWNOACTIVATE, WM_APP, WM_LBUTTONDOWN,
-    WM_MOUSEACTIVATE, WM_SETCURSOR, WM_TIMER, WNDCLASSEXW, WS_EX_LAYERED, WS_EX_NOACTIVATE,
-    WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
+    DispatchMessageW, EnumWindows, GetMessageW, GetWindow, GetWindowLongPtrW, GetWindowTextLengthW,
+    GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible, KillTimer,
+    LoadCursorW, PostMessageW, PostQuitMessage, RegisterClassExW, SetCursor, SetForegroundWindow,
+    SetTimer, SetWindowPos, ShowWindow, TranslateMessage, ASFW_ANY, GWL_EXSTYLE, GW_HWNDPREV,
+    HWND_MESSAGE, HWND_NOTOPMOST, HWND_TOP, HWND_TOPMOST, IDC_HAND, MA_NOACTIVATE, MSG,
+    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_SHOWWINDOW, SW_HIDE, SW_RESTORE,
+    SW_SHOWNOACTIVATE, WM_APP, WM_LBUTTONDOWN, WM_MOUSEACTIVATE, WM_SETCURSOR, WM_TIMER,
+    WNDCLASSEXW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
+    WS_EX_TRANSPARENT, WS_POPUP,
 };
 
 use crate::computer_use_win_gfx::{
@@ -120,6 +121,9 @@ struct VirtualCursor {
     hwnd: HWND,
     enabled: bool,
     visible: bool,
+    target_wid: Option<u32>,
+    global: bool,
+    is_topmost: bool,
     curr_x: f32,
     curr_y: f32,
     start_x: f32,
@@ -141,6 +145,9 @@ impl VirtualCursor {
             hwnd,
             enabled: true,
             visible: false,
+            target_wid: None,
+            global: false,
+            is_topmost: false,
             curr_x: 0.0,
             curr_y: 0.0,
             start_x: 0.0,
@@ -156,8 +163,15 @@ impl VirtualCursor {
         }
     }
 
+    fn attached_hwnd(&self, wid: u32) -> Option<HWND> {
+        (self.visible && !self.global && self.target_wid == Some(wid) && !self.hwnd.is_null())
+            .then_some(self.hwnd)
+    }
+
     fn hide_now(&mut self) {
         self.visible = false;
+        self.target_wid = None;
+        self.global = false;
         self.fade_started = None;
         self.ripple_started = None;
         self.opacity = 0.0;
@@ -165,33 +179,46 @@ impl VirtualCursor {
         if !self.hwnd.is_null() {
             unsafe {
                 ShowWindow(self.hwnd, SW_HIDE);
+                if self.is_topmost {
+                    SetWindowPos(
+                        self.hwnd,
+                        HWND_NOTOPMOST,
+                        0,
+                        0,
+                        0,
+                        0,
+                        SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_NOOWNERZORDER,
+                    );
+                    self.is_topmost = false;
+                }
             }
         }
     }
 
-    fn move_to(&mut self, x: f32, y: f32, trigger_ripple: bool) {
+    /// 更新虚拟光标位置。默认跟随被控应用窗口层级，仅在 `global == true` 时置顶为全局光标。
+    /// 返回是否需要由调用方在锚定目标窗口 Z 序时一并 `SWP_SHOWWINDOW` 显示。
+    fn move_to(
+        &mut self,
+        x: f32,
+        y: f32,
+        trigger_ripple: bool,
+        target_wid: Option<u32>,
+        global: bool,
+    ) -> bool {
         if !self.enabled || self.hwnd.is_null() {
-            return;
+            return false;
         }
         let now = Instant::now();
-        if !self.visible {
+        let was_visible = self.visible;
+        let switched_target =
+            was_visible && (self.target_wid != target_wid || self.global != global);
+        self.target_wid = target_wid;
+        self.global = global;
+        if !was_visible || switched_target {
             self.curr_x = x;
             self.curr_y = y;
             self.start_x = x;
             self.start_y = y;
-            self.visible = true;
-            unsafe {
-                ShowWindow(self.hwnd, SW_SHOWNOACTIVATE);
-                SetWindowPos(
-                    self.hwnd,
-                    HWND_TOPMOST,
-                    0,
-                    0,
-                    0,
-                    0,
-                    SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW,
-                );
-            }
         } else {
             self.start_x = self.curr_x;
             self.start_y = self.curr_y;
@@ -206,6 +233,66 @@ impl VirtualCursor {
         }
         self.fade_started = None;
         self.opacity = 1.0;
+        self.visible = true;
+        render_cursor_layered(
+            self.hwnd,
+            self.curr_x.round() as i32,
+            self.curr_y.round() as i32,
+            if trigger_ripple { 0.01 } else { 0.0 },
+            self.opacity,
+        );
+        self.dirty = false;
+        if global {
+            unsafe {
+                SetWindowPos(
+                    self.hwnd,
+                    HWND_TOPMOST,
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOACTIVATE
+                        | SWP_NOMOVE
+                        | SWP_NOSIZE
+                        | SWP_NOOWNERZORDER
+                        | SWP_SHOWWINDOW,
+                );
+            }
+            self.is_topmost = true;
+            return false;
+        }
+        if self.is_topmost {
+            unsafe {
+                SetWindowPos(
+                    self.hwnd,
+                    HWND_NOTOPMOST,
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_NOOWNERZORDER,
+                );
+            }
+            self.is_topmost = false;
+        }
+        !was_visible
+    }
+
+    fn shift_for_window(&mut self, wid: u32, dx: f32, dy: f32, bounds: RECT) {
+        if !self.visible || self.global || self.target_wid != Some(wid) {
+            return;
+        }
+        if dx == 0.0 && dy == 0.0 {
+            return;
+        }
+        self.curr_x += dx;
+        self.curr_y += dy;
+        self.start_x += dx;
+        self.start_y += dy;
+        self.target_x =
+            (self.target_x + dx).clamp(bounds.left as f32 + 2.0, bounds.right as f32 - 2.0);
+        self.target_y =
+            (self.target_y + dy).clamp(bounds.top as f32 + 2.0, bounds.bottom as f32 - 2.0);
         self.dirty = true;
     }
 
@@ -375,7 +462,7 @@ fn run_win_overlay_thread(
         return;
     }
 
-    let cursor_hwnd = create_layered_window(hinstance, CLS_CURSOR, true, true);
+    let cursor_hwnd = create_layered_window(hinstance, CLS_CURSOR, true, false);
     let state = WinThreadState {
         cmd_rx,
         emit,
@@ -531,6 +618,10 @@ impl WinThreadState {
             .get("visualCursor")
             .and_then(|v| v.as_bool())
             .unwrap_or(true);
+        let global_control = cmd
+            .get("globalControl")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
         self.cursor.enabled = visual_cursor;
         if !visual_cursor {
             self.cursor.hide_now();
@@ -605,11 +696,23 @@ impl WinThreadState {
 
         let pulse = self.pulse_alpha();
         let target_visible = is_target_visible(found.hwnd);
+        let attached_cursor = self.cursor.attached_hwnd(wid);
         if let Some(entry) = self.watched.get_mut(&wid) {
             if target_visible {
-                sync_overlay_geometry(entry, bounds, pulse, true);
+                sync_overlay_geometry(
+                    entry,
+                    bounds,
+                    pulse,
+                    true,
+                    attached_cursor,
+                    false,
+                    &mut self.cursor.is_topmost,
+                );
             } else {
                 hide_entry(entry);
+                if self.cursor.target_wid == Some(wid) && !global_control {
+                    self.cursor.hide_now();
+                }
             }
         }
 
@@ -628,12 +731,30 @@ impl WinThreadState {
             }));
         }
 
-        if active && visual_cursor && target_visible {
-            self.update_cursor_for_action(bounds, cmd.get("coords"));
+        if active && visual_cursor && (target_visible || global_control) {
+            let show_cursor =
+                self.update_cursor_for_action(wid, bounds, cmd.get("coords"), global_control);
+            if !global_control && target_visible {
+                let cursor_hwnd = self.cursor.attached_hwnd(wid);
+                if let Some(entry) = self.watched.get(&wid) {
+                    sync_overlay_zorder(
+                        entry,
+                        cursor_hwnd,
+                        show_cursor,
+                        &mut self.cursor.is_topmost,
+                    );
+                }
+            }
         }
     }
 
-    fn update_cursor_for_action(&mut self, bounds: RECT, coords: Option<&Value>) {
+    fn update_cursor_for_action(
+        &mut self,
+        wid: u32,
+        bounds: RECT,
+        coords: Option<&Value>,
+        global_control: bool,
+    ) -> bool {
         let bw = (bounds.right - bounds.left).max(1) as f32;
         let bh = (bounds.bottom - bounds.top).max(1) as f32;
         if let Some(c) = coords.and_then(|v| v.as_object()) {
@@ -648,15 +769,21 @@ impl WinThreadState {
                 .and_then(|v| v.as_f64())
                 .map(|v| v as f32);
             if let (Some(x), Some(y)) = (rx, ry) {
-                let (sx, sy) = resolve_screen_point(bounds, x, y);
-                self.cursor.move_to(sx, sy, true);
-                return;
+                let (sx, sy) = match c.get("space").and_then(Value::as_str) {
+                    Some("screen") => (x, y),
+                    Some("window") => (bounds.left as f32 + x, bounds.top as f32 + y),
+                    _ => resolve_screen_point(bounds, x, y),
+                };
+                return self.cursor.move_to(sx, sy, true, Some(wid), global_control);
             }
         }
-        // 无坐标操作（如观察界面 / 快捷键）时，把光标温和停留在目标窗内偏中心
+        // A read or hotkey between clicks must not pull the cursor back to the center.
+        if self.cursor.visible && self.cursor.target_wid == Some(wid) && self.cursor.global == global_control {
+            return true;
+        }
         let cx = bounds.left as f32 + bw * 0.54;
         let cy = bounds.top as f32 + bh * 0.44;
-        self.cursor.move_to(cx, cy, false);
+        self.cursor.move_to(cx, cy, false, Some(wid), global_control)
     }
 
     fn cmd_set_active(&mut self, cmd: &Value) {
@@ -677,8 +804,20 @@ impl WinThreadState {
                 if entry.visible {
                     hide_entry(entry);
                 }
+                if self.cursor.target_wid == Some(wid) && !self.cursor.global {
+                    self.cursor.hide_now();
+                }
             } else if let Some(bounds) = entry.last_bounds {
-                sync_overlay_geometry(entry, bounds, pulse, true);
+                let cursor_hwnd = self.cursor.attached_hwnd(wid);
+                sync_overlay_geometry(
+                    entry,
+                    bounds,
+                    pulse,
+                    true,
+                    cursor_hwnd,
+                    false,
+                    &mut self.cursor.is_topmost,
+                );
             }
         }
 
@@ -723,7 +862,9 @@ impl WinThreadState {
                 }
             }
         }
-        if !self.watched.values().any(|w| w.active) {
+        if self.cursor.target_wid == Some(wid) && !self.cursor.global {
+            self.cursor.hide_now();
+        } else if !self.watched.values().any(|w| w.active) {
             self.cursor.begin_fade_out();
         }
     }
@@ -773,15 +914,38 @@ impl WinThreadState {
                 if entry.visible {
                     hide_entry(entry);
                 }
+                if self.cursor.target_wid == Some(wid) && !self.cursor.global {
+                    self.cursor.hide_now();
+                }
                 continue;
             }
 
             if let Some(bounds) = window_bounds(entry.target_hwnd) {
-                let moved = entry.last_bounds.map_or(true, |prev| !rect_eq(prev, bounds));
+                let prev_bounds = entry.last_bounds;
+                let moved = prev_bounds.map_or(true, |prev| !rect_eq(prev, bounds));
+                if let Some(prev) = prev_bounds {
+                    let dx = (bounds.left - prev.left) as f32;
+                    let dy = (bounds.top - prev.top) as f32;
+                    self.cursor.shift_for_window(wid, dx, dy, bounds);
+                }
+                let cursor_hwnd = self.cursor.attached_hwnd(wid);
                 if moved || !entry.visible || entry.active {
-                    sync_overlay_geometry(entry, bounds, pulse, moved || !entry.visible);
+                    sync_overlay_geometry(
+                        entry,
+                        bounds,
+                        pulse,
+                        moved || !entry.visible,
+                        cursor_hwnd,
+                        false,
+                        &mut self.cursor.is_topmost,
+                    );
                 } else {
-                    sync_overlay_zorder(entry);
+                    sync_overlay_zorder(
+                        entry,
+                        cursor_hwnd,
+                        false,
+                        &mut self.cursor.is_topmost,
+                    );
                 }
             }
 
@@ -817,8 +981,15 @@ impl WinThreadState {
             }));
         }
 
-        if !self.watched.values().any(|w| w.visible) {
-            self.cursor.hide_now();
+        if self.cursor.visible && !self.cursor.global {
+            let target_visible = self
+                .cursor
+                .target_wid
+                .and_then(|wid| self.watched.get(&wid))
+                .is_some_and(|w| w.visible);
+            if !target_visible {
+                self.cursor.hide_now();
+            }
         }
         self.cursor.tick();
     }
@@ -830,24 +1001,60 @@ fn is_target_visible(hwnd: HWND) -> bool {
         && !is_cloaked(hwnd)
 }
 
-fn sync_overlay_zorder(entry: &WatchedWin) {
+fn is_window_topmost(hwnd: HWND) -> bool {
+    !hwnd.is_null()
+        && (unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) } & (WS_EX_TOPMOST as isize)) != 0
+}
+
+fn sync_overlay_zorder(
+    entry: &WatchedWin,
+    cursor_hwnd: Option<HWND>,
+    show_cursor: bool,
+    cursor_is_topmost: &mut bool,
+) {
     unsafe {
+        let target_topmost = is_window_topmost(entry.target_hwnd);
         let mut prev = GetWindow(entry.target_hwnd, GW_HWNDPREV);
-        while !prev.is_null() && (prev == entry.border_hwnd || prev == entry.badge_hwnd) {
+        while !prev.is_null()
+            && (prev == entry.border_hwnd
+                || prev == entry.badge_hwnd
+                || cursor_hwnd.is_some_and(|ch| prev == ch))
+        {
             prev = GetWindow(prev, GW_HWNDPREV);
         }
-        let anchor = if prev.is_null() { HWND_TOP } else { prev };
-        let flags = SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_NOOWNERZORDER;
+        let anchor = if prev.is_null() || (!target_topmost && is_window_topmost(prev)) {
+            if target_topmost {
+                HWND_TOPMOST
+            } else {
+                HWND_TOP
+            }
+        } else {
+            prev
+        };
+        let base_flags = SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_NOOWNERZORDER;
+        let mut after = anchor;
+        if let Some(ch) = cursor_hwnd {
+            if !target_topmost && *cursor_is_topmost {
+                SetWindowPos(ch, HWND_NOTOPMOST, 0, 0, 0, 0, base_flags);
+                *cursor_is_topmost = false;
+            }
+            let flags = if show_cursor {
+                base_flags | SWP_SHOWWINDOW
+            } else {
+                base_flags
+            };
+            SetWindowPos(ch, after, 0, 0, 0, 0, flags);
+            if target_topmost {
+                *cursor_is_topmost = true;
+            }
+            after = ch;
+        }
         if !entry.badge_hwnd.is_null() {
-            SetWindowPos(entry.badge_hwnd, anchor, 0, 0, 0, 0, flags);
+            SetWindowPos(entry.badge_hwnd, after, 0, 0, 0, 0, base_flags);
+            after = entry.badge_hwnd;
         }
         if !entry.border_hwnd.is_null() {
-            let border_after = if entry.badge_hwnd.is_null() {
-                anchor
-            } else {
-                entry.badge_hwnd
-            };
-            SetWindowPos(entry.border_hwnd, border_after, 0, 0, 0, 0, flags);
+            SetWindowPos(entry.border_hwnd, after, 0, 0, 0, 0, base_flags);
         }
     }
 }
@@ -868,7 +1075,15 @@ fn hide_entry(entry: &mut WatchedWin) {
     }
 }
 
-fn sync_overlay_geometry(entry: &mut WatchedWin, bounds: RECT, pulse: f32, redraw_border: bool) {
+fn sync_overlay_geometry(
+    entry: &mut WatchedWin,
+    bounds: RECT,
+    pulse: f32,
+    redraw_border: bool,
+    cursor_hwnd: Option<HWND>,
+    show_cursor: bool,
+    cursor_is_topmost: &mut bool,
+) {
     let w = (bounds.right - bounds.left).max(0);
     let h = (bounds.bottom - bounds.top).max(0);
     if w < 40 || h < 40 || bounds.right <= -10_000 || bounds.bottom <= -10_000 {
@@ -904,7 +1119,7 @@ fn sync_overlay_geometry(entry: &mut WatchedWin, bounds: RECT, pulse: f32, redra
         }
         entry.visible = true;
     }
-    sync_overlay_zorder(entry);
+    sync_overlay_zorder(entry, cursor_hwnd, show_cursor, cursor_is_topmost);
     entry.last_bounds = Some(bounds);
 }
 
@@ -1116,4 +1331,54 @@ fn find_target_window(req_wid: Option<u32>, requested_app: &str) -> Option<EnumC
     }
 
     best_idx.map(|i| collector.items.swap_remove(i))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn virtual_cursor_defaults_to_app_scoped_and_follows_target_window_movement() {
+        let mut cursor = VirtualCursor::new(null_mut());
+        assert!(!cursor.global);
+        assert!(!cursor.is_topmost);
+        assert_eq!(cursor.target_wid, None);
+
+        // 模拟已附着在窗口 42 上的非全局虚拟光标
+        let fake_hwnd = 0x1234usize as HWND;
+        cursor.hwnd = fake_hwnd;
+        cursor.visible = true;
+        cursor.target_wid = Some(42);
+        cursor.curr_x = 120.0;
+        cursor.curr_y = 140.0;
+        cursor.start_x = 100.0;
+        cursor.start_y = 120.0;
+        cursor.target_x = 150.0;
+        cursor.target_y = 160.0;
+
+        assert_eq!(cursor.attached_hwnd(42), Some(fake_hwnd));
+        assert_eq!(cursor.attached_hwnd(99), None);
+
+        let moved_bounds = RECT {
+            left: 200,
+            top: 200,
+            right: 700,
+            bottom: 600,
+        };
+        cursor.shift_for_window(99, 100.0, 50.0, moved_bounds);
+        assert_eq!((cursor.curr_x, cursor.curr_y), (120.0, 140.0));
+
+        cursor.shift_for_window(42, 100.0, 80.0, moved_bounds);
+        assert_eq!((cursor.curr_x, cursor.curr_y), (220.0, 220.0));
+        assert_eq!((cursor.target_x, cursor.target_y), (250.0, 240.0));
+        assert!(cursor.dirty);
+
+        // 全局控制模式下不附着于单窗口，也不随单个窗口平移
+        cursor.global = true;
+        assert_eq!(cursor.attached_hwnd(42), None);
+        cursor.dirty = false;
+        cursor.shift_for_window(42, 50.0, 50.0, moved_bounds);
+        assert_eq!((cursor.curr_x, cursor.curr_y), (220.0, 220.0));
+        assert!(!cursor.dirty);
+    }
 }

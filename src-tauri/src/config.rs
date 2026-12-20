@@ -66,6 +66,12 @@ pub fn computer_use_settings() -> (bool, bool) {
     computer_use_of(&settings)
 }
 
+/// Keep the preview and border live, but only let one renderer draw the pointer.
+pub fn host_visual_cursor(event: &serde_json::Value) -> bool {
+    event.get("driverCursor").and_then(|v| v.as_bool()) != Some(true)
+        && computer_use_settings().1
+}
+
 fn computer_use_of(settings: &serde_json::Value) -> (bool, bool) {
     let cu = settings.get("computerUse");
     let enabled = cu

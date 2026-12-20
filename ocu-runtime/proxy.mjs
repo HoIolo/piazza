@@ -1,121 +1,125 @@
-// 内置 ocu-mcp 外层代理：
-// 1) 在 `tools/list` 与 `initialize` 响应里注入省 token 的 query 引导（不改上游包）
-// 2) 宿主关 stdio 时干净回收子进程，避免僵尸进程
-// 3) 转发 js_reset 通知到 telemetry 通道
-
-import { spawn } from 'node:child_process'
-import net from 'node:net'
+// One MCP connection owns one embedded Cua Driver. Keep snapshots and input ordered.
 import readline from 'node:readline'
+import { CuaDriver } from '@trycua/cua-driver'
+import { catalog, toolResult } from './tools.mjs'
+import { reader } from './observe.mjs'
+import { batch } from './batch.mjs'
+import { scriptRunner } from './script.mjs'
+import { openCursorHost } from './cursor-host.mjs'
+import { disconnect, watch } from './telemetry-tap.mjs'
 
-const [command, ...args] = process.argv.slice(2)
-if (!command) {
-  console.error('ocu-mcp-proxy: 缺少要包装的命令')
-  process.exit(1)
+process.env.DO_NOT_TRACK = '1'
+const local = CuaDriver.create({ embedded: true, claudeCodeCompatibility: false })
+const tools = await catalog(local)
+let overlay
+const session = 'Piazza'
+const pending = new Map()
+let queue = Promise.resolve()
+let initialized = false
+let closing = false
+
+function send(id, body) {
+  process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, ...body }) + '\n')
 }
 
-const SIZE_GUIDANCE = [
-  'Context budget: prefer app.query({ text, role }) for targeted lookups — it returns a bounded match list instead of the whole tree.',
-  'Use getAXState() with no options only when you need the full window once; on large Electron apps it can be tens of kilobytes.',
-  'After a successful deterministic action you can skip the re-read when the next step does not depend on the result, or narrow it with getAXState({ maxTreeNodes, maxTreeDepth, textLimit }).',
-  'Actions accept the index from the most recent snapshot or query; if an action reports that an element lost its identity, re-query instead of re-reading the whole tree.',
-].join(' ')
-
-const INSTRUCTIONS_GUIDANCE =
-  ' Prefer app.query({ text, role }) over a full getAXState() when you know what you are looking for; keep full reads for orientation.'
-
-function rewriteText(value) {
-  if (typeof value !== 'string' || value.includes('Context budget:')) return value
-  return `${value} ${SIZE_GUIDANCE}`
+function call(name, args, signal) {
+  return (overlay?.driver ?? local).callTool(name, JSON.stringify({ ...args, session }), { signal })
 }
 
-function rewriteMessage(message) {
-  const result = message?.result
-  if (!result) return message
-
-  if (Array.isArray(result.tools)) {
-    return {
-      ...message,
-      result: {
-        ...result,
-        tools: result.tools.map((tool) =>
-          tool?.name === 'js' ? { ...tool, description: rewriteText(tool.description) } : tool,
-        ),
-      },
-    }
-  }
-
-  if (typeof result.instructions === 'string') {
-    return {
-      ...message,
-      result: { ...result, instructions: result.instructions + INSTRUCTIONS_GUIDANCE },
-    }
-  }
-
-  return message
-}
-
-const telemetryPort = Number(process.env.PIAZZA_OCU_EVENT_PORT || 0)
-const telemetryToken = process.env.PIAZZA_OCU_EVENT_TOKEN || ''
-
-function sendTelemetry(payload) {
-  if (!telemetryPort) return
+async function dispatch(name, args, { signal, ...meta } = {}) {
+  signal.throwIfAborted()
+  const finish = watch(name, args, { ...meta, driverCursor: Boolean(overlay) })
+  let result
   try {
-    const socket = net.createConnection({ host: '127.0.0.1', port: telemetryPort })
-    socket.on('error', () => undefined)
-    socket.on('connect', () => {
-      socket.end(JSON.stringify({ token: telemetryToken, ...payload }) + '\n')
-    })
-    socket.unref()
-  } catch {
-    // 遥测通道不可用绝不阻塞 MCP 协议
+    result = await call(name, args, signal)
+    return result
+  } finally {
+    finish(result)
   }
 }
 
-const child = spawn(command, args, {
-  stdio: ['pipe', 'pipe', 'pipe'],
-  env: process.env,
-  windowsHide: true,
-})
+// Calls are serialized by the queue below. Keep only window preferences and opted-in JSON.
+const windows = reader(dispatch)
+const script = scriptRunner(dispatch)
 
-child.stderr.on('data', (chunk) => process.stderr.write(chunk))
-child.on('exit', (code, signal) => {
-  sendTelemetry({ event: 'mcp_exit' })
-  process.exit(signal ? 1 : (code ?? 0))
-})
-
-function shutdown() {
-  if (child.exitCode !== null || child.signalCode !== null) return
-  child.stdin.end()
-  setTimeout(() => child.kill('SIGTERM'), 1500).unref()
+async function execute(params, signal) {
+  signal.throwIfAborted()
+  if (!initialized) {
+    overlay = await openCursorHost(session, signal)
+    if (!overlay) {
+      const start = await call('start_session', {}, signal)
+      if (start.isError) return toolResult(start)
+      const cursor = await call('set_agent_cursor_enabled', { enabled: false }, signal)
+      if (cursor.isError) return toolResult(cursor)
+    }
+    initialized = true
+  } else if (overlay) {
+    await overlay.sync(signal)
+  }
+  signal.throwIfAborted()
+  const { name, arguments: args = {} } = params
+  if (name === 'get_window_state') return toolResult(await windows.read(args, signal))
+  if (name === 'run_script') return toolResult(await script(args, signal))
+  if (name === 'run_steps') return toolResult(await batch(args, windows.modeFor(args), dispatch, signal))
+  return toolResult(await dispatch(name, args, { signal }))
 }
 
+function enqueue(id, params) {
+  if (!tools.some(t => t.name === params?.name)) {
+    return send(id, { error: { code: -32602, message: 'Unknown Cua Driver tool' } })
+  }
+  const controller = new AbortController()
+  pending.set(id, controller)
+  queue = queue.then(async () => {
+    try {
+      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(115000)])
+      const result = await execute(params, signal)
+      if (!controller.signal.aborted) send(id, { result })
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        send(id, { result: { isError: true, content: [{ type: 'text', text: String(error) }] } })
+      }
+    } finally {
+      pending.delete(id)
+    }
+  })
+}
+
+function receive(line) {
+  let msg
+  try { msg = JSON.parse(line) } catch {
+    return send(null, { error: { code: -32700, message: 'Invalid JSON' } })
+  }
+  const { method, id, params } = msg ?? {}
+  if (method === 'notifications/cancelled') pending.get(params?.requestId)?.abort()
+  if (id == null || closing) return
+  switch (method) {
+    case 'initialize':
+      return send(id, { result: {
+        protocolVersion: params.protocolVersion, capabilities: { tools: {} },
+        serverInfo: { name: 'piazza-cua-driver', version: '1.0.0' },
+      } })
+    case 'ping': return send(id, { result: {} })
+    case 'tools/list': return send(id, { result: { tools } })
+    case 'tools/call': return enqueue(id, params)
+    default: send(id, { error: { code: -32601, message: 'Method not found' } })
+  }
+}
+
+async function shutdown() {
+  if (closing) return
+  closing = true
+  for (const controller of pending.values()) controller.abort()
+  const deadline = setTimeout(() => process.exit(1), 3000)
+  await queue
+  disconnect()
+  await overlay?.close()
+  await local.shutdown()
+  local.uniffiDestroy?.()
+  clearTimeout(deadline)
+  process.stdin.destroy()
+}
+
+readline.createInterface({ input: process.stdin }).on('line', receive).on('close', shutdown)
 process.on('SIGTERM', shutdown)
 process.on('SIGINT', shutdown)
-process.on('exit', () => child.kill('SIGTERM'))
-
-const stdin = readline.createInterface({ input: process.stdin })
-stdin.on('line', (line) => {
-  if (!line.trim()) return
-  try {
-    const msg = JSON.parse(line)
-    if (msg?.method === 'tools/call' && msg?.params?.name === 'js_reset') {
-      sendTelemetry({ event: 'reset' })
-    }
-  } catch {
-    // 非 JSON 原样透传
-  }
-  child.stdin.write(line + '\n')
-})
-stdin.on('close', shutdown)
-
-readline.createInterface({ input: child.stdout }).on('line', (line) => {
-  if (!line.trim()) return
-  let parsed
-  try {
-    parsed = JSON.parse(line)
-  } catch {
-    process.stdout.write(line + '\n')
-    return
-  }
-  process.stdout.write(JSON.stringify(rewriteMessage(parsed)) + '\n')
-})

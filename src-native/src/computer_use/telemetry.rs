@@ -71,8 +71,12 @@ async fn on_action_start(ctx: &ServiceCtx, msg: Value) {
         ctx.emit_state(&data);
         (wid < SYNTHETIC_ID_BASE).then_some(wid)
     };
-    let (_, cursor) = crate::config::computer_use_settings();
+    let cursor = crate::config::host_visual_cursor(&msg);
     let coords = msg.get("coords").cloned().unwrap_or(Value::Null);
+    let global_control = msg
+        .get("globalControl")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
     ctx.send_helper(json!({
         "cmd": "watch",
         "appName": app,
@@ -81,6 +85,7 @@ async fn on_action_start(ctx: &ServiceCtx, msg: Value) {
         "active": true,
         "visualCursor": cursor,
         "coords": coords,
+        "globalControl": global_control,
     }))
     .await;
 }
@@ -122,11 +127,13 @@ async fn on_action_end(ctx: &ServiceCtx, msg: Value) {
         }
         (wid, watch)
     };
-    if need_watch && let Some(wid) = fallback_wid {
-        let (_, cursor) = crate::config::computer_use_settings();
+    let point = msg.get("resolvedCoords").filter(|p| p.is_object());
+    if (need_watch || point.is_some()) && let Some(wid) = fallback_wid {
+        let cursor = crate::config::host_visual_cursor(&msg);
         ctx.send_helper(json!({
             "cmd": "watch", "appName": app, "windowId": wid,
             "label": label, "active": true, "visualCursor": cursor,
+            "coords": point, "globalControl": msg.get("globalControl"),
         }))
         .await;
     }

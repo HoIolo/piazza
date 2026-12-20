@@ -1,0 +1,8 @@
+{
+  "name": "piazza-cua-runtime",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@trycua/cua-driver": "0.77.0"
+  }
+}

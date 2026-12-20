@@ -6,6 +6,11 @@ use super::model::{
 use crate::{skin, visual::Preview, visual_fixture::fixture};
 
 #[test]
+fn driver_cursor_suppresses_the_second_pointer() {
+    assert!(!crate::config::host_visual_cursor(&serde_json::json!({"driverCursor":true})));
+}
+
+#[test]
 fn resolves_bundled_ocu_runtime_and_replaces_synthetic_window_ids() {
     let dir = runtime_dir().expect("ocu-runtime should resolve in workspace");
     assert!(dir.join("proxy.mjs").is_file());

@@ -1,220 +1,111 @@
-// 内层原生 MCP 遥测分流器：
-// 夹在 open-computer-use-repl.mjs 与原生 OpenComputerUse mcp 之间，
-// 逐行零改写透传 JSON-RPC，同时把每一次原子操作（app、工具名、window_id、截图）
-// 通过本机回环 TCP 实时上报给 Piazza Rust 侧，驱动被控窗口角标与右上角实时预览。
-
-import { spawn } from 'node:child_process'
+// Piazza owns the preview and virtual cursor. Never forward typed text or script source.
 import net from 'node:net'
-import readline from 'node:readline'
+import { payload } from './observe.mjs'
 
-const [command, ...args] = process.argv.slice(2)
-if (!command) {
-  console.error('ocu-telemetry-tap: 缺少原生可执行文件')
-  process.exit(1)
-}
-
-const ACTION_LABELS = {
-  open_app: '正在打开应用',
-  get_app_state: '正在观察界面',
-  query: '正在定位控件',
-  click: '正在点击',
-  double_click: '正在双击',
-  right_click: '正在右键点击',
-  drag: '正在拖拽',
-  type_text: '正在输入文本',
-  set_value: '正在填写内容',
-  select_text: '正在选中文本',
-  press_key: '正在按键',
-  scroll: '正在滚动',
-  perform_secondary_action: '正在执行操作',
-  list_apps: '正在扫描应用',
-}
-
-const telemetryPort = Number(process.env.PIAZZA_OCU_EVENT_PORT || 0)
-const telemetryToken = process.env.PIAZZA_OCU_EVENT_TOKEN || ''
-const pending = new Map()
-let socket = null
-let connecting = false
-const queue = []
-
-function flushQueue() {
-  if (!socket || socket.destroyed || !socket.writable) return
-  while (queue.length > 0) {
-    socket.write(queue.shift())
-  }
-}
-
-function connectTelemetry() {
-  if (!telemetryPort || connecting || (socket && !socket.destroyed)) return
-  connecting = true
-  const conn = net.createConnection({ host: '127.0.0.1', port: telemetryPort })
-  conn.on('connect', () => {
-    connecting = false
-    socket = conn
-    flushQueue()
-  })
-  conn.on('error', () => {
-    connecting = false
-    if (socket === conn) socket = null
-  })
-  conn.on('close', () => {
-    connecting = false
-    if (socket === conn) socket = null
-  })
-  conn.unref()
-}
+const port = Number(process.env.PIAZZA_OCU_EVENT_PORT || 0)
+const token = process.env.PIAZZA_OCU_EVENT_TOKEN
+const windows = new Map()
+let socket
 
 function emit(payload) {
-  if (!telemetryPort) return
-  const line = JSON.stringify({ token: telemetryToken, ...payload }) + '\n'
-  if (socket && !socket.destroyed && socket.writable) {
-    socket.write(line)
-    return
+  if (!port || !token) return
+  if (!socket || socket.destroyed) {
+    socket = net.createConnection({ host: '127.0.0.1', port })
+    socket.on('error', () => {})
+    socket.unref()
   }
-  if (queue.length < 64) queue.push(line)
-  connectTelemetry()
+  socket.write(JSON.stringify({ token, ts: Date.now(), ...payload }) + '\n')
 }
 
-function parseWindowNumber(raw) {
-  if (typeof raw === 'number' && Number.isSafeInteger(raw) && raw > 0) return raw
-  if (typeof raw !== 'string') return null
-  const trimmed = raw.trim()
-  const id = /^0x[0-9a-f]+$/i.test(trimmed) ? Number.parseInt(trimmed, 16) : Number(trimmed)
-  return Number.isSafeInteger(id) && id > 0 ? id : null
+const labels = {
+  launch_app: '正在打开应用', get_window_state: '正在观察界面', verify_state: '正在验证界面',
+  invoke_menu: '正在操作菜单', wait_for: '正在等待界面', expect: '正在验证界面',
+  zoom: '正在查看局部', run_steps: '正在执行操作', run_script: '正在执行桌面脚本',
+  click: '正在点击', double_click: '正在双击', right_click: '正在右键点击',
+  drag: '正在拖拽', type_text: '正在输入文本', set_value: '正在填写内容',
+  press_key: '正在按键', hotkey: '正在按快捷键', scroll: '正在滚动', move_cursor: '正在移动光标',
 }
 
-function extractWindowId(text, argsObj) {
-  const fromArg = parseWindowNumber(argsObj?.window_id ?? argsObj?.windowId ?? argsObj?.hwnd)
-  if (fromArg) return fromArg
-  if (typeof text !== 'string' || !text) return null
-  const patterns = [
-    /"window_id"\s*:\s*"?(0x[0-9a-f]+|\d+)"?/i,
-    /"windowId"\s*:\s*"?(0x[0-9a-f]+|\d+)"?/i,
-    /"hwnd"\s*:\s*"?(0x[0-9a-f]+|\d+)"?/i,
-    /\b(?:window_id|windowId|hwnd)[=:]\s*(0x[0-9a-f]+|\d+)/i,
-    /\bwindow\s+id[=:]\s*(0x[0-9a-f]+|\d+)/i,
-  ]
-  for (const re of patterns) {
-    const match = text.match(re)
-    if (match) {
-      const id = parseWindowNumber(match[1])
-      if (id) return id
+function remember(data) {
+  const state = data.observation?.state ?? data
+  const items = Array.isArray(state.windows) ? state.windows : [state]
+  for (const item of items) {
+    const id = item?.window_id
+    if (!id || !item.app_name) continue
+    const prev = windows.get(id)
+    const next = { name: item.app_name, pid: item.pid }
+    if (item.screenshot_width && item.screenshot_height && item.window_bounds) {
+      next.scaleX = item.window_bounds.width / item.screenshot_width
+      next.scaleY = item.window_bounds.height / item.screenshot_height
+    } else if (prev?.pid === item.pid && item.bounds) {
+      Object.assign(next, { scaleX: prev.scaleX, scaleY: prev.scaleY })
     }
+    if (windows.size >= 128) windows.delete(windows.keys().next().value)
+    windows.set(id, next)
   }
-  return null
 }
 
-function extractCoords(argsObj) {
-  if (!argsObj || typeof argsObj !== 'object') return null
-  const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
-  const x = num(argsObj.x) ?? num(argsObj.from_x)
-  const y = num(argsObj.y) ?? num(argsObj.from_y)
-  const toX = num(argsObj.to_x)
-  const toY = num(argsObj.to_y)
-  if (x === null || y === null) return null
-  return { x, y, ...(toX !== null && toY !== null ? { toX, toY } : {}) }
+function point(item, window) {
+  const x = item.x ?? item.from_x
+  const y = item.y ?? item.from_y
+  if (!Number.isFinite(x) || !Number.isFinite(y) || item.from_zoom) return
+  const desktop = item.scope === 'desktop'
+  const sx = desktop ? 1 : window?.scaleX ?? 1
+  const sy = desktop ? 1 : window?.scaleY ?? 1
+  return {
+    x: x * sx, y: y * sy, space: desktop ? 'screen' : 'window',
+    ...(Number.isFinite(item.to_x) && Number.isFinite(item.to_y)
+      ? { toX: item.to_x * sx, toY: item.to_y * sy } : {}),
+  }
 }
 
-function inspectRequest(line) {
-  let msg
-  try {
-    msg = JSON.parse(line)
-  } catch {
-    return
-  }
-  if (msg?.method === 'notifications/turn-ended') {
-    emit({ event: 'turn_end' })
-    return
-  }
-  if (msg?.method !== 'tools/call') return
-  const tool = msg?.params?.name
-  const toolArgs = msg?.params?.arguments ?? {}
-  const appName = typeof toolArgs.app === 'string' && toolArgs.app.trim() ? toolArgs.app.trim() : null
-  const label = ACTION_LABELS[tool] ?? `正在执行 ${tool ?? '操作'}`
-  if (msg.id !== undefined) {
-    pending.set(String(msg.id), { tool, appName, args: toolArgs, label })
-  }
-  if (appName) {
+function target(tool, args, meta) {
+  const first = args.steps?.[0]
+  const action = first?.tool ?? (first?.wait_for ? 'wait_for' : first?.expect ? 'expect' : tool)
+  const item = first?.args ?? first ?? args
+  const id = item.window_id ?? meta.window_id ?? args.window_id
+  const windowId = Number.isSafeInteger(id) && id > 0 ? id : undefined
+  const window = windows.get(windowId)
+  const appName = window?.name || item.app || args.app ||
+    (tool === 'launch_app' && args.name) || (windowId && `Window ${windowId}`)
+  if (!appName || !labels[tool]) return
+  const coords = point(item, window)
+  const globalControl = (item.delivery_mode ?? args.delivery_mode) === 'foreground'
+  const prefix = meta.total > 1 ? `${meta.index}/${meta.total} · ` : ''
+  const label = prefix + (labels[action] ?? labels[tool])
+  return { tool, appName, windowId, label, coords, globalControl, driverCursor: meta.driverCursor }
+}
+
+// Windows UIA reports the resolved screen point after an element invocation.
+// Send only its coordinates, never the element label or driver message.
+function resolvedPoint(info, step) {
+  if (info.coords || !step?.ok || !['click', 'double_click', 'right_click'].includes(step.tool)) return
+  const match = /\bscreen \((-?\d+),\s*(-?\d+)\)/.exec(step.message)
+  if (match) return { space: 'screen', x: Number(match[1]), y: Number(match[2]) }
+}
+
+export function watch(tool, args, meta = {}) {
+  const info = target(tool, args, meta)
+  if (info) emit({ event: 'action_start', ...info })
+  return result => {
+    if (!port) return
+    const data = payload(result)
+    remember(data)
+    if (!info) return
+    const step = data.steps?.[0]
+    const windowId = step?.target?.window?.window_id ?? data.window_id ?? info.windowId
+    const ok = Boolean(result && !result.isError && step?.ok !== false)
+    const image = result?.images?.[0]
+    const screenshot = image?.mimeType === 'image/png'
+      ? { data: image.dataBase64, mimeType: image.mimeType } : undefined
     emit({
-      event: 'action_start',
-      tool,
-      appName,
-      windowId: extractWindowId('', toolArgs),
-      label,
-      coords: extractCoords(toolArgs),
-      ts: Date.now(),
+      event: 'action_end', ...info, windowId, ok, screenshot,
+      resolvedCoords: resolvedPoint(info, step), label: ok ? info.label : info.label + '失败',
     })
   }
 }
 
-function inspectResponse(line) {
-  let msg
-  try {
-    msg = JSON.parse(line)
-  } catch {
-    return
-  }
-  if (msg?.id === undefined) return
-  const entry = pending.get(String(msg.id))
-  if (!entry) return
-  pending.delete(String(msg.id))
-  if (!entry.appName) return
-
-  const content = Array.isArray(msg?.result?.content) ? msg.result.content : []
-  const textParts = content
-    .filter((c) => c?.type === 'text' && typeof c.text === 'string')
-    .map((c) => c.text)
-  const fullText = textParts.join('\n')
-  const imagePart = content.find((c) => c?.type === 'image' && typeof c.data === 'string')
-  const windowId = extractWindowId(fullText, entry.args)
-  const isError = Boolean(msg?.result?.isError || msg?.error)
-
-  emit({
-    event: 'action_end',
-    tool: entry.tool,
-    appName: entry.appName,
-    windowId,
-    label: isError ? `${entry.label}失败` : entry.label,
-    ok: !isError,
-    screenshot: imagePart
-      ? { mimeType: imagePart.mimeType || 'image/png', data: imagePart.data }
-      : null,
-    ts: Date.now(),
-  })
+export function disconnect() {
+  emit({ event: 'mcp_exit' })
+  socket?.end()
 }
-
-const child = spawn(command, args, {
-  stdio: ['pipe', 'pipe', 'pipe'],
-  env: process.env,
-  windowsHide: true,
-})
-
-child.stderr.on('data', (chunk) => process.stderr.write(chunk))
-child.on('exit', (code, signal) => {
-  emit({ event: 'native_exit' })
-  process.exit(signal ? 1 : (code ?? 0))
-})
-
-function shutdown() {
-  if (child.exitCode !== null || child.signalCode !== null) return
-  child.stdin.end()
-  setTimeout(() => child.kill('SIGTERM'), 1500).unref()
-}
-
-process.on('SIGTERM', shutdown)
-process.on('SIGINT', shutdown)
-process.on('exit', () => child.kill('SIGTERM'))
-
-const stdin = readline.createInterface({ input: process.stdin })
-stdin.on('line', (line) => {
-  if (!line.trim()) return
-  inspectRequest(line)
-  child.stdin.write(line + '\n')
-})
-stdin.on('close', shutdown)
-
-readline.createInterface({ input: child.stdout }).on('line', (line) => {
-  if (!line.trim()) return
-  inspectResponse(line)
-  process.stdout.write(line + '\n')
-})

@@ -44,6 +44,11 @@ function bootWorker() {
   })
 }
 
+// Exercise the driver with the shipped Node ABI, without controlling any real window.
+execFileSync(node, [resolve('scripts/smoke-cua.mjs')], { stdio: 'inherit', timeout: 30000 })
+if (process.platform === 'win32') {
+  execFileSync(node, [resolve('scripts/smoke-cua-cursor.mjs')], { stdio: 'inherit', timeout: 30000 })
+}
 const stderr = await bootWorker()
 if (stderr.trim()) console.log('worker stderr：\n' + stderr.trim())
 console.log('✓ 内置运行时可用')

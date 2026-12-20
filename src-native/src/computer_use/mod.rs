@@ -28,6 +28,10 @@ pub fn apply_env(command: &mut tokio::process::Command) {
     if !enabled {
         return;
     }
+    #[cfg(windows)]
+    if let Ok(settings) = crate::config::settings_path() {
+        command.env("PIAZZA_CUA_CURSOR_SETTINGS", settings);
+    }
     if let Some(dir) = model::runtime_dir() {
         command.env("PIAZZA_OCU_RUNTIME_DIR", dir);
     }

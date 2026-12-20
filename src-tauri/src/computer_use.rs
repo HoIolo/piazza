@@ -308,7 +308,7 @@ pub fn resolve_runtime_dir(app: &AppHandle) -> Result<PathBuf, String> {
     let dir = app
         .path()
         .resolve("resources/ocu-runtime", BaseDirectory::Resource)
-        .map_err(|e| format!("无法定位内置 Open Computer Use 运行时：{e}"))?;
+        .map_err(|e| format!("无法定位内置 Cua Driver 运行时：{e}"))?;
     Ok(dunce::simplified(&dir).to_path_buf())
 }
 
@@ -725,8 +725,12 @@ async fn handle_telemetry_event(ctx: &TelemetryCtx, msg: serde_json::Value) {
                 }
             };
 
-            let (_, visual_cursor) = crate::config::computer_use_settings();
+            let visual_cursor = crate::config::host_visual_cursor(&msg);
             let coords = msg.get("coords").cloned().unwrap_or(serde_json::Value::Null);
+            let global_control = msg
+                .get("globalControl")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
             let _ = send_helper_cmd(
                 &helper_ctx,
                 serde_json::json!({
@@ -737,6 +741,7 @@ async fn handle_telemetry_event(ctx: &TelemetryCtx, msg: serde_json::Value) {
                     "active": true,
                     "visualCursor": visual_cursor,
                     "coords": coords,
+                    "globalControl": global_control,
                 }),
             )
             .await;
@@ -783,9 +788,10 @@ async fn handle_telemetry_event(ctx: &TelemetryCtx, msg: serde_json::Value) {
                 (wid, watch_needed)
             };
 
-            if need_watch {
+            let point = msg.get("resolvedCoords").filter(|p| p.is_object());
+            if need_watch || point.is_some() {
                 if let Some(wid) = fallback_wid {
-                    let (_, visual_cursor) = crate::config::computer_use_settings();
+                    let visual_cursor = crate::config::host_visual_cursor(&msg);
                     let _ = send_helper_cmd(
                         &helper_ctx,
                         serde_json::json!({
@@ -795,6 +801,8 @@ async fn handle_telemetry_event(ctx: &TelemetryCtx, msg: serde_json::Value) {
                             "label": label,
                             "active": true,
                             "visualCursor": visual_cursor,
+                            "coords": point,
+                            "globalControl": msg.get("globalControl"),
                         }),
                     )
                     .await;

@@ -1,37 +1,22 @@
 #!/usr/bin/env node
-/**
- * 把 Open Computer Use 原生运行时、REPL 适配器、Piazza 代理/遥测分流器
- * 以及 macOS 悬浮角标/ScreenCaptureKit 助手编进 `src-tauri/resources/ocu-runtime`。
- */
+// Keep the resource path stable for both native and Tauri hosts.
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import {
-  chmodSync,
-  copyFileSync,
-  cpSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  writeFileSync,
+  chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync,
+  readFileSync, renameSync, rmSync, writeFileSync,
 } from 'node:fs'
-import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const OCU_VERSION = '1.1.6'
+import { hostFiles, installWindowsHost } from './prepare-cua-host.mjs'
+
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const output = join(root, 'src-tauri/resources/ocu-runtime')
 const helperSrc = join(root, 'src-tauri/macos/OcuOverlayHelper.swift')
-const overlaySources = ['proxy.mjs', 'telemetry-tap.mjs']
-const pluginScripts = [
-  'open-computer-use-repl.mjs',
-  'open-computer-use-kernel.mjs',
-  'ocu-config.mjs',
-]
+const source = join(root, 'ocu-runtime')
+const files = ['package.json', 'package-lock.json', 'proxy.mjs', 'tools.mjs', 'telemetry-tap.mjs',
+  'batch.mjs', 'observe.mjs', 'script.mjs', 'cursor-host.mjs']
 
 function targetPlatform() {
   const triple = process.env.TAURI_ENV_TARGET_TRIPLE
@@ -43,88 +28,6 @@ function targetPlatform() {
     return { os: 'linux', arch, triple }
   }
   return { os: process.platform, arch: process.arch, triple: `${process.platform}-${process.arch}` }
-}
-
-function findInstalledPackage() {
-  const candidates = []
-  if (process.env.OCU_PACKAGE_DIR) candidates.push(process.env.OCU_PACKAGE_DIR)
-
-  const nvmDir = process.env.NVM_DIR || join(homedir(), '.nvm')
-  const nvmVersions = join(nvmDir, 'versions/node')
-  if (existsSync(nvmVersions)) {
-    const versions = readdirSync(nvmVersions).sort().reverse()
-    for (const v of versions) {
-      candidates.push(join(nvmVersions, v, 'lib/node_modules/open-computer-use'))
-    }
-  }
-
-  candidates.push(
-    '/opt/homebrew/lib/node_modules/open-computer-use',
-    '/usr/local/lib/node_modules/open-computer-use',
-  )
-
-  for (const dir of candidates) {
-    if (dir && existsSync(join(dir, 'package.json'))) return dir
-  }
-
-  try {
-    const npmRoot = execFileSync('npm', ['root', '-g'], {
-      encoding: 'utf8',
-      // Windows 上 npm 是 npm.cmd，Node 不允许直接 execFile 一个批处理，得走 shell
-      shell: process.platform === 'win32',
-    }).trim()
-    const pkgDir = join(npmRoot, 'open-computer-use')
-    if (existsSync(join(pkgDir, 'package.json'))) return pkgDir
-  } catch {
-    // 继续尝试兜底安装
-  }
-
-  return null
-}
-
-/**
- * 跑 npm 自己。
- *
- * 优先用 npm 注入的 npm_execpath（tauri 走 `npm run` 时一定有），拿 node 直接执行
- * npm-cli.js：Windows 上 `npm` 是 npm.cmd，execFileSync 直接 spawn 会 ENOENT，
- * 而那种写法在 mac 上又完全正常，只会到 CI 的 Windows job 才炸。
- */
-function runNpm(args) {
-  const cli = process.env.npm_execpath
-  if (cli && cli.endsWith('.js')) {
-    execFileSync(process.execPath, [cli, ...args], { stdio: 'inherit' })
-    return
-  }
-  execFileSync('npm', args, { stdio: 'inherit', shell: process.platform === 'win32' })
-}
-
-/**
- * 兜底装一份同版本的包到临时目录。
- *
- * `--prefix` 装到哪随 npm 版本变：现代 npm 落在 <prefix>/node_modules，
- * 老式全局式布局才是 <prefix>/lib/node_modules。按平台硬编码过一次，
- * 结果本机因为早就有全局安装从没跑到这条分支，CI 第一次打包就 ENOENT。
- * 装完直接探测，别猜。
- */
-function installTempPackage(stage) {
-  const prefix = join(stage, 'npm-pkg')
-  mkdirSync(prefix, { recursive: true })
-  runNpm([
-    'install',
-    '--prefix',
-    prefix,
-    '--no-save',
-    '--no-audit',
-    '--no-fund',
-    `open-computer-use@${OCU_VERSION}`,
-  ])
-  const candidates = [
-    join(prefix, 'node_modules/open-computer-use'),
-    join(prefix, 'lib/node_modules/open-computer-use'),
-  ]
-  const found = candidates.find((dir) => existsSync(join(dir, 'package.json')))
-  if (!found) throw new Error(`npm 装完 open-computer-use 却在 ${prefix} 下找不到它`)
-  return found
 }
 
 function compileDarwinHelper(runtimeDir, arch) {
@@ -166,83 +69,76 @@ function compileDarwinHelper(runtimeDir, arch) {
   chmodSync(outBin, 0o755)
 }
 
-function computeStamp(target, pkgVersion) {
-  const h = createHash('sha256')
-  h.update(readFileSync(fileURLToPath(import.meta.url)))
-  for (const name of overlaySources) {
-    h.update(readFileSync(join(root, 'ocu-runtime', name)))
+function stamp(target) {
+  const h = createHash('sha256').update(readFileSync(fileURLToPath(import.meta.url)))
+  for (const name of files) h.update(readFileSync(join(source, name)))
+  if (target.os === 'win32') h.update(readFileSync(new URL('./prepare-cua-host.mjs', import.meta.url)))
+  if (target.os === 'darwin') h.update(readFileSync(helperSrc))
+  return `${target.triple} cua-driver ${h.digest('hex')}`
+}
+
+function nativePackages(os, arch) {
+  const suffix = { win32: '-msvc', linux: '-gnu', darwin: '' }[os]
+  const platform = `${os}-${arch}${suffix}`
+  return [`@trycua/cua-driver-${platform}`, `@ubjs/node-${platform}`]
+}
+
+function install(dir, os, arch) {
+  mkdirSync(dir, { recursive: true })
+  for (const name of ['package.json', 'package-lock.json']) {
+    copyFileSync(join(source, name), join(dir, name))
   }
-  if (target.os === 'darwin' && existsSync(helperSrc)) {
-    h.update(readFileSync(helperSrc))
+  const args = ['ci', '--ignore-scripts', '--no-audit', '--no-fund', '--include=optional',
+    `--os=${os}`, `--cpu=${arch}`]
+  const bundled = join(dirname(process.execPath), 'node_modules/npm/bin/npm-cli.js')
+  const cli = process.env.npm_execpath ?? (existsSync(bundled) ? bundled : null)
+  const opts = { cwd: dir, windowsHide: true, stdio: 'inherit' }
+  if (cli?.endsWith('.js')) execFileSync(process.execPath, [cli, ...args], opts)
+  else execFileSync('npm', args, { ...opts, shell: process.platform === 'win32' })
+  for (const pkg of nativePackages(os, arch)) {
+    if (!existsSync(join(dir, 'node_modules', pkg, 'package.json'))) throw Error(`Missing ${pkg}`)
   }
-  return `${target.triple} ${pkgVersion} ${h.digest('hex')}`
 }
 
 function main() {
   const target = targetPlatform()
+  const arches = target.arch === 'universal' ? ['arm64', 'x64'] : [target.arch]
+  const ready = join(output, '.ready')
+  const fingerprint = stamp(target)
+  const required = [...files, ...arches.flatMap(arch => nativePackages(target.os, arch)
+    .map(pkg => join('node_modules', pkg, 'package.json')))]
+  if (target.os === 'win32') required.push(...hostFiles)
+  if (target.os === 'darwin') required.push('ocu-overlay-helper')
+  if (existsSync(ready) && readFileSync(ready, 'utf8').trim() === fingerprint &&
+      required.every(file => existsSync(join(output, file)))) return
+
   mkdirSync(join(root, 'src-tauri/target'), { recursive: true })
-  const stage = mkdtempSync(join(root, 'src-tauri/target', 'ocu-runtime-'))
-
+  const stage = mkdtempSync(join(root, 'src-tauri/target', 'cua-runtime-'))
+  const runtime = join(stage, 'runtime')
+  const previous = join(stage, 'previous-runtime')
   try {
-    const pkgDir = findInstalledPackage() ?? installTempPackage(stage)
-    const pkgJson = JSON.parse(readFileSync(join(pkgDir, 'package.json'), 'utf8'))
-    const stamp = computeStamp(target, pkgJson.version ?? OCU_VERSION)
-
-    const ready = join(output, '.ready')
-    const helperReady = target.os !== 'darwin' || existsSync(join(output, 'ocu-overlay-helper'))
-    if (helperReady && existsSync(ready) && readFileSync(ready, 'utf8').trim() === stamp) {
-      return
-    }
-
-    const runtime = join(stage, 'runtime')
-    mkdirSync(runtime, { recursive: true })
-
-    for (const name of pluginScripts) {
-      const src = join(pkgDir, 'plugins/open-computer-use/scripts', name)
-      const dst = join(runtime, name)
-      if (name === 'open-computer-use-repl.mjs') {
-        // 避免 Windows 上 REPL 启动子进程（telemetry-tap / open-computer-use.exe）闪现黑框
-        const content = readFileSync(src, 'utf8').replaceAll(
-          '{ cwd, env, stdio: ["pipe", "pipe", "pipe"] }',
-          '{ cwd, env, stdio: ["pipe", "pipe", "pipe"], windowsHide: true }',
-        )
-        writeFileSync(dst, content, 'utf8')
-      } else {
-        copyFileSync(src, dst)
+    install(runtime, target.os, arches[0])
+    if (arches.length > 1) {
+      const other = join(stage, 'other')
+      install(other, target.os, arches[1])
+      for (const pkg of nativePackages(target.os, arches[1])) {
+        const path = join('node_modules', pkg)
+        cpSync(join(other, path), join(runtime, path), { recursive: true })
       }
     }
-    for (const name of overlaySources) {
-      copyFileSync(join(root, 'ocu-runtime', name), join(runtime, name))
-    }
-
-    if (target.os === 'darwin') {
-      cpSync(join(pkgDir, 'dist/Open Computer Use.app'), join(runtime, 'Open Computer Use.app'), {
-        recursive: true,
-      })
-      compileDarwinHelper(runtime, target.arch)
-    } else {
-      // 包里的目录按 amd64/arm64 命名，运行时（pi-runtime/computer-use.mjs）
-      // 按 x64/arm64 找二进制，这里落地时就统一成运行时的叫法。
-      const source = target.arch === 'arm64' ? 'arm64' : 'amd64'
-      const archDir = target.arch === 'arm64' ? 'arm64' : 'x64'
-      const platform = target.os === 'win32' ? 'windows' : 'linux'
-      cpSync(join(pkgDir, 'dist', platform, source), join(runtime, platform, archDir), {
-        recursive: true,
-      })
-    }
-
-    writeFileSync(join(runtime, '.ready'), `${stamp}\n`)
-    if (existsSync(output)) renameSync(output, join(stage, 'previous-runtime'))
+    for (const file of files) copyFileSync(join(source, file), join(runtime, file))
+    if (target.os === 'win32') installWindowsHost(stage, runtime, target, dirname(stage))
+    if (target.os === 'darwin') compileDarwinHelper(runtime, target.arch)
+    writeFileSync(join(runtime, '.ready'), fingerprint + '\n')
+    if (existsSync(output)) renameSync(output, previous)
     try {
       renameSync(runtime, output)
     } catch (error) {
-      if (existsSync(join(stage, 'previous-runtime'))) {
-        renameSync(join(stage, 'previous-runtime'), output)
-      }
+      if (existsSync(previous)) renameSync(previous, output)
       throw error
     }
   } finally {
-    rmSync(stage, { recursive: true, force: true })
+    if (!existsSync(previous) || existsSync(output)) rmSync(stage, { recursive: true, force: true })
   }
 }
 

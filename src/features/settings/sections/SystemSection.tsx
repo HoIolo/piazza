@@ -98,7 +98,7 @@ export function SystemSection({ settings }: SectionProps) {
   return (
     <>
       <Card title="运行时">
-        <Row title="运行时来源" description="Piazza 内置 Pi SDK、Node.js 与 Open Computer Use，无需另装" />
+        <Row title="运行时来源" description="Piazza 内置 Pi SDK、Node.js 与 Cua Driver，无需另装" />
       </Card>
 
       <ComputerUseCard settings={settings} />
