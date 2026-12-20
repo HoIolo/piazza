@@ -1,6 +1,6 @@
 [package]
 name = "piazza"
-version = "0.2.0"
+version = "0.3.0"
 description = "基于 pi coding agent 的 Codex 风格桌面 GUI"
 authors = ["Piazza"]
 edition = "2021"
