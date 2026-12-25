@@ -1414,9 +1414,9 @@ html[data-site-theme="dark"] .hero-img-night { opacity: 1; }
 .sa-pillar code { font-size: 11px; padding: 1px 5px; border-radius: 4px; background: rgba(127, 167, 255, 0.12); color: #c7dcff; }
 
 /* ==========================================================================
-   CHAPTER 2: MUSEUM GALLERY SHOWCASE
+   CHAPTER 1: CORE CAPABILITIES GALLERY SHOWCASE
    ========================================================================== */
-.gallery-section { padding: 128px 0; }
+.gallery-section { padding: 88px 0 120px; border-top: 1px solid var(--line); }
 
 .centered-head {
   text-align: center;

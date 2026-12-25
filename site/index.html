@@ -3,12 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Piazza — 会并行写代码、能操作电脑的原生 AI 工作台</title>
-  <meta name="description" content="告别又卡又占内存的网页套壳。Piazza 是纯原生桌面 AI 编程工作台：多任务并行推进、自带 Diff 审阅与终端浏览器、看得见的桌面实操、自由接入任意大模型。macOS & Windows 开源免费。" />
+  <title>Piazza — 原生轻量、能操作电脑的 AI 编程工作台</title>
+  <meta name="description" content="告别又卡又占内存的网页套壳。Piazza 是纯原生桌面 AI 编程工作台：丝滑流式对话、自带代码对比与内置浏览器终端、看得见的桌面实操、自由接入任意大模型。macOS & Windows 开源免费。" />
   <link rel="canonical" href="https://hoiolo.github.io/piazza/" />
   <meta property="og:url" content="https://hoiolo.github.io/piazza/" />
   <meta property="og:title" content="Piazza — 原生桌面 AI 编程工作台" />
-  <meta property="og:description" content="35 MB 轻盈运行 · 多任务同时并行 · 自带浏览器与终端 · 看得见的桌面实操 · 开源免费。" />
+  <meta property="og:description" content="35 MB 轻盈运行 · 丝滑流式对话 · 自带浏览器与终端 · 看得见的桌面实操 · 开源免费。" />
   <meta property="og:image" content="https://hoiolo.github.io/piazza/assets/hero-dawn.jpg" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta property="og:type" content="website" />
@@ -33,7 +33,6 @@
 
       <nav class="header-nav" aria-label="Primary Navigation">
         <a href="#playground" data-i18n="nav.demo">体验界面</a>
-        <a href="#theater" data-i18n="nav.mux">多任务并行</a>
         <a href="#gallery" data-i18n="nav.craft">核心能力</a>
         <a href="#speed" data-i18n="nav.speed">原生性能</a>
         <a href="#quickstart" data-i18n="nav.start">快速开始</a>
@@ -84,11 +83,11 @@
 
         <h1 class="hero-h1">
           <span data-i18n="hero.l1">欢迎来到你的编码</span> <em class="serif-accent">Piazza</em>
-          <span class="hero-l2" data-i18n="hero.l2">会写代码、会并行干活、还能帮你操作电脑的 AI 工作台</span>
+          <span class="hero-l2" data-i18n="hero.l2">原生极速、自带工作区、还能帮你操作电脑的 AI 编程伙伴</span>
         </h1>
 
         <p class="hero-lead" data-i18n="hero.lead">
-          告别又卡又占内存的网页套壳。<strong>装完双击直接用</strong>——多任务同时推进、自带代码对比与终端浏览器、看得见的桌面实操，还能自由接入你喜欢的任何大模型。
+          告别又卡又占内存的网页套壳。<strong>装完双击直接用</strong>——丝滑流式对话、自带代码对比与内置浏览器终端、看得见的桌面实操，还能自由接入你喜欢的任何大模型。
         </p>
 
         <div class="hero-ctas">
@@ -139,22 +138,10 @@
                     </div>
                   </div>
 
-                  <div class="mode-seg" role="tablist">
-                    <button class="mode-seg-btn active" data-sim-mode="chat" type="button" role="tab" aria-selected="true" data-i18n="sim.chat">开发会话</button>
-                    <button class="mode-seg-btn" data-sim-mode="agent" type="button" role="tab" aria-selected="false">
-                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2Z"/></svg>
-                      <span data-i18n="sim.agent">任务编排</span>
-                    </button>
-                  </div>
-
                   <nav class="sb-actions" aria-label="Workspace actions">
                     <button class="sb-nav-row" type="button" id="sim-new-chat">
                       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z"/></svg>
                       <span>新对话</span>
-                    </button>
-                    <button class="sb-nav-row" type="button" id="sim-open-board">
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M8 7v7"/><path d="M12 7v4"/><path d="M16 7v9"/></svg>
-                      <span>任务工作台</span>
                     </button>
                     <button class="sb-nav-row" type="button" id="sim-open-ext">
                       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z"/><path d="M12 12l8-4.5"/><path d="M12 12v9"/><path d="M12 12 4 7.5"/></svg>
@@ -170,12 +157,10 @@
                   </div>
                   <div class="sb-threads">
                     <button class="sb-thread active" data-scenario="refactor" type="button">
-                      <svg class="th-star" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2Z"/></svg>
                       <span>重构 JWT 鉴权中间件并补齐测试</span>
                     </button>
                     <button class="sb-thread" data-scenario="audit" type="button">
-                      <svg class="th-star" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2Z"/></svg>
-                      <span>并行审计支付回调并发竞态</span>
+                      <span>排查支付回调重复扣款问题</span>
                     </button>
                     <button class="sb-thread" data-scenario="cua" type="button">
                       <span>操控桌面浏览器验证响应布局</span>
@@ -309,28 +294,6 @@
                         </div>
                       </div>
                     </div>
-
-                    <div class="sim-pane" id="sim-agent-view">
-                      <div class="sa-head">
-                        <div>
-                          <div class="sa-title">多任务并行控制台</div>
-                          <div class="sa-sub">自动拆解任务 → 独立副本并行干活 → 验证通过后统一验收</div>
-                        </div>
-                        <button class="sa-replay" id="agent-replay-btn" type="button">↻ 重新演示</button>
-                      </div>
-                      <div class="sa-tickets" id="sim-ticket-grid"></div>
-                      <div class="sa-inbox">
-                        <div class="sa-inbox-top">
-                          <span class="sa-inbox-tag">待验收结果</span>
-                          <span class="sa-inbox-ok">全部测试通过 · 代码无冲突</span>
-                        </div>
-                        <div class="sa-inbox-msg">#104 登录鉴权升级与防重放测试已完成（+48 -12，14/14 通过）</div>
-                        <div class="sa-inbox-btns">
-                          <button class="sa-btn primary" id="inbox-apply-btn" type="button">一键合并改动</button>
-                          <button class="sa-btn" id="inbox-branch-btn" type="button">存为新分支</button>
-                        </div>
-                      </div>
-                    </div>
                   </div>
 
                   <!-- Right Inspector Rounded Surface Card (Authentic 5-in-1 + Cua Preview) -->
@@ -454,99 +417,7 @@
       </div>
     </section>
 
-    <!-- ==================== CHAPTER 1: VELVET OBSIDIAN WORKTREE THEATER ==================== -->
-    <section class="theater" id="theater">
-      <div class="container">
-        <div class="theater-head reveal">
-          <span class="kicker-mint">MULTI-TASK AGENT · 告别单线程排队</span>
-          <h2 class="theater-h2" data-i18n="mux.h2">
-            交代一件事，<em class="serif-accent">同时干三份活。</em>
-          </h2>
-          <p class="theater-lead" data-i18n="mux.lead">
-            以前让 AI 写代码，只能一条一条排队等。在 Piazza，你只需要说清楚目标——它自动把写功能、查隐患、跑测试拆开并行，各改各的副本绝不冲突，全部验证通过再请你一键合并。
-          </p>
-        </div>
-
-        <!-- Museum-Lit Isometric Architectural Diorama + Clean Human Pins -->
-        <div class="diorama-stage sheen-surface reveal" id="diorama-stage">
-          <img src="assets/art-worktree.jpg" alt="Piazza 多任务并行隔离建筑示意" class="diorama-img" width="1344" height="756" loading="lazy" />
-          <div class="diorama-vignette" aria-hidden="true"></div>
-
-          <div class="dio-pin pin-hub">
-            <span class="pin-dot cobalt"></span>
-            <div><strong>总控分配</strong><em>一句话自动拆解复杂任务</em></div>
-          </div>
-          <div class="dio-pin pin-a">
-            <span class="pin-dot cobalt"></span>
-            <div><strong>并行写代码</strong><em>独立副本修改，不碰主分支</em></div>
-          </div>
-          <div class="dio-pin pin-b">
-            <span class="pin-dot cobalt"></span>
-            <div><strong>同步查隐患</strong><em>独立通读排查，不乱上下文</em></div>
-          </div>
-          <div class="dio-pin pin-c">
-            <span class="pin-dot mint"></span>
-            <div><strong>自动验收</strong><em>跑完测试无冲突，一键合并</em></div>
-          </div>
-        </div>
-
-        <!-- Playable Obsidian Glass Multiplexer Console -->
-        <div class="mux-glass reveal">
-          <div class="mux-bar">
-            <div class="mux-missions" id="mux-missions">
-              <button class="mux-m-btn active" data-mission="auth" type="button">开发登录鉴权 + 查隐患 + 跑测试</button>
-              <button class="mux-m-btn" data-mission="release" type="button">跨端重构 + 打包验证</button>
-              <button class="mux-m-btn" data-mission="perf" type="button">长对话卡顿优化 + 回归检查</button>
-            </div>
-            <button class="mux-go" id="mux-dispatch-btn" type="button">⚡ 点我体验并行派发</button>
-          </div>
-
-          <div class="mux-meta">
-            <span class="mux-r-msg" id="mux-router-msg">已自动拆解为 3 条独立任务，各自在隔离副本中同时推进</span>
-            <span class="mux-wd"><i class="wd-dot"></i> <strong id="mux-wd-state">3 条任务全部完成 · 代码无冲突</strong></span>
-          </div>
-
-          <div class="mux-lanes" id="mux-lanes"></div>
-
-          <div class="mux-foot">
-            <div class="mux-merge">
-              <span class="mux-badge" id="mux-merge-tag">验证通过 · 无冲突 ✓</span>
-              <code id="mux-merge-cmd">共修改 2 个文件（+48 -12），全部测试通过，随时可合入</code>
-            </div>
-            <div class="mux-acts">
-              <button class="mux-btn primary" id="mux-apply-btn" type="button">一键合并改动</button>
-              <button class="mux-btn" id="mux-branch-btn" type="button">存为新分支</button>
-            </div>
-          </div>
-        </div>
-
-        <!-- 4 Human-First Benefit Cards -->
-        <div class="sa-pillars reveal">
-          <div class="sa-pillar sheen-surface">
-            <span class="sp-tag">01 · 安全隔离</span>
-            <h3>绝不乱改你的主代码</h3>
-            <p>每个并行任务都在独立副本里完成，改崩了也不会污染你手头正在写的代码；确认满意后再一键合并。</p>
-          </div>
-          <div class="sa-pillar sheen-surface">
-            <span class="sp-tag">02 · 权限可控</span>
-            <h3>敏感操作先问你</h3>
-            <p>手动审批、半自动或完全放手，三档信任随时切；超出边界或涉及对外发布的操作会自动拦住等你拍板。</p>
-          </div>
-          <div class="sa-pillar sheen-surface">
-            <span class="sp-tag">03 · 进度常驻</span>
-            <h3>关机重启也能接着干</h3>
-            <p>所有多任务进度和上下文都实时存在本地，不用怕电脑休眠或中途关软件让十来分钟的活白跑。</p>
-          </div>
-          <div class="sa-pillar sheen-surface">
-            <span class="sp-tag">04 · 主动汇报</span>
-            <h3>卡住了主动提醒你</h3>
-            <p>后台自动盯着每一条任务，一旦报错、需要你做选择或准备验收，顶部立刻置顶提示，不用来回翻记录。</p>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- ==================== CHAPTER 2: 6-PLATE CORE CAPABILITIES GALLERY ==================== -->
+    <!-- ==================== CHAPTER 1: 6-PLATE CORE CAPABILITIES GALLERY ==================== -->
     <section class="gallery-section" id="gallery">
       <div class="container">
         <div class="centered-head reveal">
@@ -834,12 +705,12 @@
           <div class="qs-card sheen-surface">
             <span class="qs-num">03</span>
             <strong>像同事一样直接提需求</strong>
-            <p>打 <code>@</code> 指定文件或拖进一张截图，做一半随时插话调整方向，复杂需求一键拆开并行跑。</p>
+            <p>打 <code>@</code> 指定文件或拖进一张截图，做一半随时插话调整方向，连按两下 <code>Esc</code> 才停止防误触。</p>
           </div>
           <div class="qs-card sheen-surface">
             <span class="qs-num">04</span>
-            <strong>看完对比，一键合入</strong>
-            <p>在右侧逐行检查修改、预览网页或跑一下终端，满意后点一下合并，轻松搞定。</p>
+            <strong>看完对比，直接收工</strong>
+            <p>在右侧逐行检查修改、同屏预览网页效果或直接跑终端验证，一个窗口搞定整套开发闭环。</p>
           </div>
         </div>
 

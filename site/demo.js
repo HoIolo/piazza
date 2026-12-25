@@ -19,18 +19,18 @@ const SCENARIOS = {
     cuaFloat: false,
   },
   audit: {
-    title: '并行审计支付回调并发竞态',
-    user: '深度扫描 checkout 支付回调链路，检查幂等锁和事务隔离是否存在竞态隐患。',
+    title: '排查支付回调重复扣款问题',
+    user: '帮我查一下 checkout 支付回调链路，看看幂等锁和事务隔离有没有重复扣款隐患。',
     duration: '耗时 19秒',
     activity: '已搜索 6 个文件，运行 2 条命令，调用 4 次工具',
     ctxPct: 38,
     ctxUsed: '190k',
     tools: [
-      { tag: 'search', text: '定位 6 处支付状态机写入点与 Outbox 投递逻辑' },
-      { tag: 'read', text: '检查 orchestration/outbox.rs 与 checkout_webhook.rs' },
+      { tag: 'search', text: '定位 6 处支付状态机写入点与回调处理逻辑' },
+      { tag: 'read', text: '检查 checkout_webhook.rs 与 order_store.rs' },
       { tag: 'check', text: '构造并发重入用例复现双扣风险，确认加唯一幂等键可根治' },
     ],
-    reply: '发现 1 处高危竞态：<code>webhook_confirm</code> 在状态读取与更新之间缺少条件版本号（CAS）。已改为单条 <code>UPDATE ... WHERE version = ?</code> 并复用 Outbox 幂等键，右侧终端已输出复现校验日志。',
+    reply: '发现 1 处高危竞态：<code>webhook_confirm</code> 在状态读取与更新之间缺少条件版本号（CAS）。已改为单条 <code>UPDATE ... WHERE version = ?</code> 并补齐唯一幂等键，右侧终端已输出复现校验日志。',
     diff: { files: 1, add: 26, del: 6, wsTab: 'term' },
     cuaFloat: false,
   },
@@ -76,10 +76,10 @@ const TREE_DATA = [
           { name: 'app.rs', ext: '6.1 KB' },
           { name: 'window_chrome.rs', ext: '5.4 KB' },
           {
-            name: 'orchestration', dir: true, open: false, children: [
-              { name: 'engine.rs', ext: '11.2 KB' },
-              { name: 'watchdog.rs', ext: '8.7 KB' },
-              { name: 'super-agent.sql', ext: '4.3 KB' },
+            name: 'workspace', dir: true, open: false, children: [
+              { name: 'review.rs', ext: '9.6 KB' },
+              { name: 'file_tree.rs', ext: '6.8 KB' },
+              { name: 'browser.rs', ext: '4.3 KB' },
             ],
           },
           {
@@ -97,145 +97,13 @@ const TREE_DATA = [
   {
     name: 'pi-runtime', dir: true, open: false, children: [
       { name: 'worker.mjs', ext: '9.4 KB' },
-      { name: 'orchestration-router.mjs', ext: '7.1 KB' },
+      { name: 'memory.mjs', ext: '6.2 KB' },
       { name: 'usage-log.mjs', ext: '3.8 KB' },
     ],
   },
   { name: 'AGENTS.md', ext: '2.1 KB' },
   { name: 'package.json', ext: '0.6 KB' },
 ];
-
-const MUX_MISSIONS = {
-  auth: {
-    router: '已自动拆解为 3 条独立任务，各自在隔离副本中同时推进',
-    mergeCmd: '共修改 2 个文件（+48 -12），全部测试通过，随时可合入',
-    branch: 'feat/login-security',
-    lanes: [
-      {
-        id: '任务 01 · 写功能',
-        title: '升级登录鉴权与防重放校验',
-        wt: '独立代码副本 · 不动主分支',
-        mandate: '修改权限：仅限鉴权目录',
-        steps: [
-          '自动创建独立代码副本，保护当前主分支',
-          '修改登录校验逻辑与过期令牌拦截 (+31 -8)',
-          '补齐边界测试用例 (+17 -4)',
-          '✓ 14 项登录安全测试全部通过',
-        ],
-      },
-      {
-        id: '任务 02 · 查隐患',
-        title: '全仓排查登录与刷新接口漏洞',
-        wt: '只读排查模式 · 不干扰写码',
-        mandate: '权限：只读检查，零改动风险',
-        steps: [
-          '扫描全部 19 个认证相关接口',
-          '检查并发刷新令牌时的锁顺序',
-          '核对错误日志是否泄露敏感字段',
-          '✓ 未发现高危隐患，简报已发收件箱',
-        ],
-      },
-      {
-        id: '任务 03 · 跑验证',
-        title: '全量构建与自动回归验证',
-        wt: '独立验证环境',
-        mandate: '自动校验：单元测试 + 启动冒烟',
-        steps: [
-          '运行项目全量单元测试',
-          '200 项测试全部通过 · 0 失败',
-          '校验客户端启动与核心功能正常',
-          '✓ 无代码冲突，准备就绪等待验收',
-        ],
-      },
-    ],
-  },
-  release: {
-    router: '识别为跨端改造任务 → 自动拆分「界面迁移」「旧引用清理」「双端构建验证」同时进行',
-    mergeCmd: '跨端改造完成，macOS & Windows 均零警告编译通过',
-    branch: 'feat/native-release',
-    lanes: [
-      {
-        id: '任务 01 · 改代码',
-        title: '收口核心模块并完善双端构建',
-        wt: '独立代码副本 · 不动主分支',
-        mandate: '修改权限：项目核心代码',
-        steps: [
-          '整理公共逻辑与主题资源目录',
-          '更新 macOS 双架构打包脚本',
-          '修复桌面实时画面帧解码细节',
-          '✓ 本地编译通过（0 警告）',
-        ],
-      },
-      {
-        id: '任务 02 · 查遗漏',
-        title: '全仓扫描过期引用与权限配置',
-        wt: '只读排查模式 · 不干扰写码',
-        mandate: '权限：只读检查，零改动风险',
-        steps: [
-          '检查是否残留旧版配置和失效路径',
-          '核对 macOS 权限与签名标识一致',
-          '检查跨平台脚本换行与可执行权限',
-          '✓ 全部检查通过，无遗留项',
-        ],
-      },
-      {
-        id: '任务 03 · 跑验证',
-        title: '验证内置运行环境与安装包',
-        wt: '独立验证环境',
-        mandate: '自动校验：环境自检 + 打包验证',
-        steps: [
-          '校验内置运行环境完整可用',
-          '桌面操控能力自检通过',
-          '正式版构建零警告完成',
-          '✓ 可以安心发版',
-        ],
-      },
-    ],
-  },
-  perf: {
-    router: '识别为性能优化任务 → 自动拆分「滚动加速」「内存排查」「回归验证」同时推进',
-    mergeCmd: '长对话渲染耗时下降 71%，内存稳定 35 MB，无任何回归',
-    branch: 'perf/smooth-scroll',
-    lanes: [
-      {
-        id: '任务 01 · 写优化',
-        title: '优化千行长对话滚动缓存',
-        wt: '独立代码副本 · 不动主分支',
-        mandate: '修改权限：聊天列表模块',
-        steps: [
-          '定位 1,200 轮长对话的排版瓶颈',
-          '缓存已测量高度，避免重复计算',
-          '优化悬浮提示边界防溢出',
-          '✓ 帧耗时从 4.8ms 降至 1.4ms (-71%)',
-        ],
-      },
-      {
-        id: '任务 02 · 查内存',
-        title: '检查后台闲置占用与动画回收',
-        wt: '只读排查模式 · 不干扰写码',
-        mandate: '权限：只读检查，零改动风险',
-        steps: [
-          '检查桌宠动画静止时是否停帧',
-          '核对多会话切换后资源是否释放',
-          '确认后台静置 CPU 保持 0%',
-          '✓ 常驻内存稳定在 35 MB',
-        ],
-      },
-      {
-        id: '任务 03 · 跑验证',
-        title: '补齐长对话滚窗自动化测试',
-        wt: '独立验证环境',
-        mandate: '自动校验：界面回归测试',
-        steps: [
-          '新增上滑加载历史记录测试用例',
-          '校验回到底部锚点不跳动',
-          '运行全部界面与逻辑回归测试',
-          '✓ 200/200 全部通过，随时合入',
-        ],
-      },
-    ],
-  },
-};
 
 const LOCAL_FILES = {
   models: `// ~/.piazza/agent/models.json
@@ -282,9 +150,9 @@ category: decision
 confidence: high
 ---
 
-- macOS 与 Windows 统一使用 src-native 原生客户端（Rust + CPUI）。
-- 修改类编排工单对干净 Git 仓库优先使用 git worktree --detach。
-- 写配置保留原键顺序并先生成 .bak 备份后原子落盘。`,
+- macOS 与 Windows 统一使用原生桌面客户端（Rust + CPUI）。
+- 偏好简洁、无冗余抽象的实现，改完顺手跑完本地测试。
+- 写配置保留原键顺序并先自动备份，绝不破坏手写配置。`,
   agents: `# ~/.piazza/agent/AGENTS.md（全局指令，可在设置中可视化编辑）
 
 ## 工程规范
@@ -392,17 +260,6 @@ export function initDesktopSimulator(mascot) {
     document.querySelectorAll('.ws-pane').forEach((p) => p.classList.toggle('active', p.dataset.wsPane === name));
   };
 
-  const switchMode = (mode) => {
-    document.querySelectorAll('.mode-seg-btn').forEach((b) => {
-      const on = b.dataset.simMode === mode;
-      b.classList.toggle('active', on);
-      b.setAttribute('aria-selected', String(on));
-    });
-    document.getElementById('sim-chat-view')?.classList.toggle('active', mode === 'chat');
-    document.getElementById('sim-agent-view')?.classList.toggle('active', mode === 'agent');
-    if (mode === 'agent') replayTickets();
-  };
-
   const setCuaFloat = (show) => {
     if (cuaFloat) cuaFloat.hidden = !show;
     scrollEl?.classList.toggle('has-cua-float', !!show);
@@ -412,7 +269,6 @@ export function initDesktopSimulator(mascot) {
   const renderScenario = (key, customPrompt = null, instant = false) => {
     const runId = ++activeRunId;
     const sc = SCENARIOS[key] || SCENARIOS.refactor;
-    switchMode('chat');
     if (titleEl) titleEl.textContent = customPrompt ? customPrompt.slice(0, 28) : sc.title;
     setCuaFloat(Boolean(sc.cuaFloat && !customPrompt));
     document.querySelectorAll('.sb-thread').forEach((el, idx) => {
@@ -445,14 +301,14 @@ export function initDesktopSimulator(mascot) {
 
     const tools = customPrompt
       ? [
-          { tag: 'router', text: '检索当前项目索引与长期记忆（3 条相关上下文）' },
-          { tag: 'edit', text: '生成隔离补丁并在 worktree 中执行受控验证' },
-          { tag: 'check', text: 'cargo test --locked — 全部断言通过' },
+          { tag: 'read', text: '检索当前项目文件与历史记忆（3 条相关上下文）' },
+          { tag: 'edit', text: '生成清晰修改并自动执行本地校验' },
+          { tag: 'check', text: 'cargo test --locked — 全部测试通过' },
         ]
       : sc.tools;
 
     const replyText = customPrompt
-      ? `已针对「${customPrompt.replace(/[<>&]/g, '')}」完成分析与实现：改动已隔离校验并通过回归测试，可在右侧工作区审阅 Diff 或切入「任务编排」并行派发子工单。`
+      ? `已针对「${customPrompt.replace(/[<>&]/g, '')}」完成分析与实现：改动已通过本地测试，可在右侧工作区直接逐行审阅 Diff 或打开内置浏览器预览效果。`
       : sc.reply;
 
     const appendAnswer = () => {
@@ -531,11 +387,8 @@ export function initDesktopSimulator(mascot) {
     }, 240 + tools.length * 380 + 200);
   };
 
-  document.querySelectorAll('.mode-seg-btn').forEach((b) => b.addEventListener('click', () => switchMode(b.dataset.simMode)));
   document.querySelectorAll('.sb-thread').forEach((el) => el.addEventListener('click', () => renderScenario(el.dataset.scenario)));
-  document.getElementById('sim-open-board')?.addEventListener('click', () => switchMode('agent'));
   document.getElementById('sim-new-chat')?.addEventListener('click', () => {
-    switchMode('chat');
     inputEl?.focus();
   });
   document.getElementById('sim-jump-diff')?.addEventListener('click', () => {
@@ -614,7 +467,7 @@ export function initDesktopSimulator(mascot) {
 
   const termOut = document.getElementById('sim-term-out');
   const TERM_REPLIES = {
-    'git status -s': ['M  src-native/src/window_chrome.rs', 'M  src-native/src/computer_use/mod.rs', '✓ 工作区干净，可随时创建隔离 worktree'],
+    'git status -s': ['M  src-native/src/window_chrome.rs', 'M  src-native/src/computer_use/mod.rs', '✓ 本地工作区状态清晰'],
     'cargo test': ['   Running unittests src/main.rs', '   test result: ok. 200 passed; 0 failed (2.41s)'],
     'pi --version': ['@earendil-works/pi-coding-agent 1.6.0 (bundled Node v22.22.3)'],
   };
@@ -635,157 +488,12 @@ export function initDesktopSimulator(mascot) {
     });
   });
 
-  const ticketGrid = document.getElementById('sim-ticket-grid');
-  let ticketRun = 0;
-  const replayTickets = () => {
-    if (!ticketGrid) return;
-    const id = ++ticketRun;
-    const tickets = [
-      { id: '#104', title: '升级登录鉴权并补齐防重放测试', meta: '独立代码副本 · 仅改鉴权目录', pct: 35, target: 100 },
-      { id: '#105', title: '全仓排查登录接口与日志脱敏隐患', meta: '只读排查 · 不影响写码', pct: 48, target: 100 },
-      { id: '#106', title: '自动跑完全量单元测试与界面校验', meta: '自动验证 · 零冲突检查', pct: 24, target: 88 },
-    ];
-    const draw = () => {
-      ticketGrid.innerHTML = tickets.map((t) => `
-        <div class="ticket-card">
-          <div class="ticket-head">
-            <div><span class="ticket-id">${t.id}</span><strong>${t.title}</strong></div>
-            <span class="ticket-state ${t.pct >= 100 ? 'done' : 'running'}">${t.pct >= 100 ? '待验收 ✓' : `进行中 ${t.pct}%`}</span>
-          </div>
-          <div class="ticket-meta">${t.meta}</div>
-          <div class="ticket-bar"><div class="ticket-fill" style="width:${t.pct}%"></div></div>
-        </div>
-      `).join('');
-    };
-    draw();
-    const step = setInterval(() => {
-      if (id !== ticketRun) { clearInterval(step); return; }
-      let moving = false;
-      for (const t of tickets) {
-        if (t.pct < t.target) { t.pct = Math.min(t.target, t.pct + 15); moving = true; }
-      }
-      draw();
-      if (!moving) clearInterval(step);
-    }, 340);
-  };
-  document.getElementById('agent-replay-btn')?.addEventListener('click', replayTickets);
-
-  const inboxApply = document.getElementById('inbox-apply-btn');
-  const inboxBranch = document.getElementById('inbox-branch-btn');
-  inboxApply?.addEventListener('click', () => {
-    inboxApply.textContent = '✓ 已安全合并到工作区';
-    mascot.celebrate();
-    setTimeout(() => { inboxApply.textContent = '一键合并改动'; }, 2400);
-  });
-  inboxBranch?.addEventListener('click', () => {
-    inboxBranch.textContent = '✓ 已保存为 feat/login-security';
-    setTimeout(() => { inboxBranch.textContent = '存为新分支'; }, 2400);
-  });
-
   renderScenario('refactor', null, true);
-  return { renderScenario, switchMode, selectWorkspaceTab };
+  return { renderScenario, selectWorkspaceTab };
 }
 
 // =========================================================================
-// CHAPTER 1: PLAYABLE OBSIDIAN MULTIPLEXER
-// =========================================================================
-export function initWorktreeMultiplexer() {
-  const lanesEl = document.getElementById('mux-lanes');
-  const routerMsg = document.getElementById('mux-router-msg');
-  const wdState = document.getElementById('mux-wd-state');
-  const mergeTag = document.getElementById('mux-merge-tag');
-  const mergeCmd = document.getElementById('mux-merge-cmd');
-  const applyBtn = document.getElementById('mux-apply-btn');
-  const branchBtn = document.getElementById('mux-branch-btn');
-  if (!lanesEl) return { dispatch: () => {} };
-
-  let currentMission = 'auth';
-  let runSeq = 0;
-
-  const dispatch = (missionKey = currentMission, instant = false) => {
-    currentMission = missionKey;
-    const seq = ++runSeq;
-    const m = MUX_MISSIONS[missionKey] || MUX_MISSIONS.auth;
-
-    document.querySelectorAll('#mux-missions .mux-m-btn').forEach((b) => {
-      b.classList.toggle('active', b.dataset.mission === missionKey);
-    });
-    if (routerMsg) routerMsg.textContent = m.router;
-    if (mergeCmd) mergeCmd.textContent = m.mergeCmd;
-    if (wdState) wdState.textContent = instant ? '3 条任务全部完成 · 代码无冲突' : '3 条任务正在隔离副本中并行推进…';
-    if (mergeTag) mergeTag.textContent = instant ? '验证通过 · 无冲突 ✓' : '并行执行中…';
-
-    const state = m.lanes.map((lane) => ({
-      ...lane,
-      shown: instant ? lane.steps.length : 1,
-      pct: instant ? 100 : 22,
-    }));
-
-    const paint = () => {
-      lanesEl.innerHTML = state.map((l) => {
-        const done = l.pct >= 100;
-        const lines = l.steps.slice(0, l.shown).map((line) => {
-          const cls = line.startsWith('✓') ? 'ok' : line.startsWith('$') ? '' : 'dim';
-          return `<div class="${cls}">${line}</div>`;
-        }).join('');
-        return `
-          <div class="mux-lane">
-            <div class="lane-head">
-              <span class="lane-id">${l.id}</span>
-              <span class="lane-status ${done ? 'done' : ''}">${done ? '已完成 ✓' : `进度 ${l.shown}/${l.steps.length}`}</span>
-            </div>
-            <div class="lane-title">${l.title}</div>
-            <div class="lane-wt">${l.wt}</div>
-            <div class="lane-bar"><div class="lane-fill" style="width:${l.pct}%"></div></div>
-            <div class="lane-log">${lines}</div>
-            <div class="lane-mandate"><span>${l.mandate}</span><span>${l.pct}%</span></div>
-          </div>
-        `;
-      }).join('');
-    };
-
-    paint();
-    if (instant) return;
-
-    const timer = setInterval(() => {
-      if (seq !== runSeq) { clearInterval(timer); return; }
-      let allDone = true;
-      for (const l of state) {
-        if (l.shown < l.steps.length) {
-          l.shown += 1;
-          l.pct = Math.min(100, Math.round((l.shown / l.steps.length) * 100));
-          if (l.pct < 100) allDone = false;
-        }
-      }
-      paint();
-      if (allDone) {
-        clearInterval(timer);
-        if (wdState) wdState.textContent = '3 条任务全部完成 · 代码无冲突';
-        if (mergeTag) mergeTag.textContent = '验证通过 · 无冲突 ✓';
-      }
-    }, 480);
-  };
-
-  document.querySelectorAll('#mux-missions .mux-m-btn').forEach((b) => {
-    b.addEventListener('click', () => dispatch(b.dataset.mission, false));
-  });
-  document.getElementById('mux-dispatch-btn')?.addEventListener('click', () => dispatch(currentMission, false));
-  applyBtn?.addEventListener('click', () => {
-    applyBtn.textContent = '✓ 已安全合并到当前工作区';
-    setTimeout(() => { applyBtn.textContent = '一键合并改动'; }, 2400);
-  });
-  branchBtn?.addEventListener('click', () => {
-    const br = (MUX_MISSIONS[currentMission] || MUX_MISSIONS.auth).branch;
-    branchBtn.textContent = `✓ 已存为分支 ${br}`;
-    setTimeout(() => { branchBtn.textContent = '存为新分支'; }, 2400);
-  });
-
-  dispatch('auth', true);
-  return { dispatch };
-}
-
-// =========================================================================
-// CHAPTER 2: MUSEUM GALLERY SWITCHER (DIFF / TOKEN / CUA / LOCAL)
+// CHAPTER 1: CORE CAPABILITIES GALLERY SWITCHER
 // =========================================================================
 export function initGalleryShowcase() {
   const tabs = [...document.querySelectorAll('#gal-switcher .gal-tab')];

@@ -4,7 +4,6 @@ import { applyLang } from './i18n.js';
 import {
   initMascot,
   initDesktopSimulator,
-  initWorktreeMultiplexer,
   initGalleryShowcase,
   initPerfContrast,
   initCuaCanvases,
@@ -22,10 +21,9 @@ let desktopMode = 'light';
 initHeroAtmosphere(document.getElementById('hero-atmosphere'));
 initCausticsShader(document.getElementById('caustics-shader'));
 
-// 2. Interactive Workbench, Obsidian Multiplexer, Gallery & Performance Contrast
+// 2. Interactive Workbench, Core Capabilities Gallery & Performance Contrast
 const mascot = initMascot();
 const sim = initDesktopSimulator(mascot);
-const mux = initWorktreeMultiplexer();
 const gallery = initGalleryShowcase();
 
 // Fluid Morphing Glass Pill Sync Helper
@@ -90,22 +88,6 @@ document.querySelectorAll('.sheen-surface').forEach((el) => {
     el.style.setProperty('--my', `${(e.clientY - r.top).toFixed(1)}px`);
   }, { passive: true });
 });
-
-// 3D Diorama Holographic Pin Parallax
-const dioramaEl = document.getElementById('diorama-stage');
-if (dioramaEl && !reducedMotion) {
-  dioramaEl.addEventListener('pointermove', (e) => {
-    const r = dioramaEl.getBoundingClientRect();
-    const dx = ((e.clientX - r.left) / r.width - 0.5) * 2;
-    const dy = ((e.clientY - r.top) / r.height - 0.5) * 2;
-    dioramaEl.style.setProperty('--dx', dx.toFixed(3));
-    dioramaEl.style.setProperty('--dy', dy.toFixed(3));
-  }, { passive: true });
-  dioramaEl.addEventListener('pointerleave', () => {
-    dioramaEl.style.setProperty('--dx', '0');
-    dioramaEl.style.setProperty('--dy', '0');
-  });
-}
 
 // 3. 10-Theme Floating Capsule Dock
 const appWindow = document.getElementById('app-window');
@@ -333,9 +315,7 @@ function jump(sel) {
 function getCommands() {
   const cmds = [
     { label: `切换氛围（当前：${siteTheme === 'light' ? '晨光广场' : '星夜广场'}）`, sub: 'Dawn / Night', run: () => setSiteTheme(siteTheme === 'light' ? 'dark' : 'light') },
-    { label: '多任务并行：体验一句话同时派发 3 条任务', sub: 'Parallel', run: () => { jump('#theater'); mux.dispatch('auth', false); } },
     { label: '体验界面：运行实时对话与逐行审阅', sub: 'Workbench', run: () => { jump('#playground'); sim.renderScenario('refactor'); } },
-    { label: '体验界面：切入多任务编排控制台', sub: 'Super Agent', run: () => { jump('#playground'); sim.switchMode('agent'); } },
     { label: '核心能力：全能工作区（内置浏览器 / 侧聊 / 真终端）', sub: 'Workspace', run: () => { jump('#gallery'); gallery.selectPlate('workspace'); requestAnimationFrame(syncAllPills); } },
     { label: '核心能力：懂你的记忆与 14 日花费透视', sub: 'Memory', run: () => { jump('#gallery'); gallery.selectPlate('usage'); requestAnimationFrame(syncAllPills); } },
     { label: '核心能力：帮你操作电脑实时画中画', sub: 'Screen Control', run: () => { jump('#gallery'); gallery.selectPlate('cua'); requestAnimationFrame(syncAllPills); } },
