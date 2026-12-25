@@ -1,290 +1,313 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-site-theme="light">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Piazza — 原生桌面 Coding Agent（Rust + CPUI）</title>
-  <meta name="description" content="Piazza 是基于 Rust + CPUI 打造的原生桌面 Coding Agent。内置 Pi SDK、Node.js 与 Cua Driver，支持三栏工作区、Super Agent 多工单并行编排、10 套主题与桌面实操预览。macOS + Windows。" />
-  <meta property="og:title" content="Piazza — Native Desktop Coding Agent" />
-  <meta property="og:description" content="Rust + CPUI 原生绘制 · 零 Electron 膨胀 · Super Agent 并行工作树编排 · 内置 Pi SDK 与 Cua Driver。" />
+  <title>Piazza — Rust + CPUI 原生桌面 Coding Agent</title>
+  <meta name="description" content="Piazza 是基于 Rust + CPUI 打造的原生桌面 Coding Agent：零 Electron 膨胀，内置 Pi SDK、Node.js 22 与 Cua Driver，支持三栏编码工作区、Super Agent 隔离 git worktree 并行调度与桌面实操预览。macOS + Windows。" />
+  <meta property="og:title" content="Piazza — Native Desktop Coding Agent (Rust + CPUI)" />
+  <meta property="og:description" content="洞石与钴蓝原生美学 · Rust + CPUI 零套壳绘制 · 多条 git worktree 真并行 · Cua 桌面实操预览。" />
   <meta property="og:image" content="assets/icon.png" />
   <meta property="og:type" content="website" />
-  <meta name="theme-color" content="#05070e" />
+  <meta name="theme-color" content="#f6f4ee" id="meta-theme-color" />
   <link rel="icon" type="image/png" href="assets/favicon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Syne:wght@600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <!-- Subtle ambient noise + top progress beam -->
-  <div class="scroll-progress" id="scroll-progress" aria-hidden="true"></div>
-  <div class="noise-layer" aria-hidden="true"></div>
+  <!-- Subtle architectural margin rails spanning the entire monograph -->
+  <div class="arch-rails" aria-hidden="true"></div>
 
-  <!-- Floating Glass Navigation Dock -->
-  <header class="nav-wrap" id="nav-wrap">
-    <nav class="nav-dock" aria-label="Primary Navigation">
+  <!-- ==================== ARCHITECTURAL TOP RAIL HEADER ==================== -->
+  <header class="site-header" id="site-header">
+    <div class="frame header-inner">
       <a class="brand" href="#top">
-        <img src="assets/icon.png" alt="Piazza" class="brand-icon" width="28" height="28" />
-        <span class="brand-name">Piazza</span>
-        <span class="brand-tag" id="nav-version">v0.4.0</span>
+        <img src="assets/icon.png" alt="Piazza" width="28" height="28" class="brand-icon" />
+        <span class="brand-word">PIAZZA</span>
+        <span class="brand-ver" id="header-ver">v0.4.0</span>
       </a>
 
-      <div class="nav-links">
-        <a href="#playground" data-i18n="nav.demo">交互体验</a>
-        <a href="#orchestration" data-i18n="nav.orchestration">任务编排</a>
-        <a href="#features" data-i18n="nav.features">核心能力</a>
-        <a href="#download" data-i18n="nav.download">下载安装</a>
-      </div>
+      <nav class="header-nav" aria-label="Primary">
+        <a href="#workbench"><span class="nav-idx">01</span><span data-i18n="nav.wb">工作台</span></a>
+        <a href="#multiplexer"><span class="nav-idx">02</span><span data-i18n="nav.mux">并行调度</span></a>
+        <a href="#specimens"><span class="nav-idx">03</span><span data-i18n="nav.spec">工程标本</span></a>
+        <a href="#release"><span class="nav-idx">04</span><span data-i18n="nav.dl">发行下载</span></a>
+      </nav>
 
-      <div class="nav-actions">
-        <button class="cmd-trigger" id="cmd-trigger" type="button" title="Command Palette">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-          <span data-i18n="nav.cmd">命令面板</span>
+      <div class="header-tools">
+        <button class="tool-pill" id="cmd-trigger" type="button" title="Command Palette">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
           <kbd id="cmd-kbd">⌘K</kbd>
         </button>
 
-        <button class="lang-toggle" id="lang-toggle" type="button" aria-label="Switch Language">
-          <span class="lang-active">中</span><span class="lang-sep">/</span><span>EN</span>
+        <button class="tool-btn" id="lang-toggle" type="button" title="中 / EN">
+          <span id="lang-label">EN</span>
         </button>
 
-        <a class="gh-link" href="https://github.com/HoIolo/piazza" target="_blank" rel="noopener noreferrer" aria-label="GitHub Repository">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.1.78-.25.78-.55 0-.27-.01-1.16-.02-2.11-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.71 1.26 3.37.96.1-.75.4-1.26.73-1.55-2.55-.29-5.23-1.28-5.23-5.68 0-1.25.45-2.28 1.19-3.08-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a10.97 10.97 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.8 1.19 1.83 1.19 3.08 0 4.41-2.69 5.39-5.25 5.67.41.36.78 1.06.78 2.14 0 1.55-.01 2.8-.01 3.18 0 .31.21.66.79.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/></svg>
-          <span class="gh-stars" id="gh-stars">GitHub</span>
+        <button class="tool-btn" id="site-theme-toggle" type="button" title="切换洞石浅色 / 工程蓝图深色" aria-label="Toggle Light/Dark Theme">
+          <svg class="ic-moon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+          <svg class="ic-sun" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+        </button>
+
+        <a class="tool-pill gh-pill" href="https://github.com/HoIolo/piazza" target="_blank" rel="noopener noreferrer">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.1.78-.25.78-.55 0-.27-.01-1.16-.02-2.11-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.71 1.26 3.37.96.1-.75.4-1.26.73-1.55-2.55-.29-5.23-1.28-5.23-5.68 0-1.25.45-2.28 1.19-3.08-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a10.97 10.97 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.8 1.19 1.83 1.19 3.08 0 4.41-2.69 5.39-5.25 5.67.41.36.78 1.06.78 2.14 0 1.55-.01 2.8-.01 3.18 0 .31.21.66.79.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/></svg>
+          <span id="gh-stars">GitHub</span>
         </a>
 
-        <a class="nav-cta" href="#download" data-i18n="nav.get">立即下载</a>
+        <a class="nav-cta" href="#release" data-i18n="nav.get">获取客户端</a>
       </div>
-    </nav>
+    </div>
   </header>
 
   <main id="top">
-    <!-- ==================== HERO ==================== -->
-    <section class="hero">
-      <canvas id="hero-shader" class="hero-shader" aria-hidden="true"></canvas>
-      <div class="hero-vignette" aria-hidden="true"></div>
+    <!-- ==================== 00 // ASYMMETRIC ARCHITECTURAL HERO ==================== -->
+    <section class="hero-band">
+      <div class="frame hero-grid">
+        <!-- Left: Architectural Manifesto Copy -->
+        <div class="hero-left">
+          <div class="coord-stamp">
+            <span class="mint-square"></span>
+            <span id="hero-stamp-text">00 // NATIVE RUST + CPUI · MACOS UNIVERSAL &amp; WINDOWS X64</span>
+          </div>
 
-      <div class="container hero-inner">
-        <a href="https://github.com/HoIolo/piazza/releases" target="_blank" rel="noopener noreferrer" class="hero-pill reveal">
-          <span class="pill-dot"></span>
-          <span id="hero-release-badge">v0.4.0 · macOS Universal &amp; Windows Native</span>
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
-        </a>
+          <h1 class="hero-h1">
+            <span data-i18n="hero.l1">为编码打造的</span><br />
+            <span class="hero-cobalt" data-i18n="hero.l2">原生桌面广场</span><span class="piazza-cursor" aria-hidden="true"></span>
+          </h1>
 
-        <h1 class="hero-title reveal">
-          <span data-i18n="hero.title1">为编码而生的</span><br />
-          <span class="title-gradient" data-i18n="hero.title2">原生桌面智能体</span><span class="cursor-block" aria-hidden="true"></span>
-        </h1>
+          <p class="hero-desc" data-i18n="hero.desc">
+            告别 GB 级 Electron 套壳。Piazza 以 <strong>Rust + CPUI</strong> 从第一像素原生绘制，单包内置 Node.js 22、Pi SDK 1.6 与 Cua Driver——把流式对话、隔离 <code>git worktree</code> 并行编排、五合一工作区与桌面操控收进一扇 35 MB 窗口。
+          </p>
 
-        <p class="hero-sub reveal" data-i18n="hero.sub">
-          以 <strong>Rust + CPUI</strong> 零框架原生绘制，彻底告别 Electron 内存膨胀。安装包内置 Pi SDK、Node.js 22 与 Cua Driver，集三栏编码工作区、Super Agent 并行工作树编排与桌面操控预览于一体——装完双击即用。
-        </p>
+          <div class="hero-actions">
+            <a class="btn-cobalt" id="hero-primary-dl" href="https://github.com/HoIolo/piazza/releases/latest">
+              <span id="hero-primary-icon" class="btn-ic" aria-hidden="true"></span>
+              <span id="hero-primary-label" data-i18n="hero.dl">下载 Piazza</span>
+              <span class="btn-ver" id="hero-primary-ver">v0.4.0</span>
+            </a>
 
-        <div class="hero-ctas reveal">
-          <a class="btn-primary" id="hero-primary-dl" href="https://github.com/HoIolo/piazza/releases/latest">
-            <span class="btn-shine" aria-hidden="true"></span>
-            <span id="hero-primary-icon" class="btn-icon" aria-hidden="true"></span>
-            <span id="hero-primary-label" data-i18n="hero.dlPrimary">下载 Piazza</span>
-            <span class="btn-meta" id="hero-primary-meta">v0.4.0</span>
-          </a>
+            <a class="btn-outline" id="hero-secondary-dl" href="https://github.com/HoIolo/piazza/releases/latest">
+              <span id="hero-secondary-label" data-i18n="hero.dlAlt">其他系统版本</span>
+            </a>
 
-          <a class="btn-secondary" id="hero-secondary-dl" href="https://github.com/HoIolo/piazza/releases/latest">
-            <span id="hero-secondary-label" data-i18n="hero.dlSecondary">其他平台版本</span>
-          </a>
+            <a class="btn-text" href="https://github.com/HoIolo/piazza" target="_blank" rel="noopener noreferrer">
+              <span data-i18n="hero.src">源码仓库</span>
+              <span aria-hidden="true">↗</span>
+            </a>
+          </div>
 
-          <a class="btn-ghost" href="https://github.com/HoIolo/piazza" target="_blank" rel="noopener noreferrer">
-            <span data-i18n="hero.source">浏览源码</span>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M7 7h10v10"/></svg>
-          </a>
+          <div class="hero-ledger">
+            <div><dt data-i18n="led.k1">渲染引擎</dt><dd>Rust + CPUI</dd></div>
+            <div><dt data-i18n="led.k2">内置运行</dt><dd>Node · Pi 1.6 · Cua</dd></div>
+            <div><dt data-i18n="led.k3">数据隔离</dt><dd>~/.piazza/agent</dd></div>
+            <div><dt data-i18n="led.k4">开源协议</dt><dd>MIT License</dd></div>
+          </div>
         </div>
 
-        <div class="hero-trust reveal">
-          <span><i class="mint-check"></i> <span data-i18n="hero.trust1">零外部依赖 · 单包内置运行时</span></span>
-          <span><i class="mint-check"></i> <span data-i18n="hero.trust2">macOS Apple Silicon + Intel Universal</span></span>
-          <span><i class="mint-check"></i> <span data-i18n="hero.trust3">Windows x64 原生可执行</span></span>
-          <span><i class="mint-check"></i> <span data-i18n="hero.trust4">MIT 开源 · 原生 Pi JSONL 会话兼容</span></span>
+        <!-- Right: Hardware-Style Interactive CPUI Frame-Time Oscilloscope -->
+        <div class="hero-right">
+          <div class="probe-card" id="probe-card">
+            <span class="ch ch-tl" aria-hidden="true">+</span>
+            <span class="ch ch-tr" aria-hidden="true">+</span>
+            <span class="ch ch-bl" aria-hidden="true">+</span>
+            <span class="ch ch-br" aria-hidden="true">+</span>
+
+            <div class="probe-head">
+              <div>
+                <div class="probe-kicker">LIVE RENDER TELEMETRY // CPUI PROBE</div>
+                <div class="probe-sub" data-i18n="probe.hint">移动光标至波形区，模拟高频流式与千行滚动压测</div>
+              </div>
+              <!-- Authentic Piazza Red Panda Mascot Medallion -->
+              <button class="mascot-seal" id="hero-mascot-seal" type="button" title="点击和 Piazza 红熊猫互动">
+                <canvas id="seal-mascot-canvas" width="200" height="200"></canvas>
+              </button>
+            </div>
+
+            <div class="probe-scope-wrap">
+              <canvas id="cpui-scope" width="520" height="236"></canvas>
+              <div class="scope-legend">
+                <span><i class="lg-mint"></i> Piazza (Rust + CPUI): <strong id="scope-piazza-ms">1.4 ms</strong></span>
+                <span><i class="lg-gray"></i> Electron Wrapper: <strong id="scope-electron-ms">16.8 ms</strong></span>
+              </div>
+            </div>
+
+            <div class="probe-metrics">
+              <div class="pm-cell">
+                <span class="pm-label">RESIDENT RAM</span>
+                <strong class="pm-val cobalt">35 <small>MB</small></strong>
+              </div>
+              <div class="pm-cell">
+                <span class="pm-label">COLD BOOT</span>
+                <strong class="pm-val">0.28 <small>s</small></strong>
+              </div>
+              <div class="pm-cell">
+                <span class="pm-label">OFFSCREEN TESTS</span>
+                <strong class="pm-val mint">200/200</strong>
+              </div>
+              <div class="pm-cell">
+                <span class="pm-label">ELECTRON SHELL</span>
+                <strong class="pm-val">0 <small>MB</small></strong>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
+    </section>
 
-      <!-- ==================== INTERACTIVE DESKTOP SHOWCASE ==================== -->
-      <div class="stage-outer" id="playground">
-        <div class="stage-perspective" id="stage-perspective">
-          <div class="app-bezel" id="app-bezel">
-            <div class="app-window" id="app-window" data-mode="dark" data-theme="default">
-              <!-- Unified Top Titlebar -->
-              <div class="app-titlebar">
-                <div class="app-title-left">
-                  <div class="traffic-lights" aria-hidden="true">
-                    <span class="tl tl-close"></span>
-                    <span class="tl tl-min"></span>
-                    <span class="tl tl-max"></span>
-                  </div>
-                  <span class="app-brand-mini">Piazza</span>
-                </div>
+    <!-- ==================== 01 // INTERACTIVE PIAZZA WORKBENCH ==================== -->
+    <section class="band" id="workbench">
+      <div class="frame">
+        <div class="band-head reveal">
+          <div class="band-meta">01 // INTERACTIVE DESKTOP REPLICA</div>
+          <div class="band-head-row">
+            <h2 class="band-h2" data-i18n="wb.h2">三栏一体，真机级交互预览</h2>
+            <p class="band-lead" data-i18n="wb.lead">
+              左边管理项目与会话，中间流式对话与 Super Agent 任务台无缝切换，右侧集成 Diff 审阅、树状文件、真实 PTY 与桌面实操画布——下方可直接试切全部 10 套真实主题。
+            </p>
+          </div>
+        </div>
 
-                <div class="app-title-center">
-                  <svg class="mini-ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>
-                  <span class="app-session-title" id="sim-session-title">重构 JWT 鉴权中间件并补齐隔离工作树测试</span>
-                  <span class="app-branch-pill">
-                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="6" x2="6" y1="3" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>
-                    <span>main</span>
-                    <em class="diff-mini">+48 -12</em>
-                  </span>
-                </div>
+        <!-- Hardware-Inspired Faceplate Theme & Polarity Bar Integrated into Blueprint Frame -->
+        <div class="wb-shell reveal">
+          <span class="ch ch-tl" aria-hidden="true">+</span>
+          <span class="ch ch-tr" aria-hidden="true">+</span>
+          <span class="ch ch-bl" aria-hidden="true">+</span>
+          <span class="ch ch-br" aria-hidden="true">+</span>
 
-                <div class="app-title-right">
-                  <button class="app-tool-btn active" id="sim-toggle-right" type="button" title="Toggle Workspace Panel">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/></svg>
-                  </button>
-                </div>
+          <div class="wb-faceplate">
+            <div class="fp-left">
+              <span class="fp-label" data-i18n="theme.strip">THEME PRESET</span>
+              <div class="theme-pills" id="theme-pills"></div>
+            </div>
+            <div class="fp-right">
+              <div class="polarity-seg" id="appearance-toggle">
+                <button type="button" data-appear="light" class="active" data-i18n="theme.light">浅色</button>
+                <button type="button" data-appear="dark" data-i18n="theme.dark">深色</button>
               </div>
+            </div>
+          </div>
 
-              <!-- 3-Pane Desktop Body -->
-              <div class="app-body">
-                <!-- LEFT SIDEBAR -->
-                <aside class="app-sidebar">
-                  <div class="mode-switch" role="tablist" aria-label="Piazza Mode">
-                    <button class="mode-btn active" data-sim-mode="chat" role="tab" aria-selected="true" type="button" data-i18n="sim.modeChat">开发会话</button>
-                    <button class="mode-btn" data-sim-mode="agent" role="tab" aria-selected="false" type="button">
-                      <span class="spark-dot"></span>
-                      <span data-i18n="sim.modeAgent">任务编排</span>
-                      <span class="mode-badge">3</span>
+          <figure class="app-frame" id="app-window" data-mode="light" data-theme="default">
+            <div class="app-titlebar">
+              <div class="tb-left">
+                <span class="tl tl-r"></span>
+                <span class="tl tl-y"></span>
+                <span class="tl tl-g"></span>
+              </div>
+              <div class="tb-center">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>
+                <span class="tb-title" id="sim-session-title">重构 JWT 鉴权中间件并补齐隔离测试</span>
+              </div>
+              <div class="tb-right">
+                <span class="tb-branch">
+                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="6" x2="6" y1="3" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>
+                  main <em class="diff-plus">+48</em> <em class="diff-minus">-12</em>
+                </span>
+                <button class="tb-btn active" id="sim-toggle-right" type="button" title="开关右侧工作区">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/></svg>
+                </button>
+              </div>
+            </div>
+
+            <div class="app-body" id="app-body">
+              <aside class="app-sidebar">
+                <div>
+                  <div class="mode-seg" role="tablist">
+                    <button class="mode-seg-btn active" data-sim-mode="chat" type="button" role="tab" aria-selected="true" data-i18n="sim.chat">开发会话</button>
+                    <button class="mode-seg-btn" data-sim-mode="agent" type="button" role="tab" aria-selected="false">
+                      <span class="seg-dot"></span>
+                      <span data-i18n="sim.agent">任务编排</span>
+                      <span class="seg-count">3</span>
                     </button>
                   </div>
 
-                  <div class="sidebar-group">
-                    <div class="sidebar-section-label" data-i18n="sim.projects">项目</div>
-                    <div class="project-row active">
-                      <span class="proj-caret">▾</span>
-                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>
-                      <span>piazza</span>
-                    </div>
-                    <div class="session-list" id="sim-session-list">
-                      <button class="session-item active" data-scenario="refactor" type="button">
-                        <span class="s-dot live"></span>
-                        <span class="s-title">重构 JWT 鉴权中间件并补齐测试</span>
-                      </button>
-                      <button class="session-item" data-scenario="audit" type="button">
-                        <span class="s-dot"></span>
-                        <span class="s-title">并行审计支付接口并发竞态</span>
-                      </button>
-                      <button class="session-item" data-scenario="cua" type="button">
-                        <span class="s-dot"></span>
-                        <span class="s-title">操控浏览器巡检响应布局</span>
-                      </button>
-                    </div>
-
-                    <div class="project-row muted">
-                      <span class="proj-caret">▸</span>
-                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>
-                      <span>api-gateway</span>
-                    </div>
+                  <div class="sb-section" data-i18n="sim.projects">项目</div>
+                  <div class="sb-project"><span class="sb-caret">▾</span><span>piazza</span></div>
+                  <div class="sb-threads">
+                    <button class="sb-thread active" data-scenario="refactor" type="button"><span class="th-dot live"></span><span>重构 JWT 鉴权中间件并补齐测试</span></button>
+                    <button class="sb-thread" data-scenario="audit" type="button"><span class="th-dot"></span><span>并行审计支付回调并发竞态</span></button>
+                    <button class="sb-thread" data-scenario="cua" type="button"><span class="th-dot"></span><span>操控桌面浏览器验证响应布局</span></button>
                   </div>
+                  <div class="sb-project muted"><span class="sb-caret">▸</span><span>api-gateway</span></div>
+                </div>
+                <div class="sb-footer">
+                  <span>~/.piazza/agent</span>
+                  <span class="sb-mem">CPUI · 35 MB</span>
+                </div>
+              </aside>
 
-                  <div class="sidebar-foot">
-                    <span class="foot-tag">~/.piazza/agent</span>
-                    <span class="foot-engine">CPUI · 18MB</span>
-                  </div>
-                </aside>
-
-                <!-- CENTER STAGE -->
-                <section class="app-main">
-                  <!-- CHAT MODE VIEW -->
-                  <div class="sim-view active" id="sim-chat-view">
-                    <div class="chat-scroll" id="sim-chat-scroll">
-                      <!-- Rendered dynamically by demo.js -->
-                    </div>
-
-                    <!-- Interactive Composer with REAL Piazza Red Panda perched on top! -->
-                    <div class="composer-wrap">
-                      <button class="mascot-perch" id="mascot-perch" type="button" title="点击撸一下 Piazza 桌宠！">
-                        <canvas id="mascot-canvas" width="192" height="96"></canvas>
-                        <span class="mascot-bubble" id="mascot-bubble">点我互动 🐾</span>
-                      </button>
-
-                      <div class="composer-box">
-                        <div class="composer-presets">
-                          <span class="preset-label" data-i18n="sim.tryPrompt">点击体验实时流式编排：</span>
-                          <button class="preset-chip" data-run="refactor" type="button">⚡ 重构中间件</button>
-                          <button class="preset-chip" data-run="audit" type="button">🛡 安全审计</button>
-                          <button class="preset-chip" data-run="cua" type="button">🖥 桌面实操</button>
+              <div class="app-center">
+                <div class="sim-pane active" id="sim-chat-view">
+                  <div class="chat-stream" id="sim-chat-scroll"></div>
+                  <div class="sim-composer-area">
+                    <button class="mini-pet-btn" id="mascot-perch" type="button" title="点击撸一下 Piazza 桌宠">
+                      <canvas id="mascot-canvas" width="192" height="96"></canvas>
+                    </button>
+                    <div class="sim-composer">
+                      <div class="sim-presets">
+                        <button class="sim-chip" data-run="refactor" type="button">⚡ 重构中间件</button>
+                        <button class="sim-chip" data-run="audit" type="button">🛡 审计竞态</button>
+                        <button class="sim-chip" data-run="cua" type="button">🖥 桌面实操</button>
+                      </div>
+                      <input id="sim-input" class="sim-input" type="text" placeholder="输入任意开发需求按 Enter 体验流式编排…（支持 @文件 /斜杠命令）" autocomplete="off" />
+                      <div class="sim-composer-bar">
+                        <div class="sim-bar-l">
+                          <span class="sim-pill">平衡自治</span>
+                          <span class="sim-pill">Claude Sonnet · <em>高推理</em></span>
                         </div>
-
-                        <div class="composer-input-row">
-                          <input id="sim-input" class="composer-input" type="text" placeholder="和 Piazza 说点什么，按 Enter 试运行…（支持 @文件 /斜杠命令）" autocomplete="off" />
-                        </div>
-
-                        <div class="composer-bar">
-                          <div class="composer-bar-left">
-                            <span class="trust-pill">
-                              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/></svg>
-                              <span data-i18n="sim.trust">平衡自治</span>
-                            </span>
-                            <span class="model-pill">Claude Sonnet · <em data-i18n="sim.thinking">高推理</em></span>
-                          </div>
-                          <div class="composer-bar-right">
-                            <div class="ctx-ring-wrap" id="sim-ctx-wrap" title="上下文窗口占用">
-                              <svg class="ctx-ring" width="18" height="18" viewBox="0 0 20 20">
-                                <circle cx="10" cy="10" r="7.5" fill="none" stroke="currentColor" stroke-opacity="0.18" stroke-width="2.2"/>
-                                <circle id="sim-ctx-arc" cx="10" cy="10" r="7.5" fill="none" stroke="var(--app-accent)" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="47.12" stroke-dashoffset="35.8" transform="rotate(-90 10 10)"/>
-                              </svg>
-                              <span id="sim-ctx-pct">24%</span>
-                            </div>
-                            <button class="send-btn" id="sim-send-btn" type="button" aria-label="Send">
-                              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg>
-                            </button>
-                          </div>
+                        <div class="sim-bar-r">
+                          <span class="sim-ctx" title="实时上下文窗口占用">
+                            <svg width="16" height="16" viewBox="0 0 20 20">
+                              <circle cx="10" cy="10" r="7.5" fill="none" stroke="currentColor" stroke-opacity="0.18" stroke-width="2.2"/>
+                              <circle id="sim-ctx-arc" cx="10" cy="10" r="7.5" fill="none" stroke="var(--app-accent)" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="47.12" stroke-dashoffset="35.8" transform="rotate(-90 10 10)"/>
+                            </svg>
+                            <span id="sim-ctx-pct">24%</span>
+                          </span>
+                          <button class="sim-send" id="sim-send-btn" type="button" aria-label="Send">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg>
+                          </button>
                         </div>
                       </div>
                     </div>
                   </div>
+                </div>
 
-                  <!-- SUPER AGENT ORCHESTRATION VIEW -->
-                  <div class="sim-view" id="sim-agent-view">
-                    <div class="agent-top-strip">
-                      <div>
-                        <div class="agent-heading">Super Agent · 双层自治任务台</div>
-                        <div class="agent-sub">Router 极速拆解 → 多工单 git worktree 真并行 → 独立 Watchdog 监护</div>
-                      </div>
-                      <button class="agent-replay-btn" id="agent-replay-btn" type="button">↻ 重演并行派发</button>
+                <div class="sim-pane" id="sim-agent-view">
+                  <div class="sa-head">
+                    <div>
+                      <div class="sa-title">Super Agent · 双层自治任务台</div>
+                      <div class="sa-sub">Router 极速分流 → 独立 git worktree 并行推进 → Watchdog 监护</div>
                     </div>
-
-                    <div class="ticket-grid" id="sim-ticket-grid">
-                      <!-- Populated by demo.js -->
+                    <button class="sa-replay" id="agent-replay-btn" type="button">↻ 重演派发</button>
+                  </div>
+                  <div class="sa-tickets" id="sim-ticket-grid"></div>
+                  <div class="sa-inbox">
+                    <div class="sa-inbox-top">
+                      <span class="sa-inbox-tag">待验收 · Attention Inbox</span>
+                      <span class="sa-inbox-ok">git apply --check --3way 通过</span>
                     </div>
-
-                    <div class="inbox-card" id="sim-inbox-card">
-                      <div class="inbox-head">
-                        <span class="inbox-badge">待验收 · Attention Inbox</span>
-                        <span class="inbox-meta">git apply --check --3way 已预检通过</span>
-                      </div>
-                      <div class="inbox-body">
-                        <div class="inbox-title">工单 #T-104：刷新令牌轮换与防重放单元测试已完成（+82 -19，14/14 测试通过）</div>
-                        <div class="inbox-actions">
-                          <button class="inbox-btn primary" id="inbox-apply-btn" type="button">一键应用补丁</button>
-                          <button class="inbox-btn" id="inbox-branch-btn" type="button">创建分支 piazza/ticket-104</button>
-                        </div>
-                      </div>
+                    <div class="sa-inbox-msg">#T-104 EdDSA 令牌轮换与防重放测试已完成（+48 -12，14/14 passed）</div>
+                    <div class="sa-inbox-btns">
+                      <button class="sa-btn primary" id="inbox-apply-btn" type="button">一键应用补丁</button>
+                      <button class="sa-btn" id="inbox-branch-btn" type="button">新建分支 piazza/ticket-104</button>
                     </div>
                   </div>
-                </section>
+                </div>
+              </div>
 
-                <!-- RIGHT WORKSPACE PANEL -->
-                <aside class="app-workspace" id="sim-workspace">
-                  <div class="ws-tabs" role="tablist">
-                    <button class="ws-tab active" data-ws="diff" type="button" role="tab">审阅</button>
-                    <button class="ws-tab" data-ws="files" type="button" role="tab">文件</button>
-                    <button class="ws-tab" data-ws="term" type="button" role="tab">终端</button>
-                    <button class="ws-tab" data-ws="cua" type="button" role="tab">桌面预览</button>
-                  </div>
+              <aside class="app-ws">
+                <div class="ws-tabs" role="tablist">
+                  <button class="ws-tab active" data-ws="diff" type="button" role="tab">审阅</button>
+                  <button class="ws-tab" data-ws="files" type="button" role="tab">文件</button>
+                  <button class="ws-tab" data-ws="term" type="button" role="tab">终端</button>
+                  <button class="ws-tab" data-ws="cua" type="button" role="tab">桌面预览</button>
+                </div>
 
-                  <!-- DIFF TAB -->
-                  <div class="ws-pane active" data-ws-pane="diff">
-                    <div class="ws-file-head">
-                      <span class="ws-path">src/auth/jwt_guard.rs</span>
-                      <span class="ws-stat"><em class="add">+31</em> <em class="del">-8</em></span>
-                    </div>
-                    <pre class="ws-code"><code><span class="ln">41</span><span class="ctx">  pub fn verify(&amp;self, token: &amp;str) -&gt; Result&lt;Claims&gt; {</span>
+                <div class="ws-pane active" data-ws-pane="diff">
+                  <div class="ws-filebar"><span>src/auth/jwt_guard.rs</span><span><em class="diff-plus">+31</em> <em class="diff-minus">-8</em></span></div>
+                  <pre class="ws-diff"><code><span class="ln">41</span><span class="ctx">  pub fn verify(&amp;self, token: &amp;str) -&gt; Result&lt;Claims&gt; {</span>
 <span class="ln">42</span><span class="del">-     let claims = decode::&lt;Claims&gt;(token, &amp;self.key)?;</span>
 <span class="ln">43</span><span class="del">-     Ok(claims)</span>
 <span class="ln">44</span><span class="add">+     let mut val = Validation::new(Algorithm::EdDSA);</span>
@@ -293,439 +316,365 @@
 <span class="ln">47</span><span class="add">+     self.revocation.assert_fresh(&amp;claims.jti)?;</span>
 <span class="ln">48</span><span class="add">+     Ok(claims)</span>
 <span class="ln">49</span><span class="ctx">  }</span></code></pre>
-                    <div class="ws-file-head second">
-                      <span class="ws-path">src/auth/jwt_guard_tests.rs</span>
-                      <span class="ws-stat"><em class="add">+17</em> <em class="del">-4</em></span>
-                    </div>
-                    <pre class="ws-code"><code><span class="ln">18</span><span class="add">+ #[test]</span>
+                  <div class="ws-filebar mt8"><span>src/auth/jwt_guard_tests.rs</span><span><em class="diff-plus">+17</em> <em class="diff-minus">-4</em></span></div>
+                  <pre class="ws-diff"><code><span class="ln">18</span><span class="add">+ #[test]</span>
 <span class="ln">19</span><span class="add">+ fn rejects_replayed_jti_after_rotation() {</span>
 <span class="ln">20</span><span class="add">+     assert!(guard.verify(&amp;replayed).is_err());</span>
 <span class="ln">21</span><span class="add">+ }</span></code></pre>
-                  </div>
+                </div>
 
-                  <!-- FILE TREE TAB -->
-                  <div class="ws-pane" data-ws-pane="files">
-                    <div class="tree-list" id="sim-file-tree">
-                      <!-- Rendered by demo.js (interactive expandable tree without category headers!) -->
-                    </div>
-                  </div>
+                <div class="ws-pane" data-ws-pane="files">
+                  <div class="ws-tree" id="sim-file-tree"></div>
+                </div>
 
-                  <!-- TERMINAL TAB -->
-                  <div class="ws-pane" data-ws-pane="term">
-                    <div class="mini-term" id="sim-term-out">
-                      <div class="t-line"><span class="t-prompt">~/piazza</span> <span class="t-cmd">$ cargo test --locked</span></div>
-                      <div class="t-line t-muted">   Compiling piazza-native v0.4.0</div>
-                      <div class="t-line t-ok">   test result: ok. 200 passed; 0 failed</div>
-                      <div class="t-line"><span class="t-prompt">~/piazza</span> <span class="t-cmd">$ npm run smoke:runtime</span></div>
-                      <div class="t-line t-ok">   Cua Driver MCP OK · ✓ 内置运行时可用</div>
-                    </div>
-                    <div class="term-quick">
-                      <button type="button" data-tcmd="git status -s">git status</button>
-                      <button type="button" data-tcmd="cargo test">cargo test</button>
-                      <button type="button" data-tcmd="pi --version">pi --version</button>
-                    </div>
+                <div class="ws-pane" data-ws-pane="term">
+                  <div class="ws-term" id="sim-term-out">
+                    <div><span class="tp">~/piazza</span> $ cargo test --locked</div>
+                    <div class="tm">   Compiling piazza-native v0.4.0</div>
+                    <div class="tok">   test result: ok. 200 passed; 0 failed</div>
+                    <div><span class="tp">~/piazza</span> $ npm run smoke:runtime</div>
+                    <div class="tok">   Cua Driver MCP OK · ✓ 内置运行时可用</div>
                   </div>
+                  <div class="ws-term-btns">
+                    <button type="button" data-tcmd="git status -s">git status</button>
+                    <button type="button" data-tcmd="cargo test">cargo test</button>
+                    <button type="button" data-tcmd="pi --version">pi --version</button>
+                  </div>
+                </div>
 
-                  <!-- CUA PREVIEW TAB -->
-                  <div class="ws-pane" data-ws-pane="cua">
-                    <div class="cua-mini-head">
-                      <span class="cua-rec"><i class="rec-dot"></i> ScreenCaptureKit · 实时预览</span>
-                      <span class="cua-tag">控制中</span>
-                    </div>
-                    <canvas id="sim-cua-canvas" class="cua-mini-canvas" width="320" height="220"></canvas>
-                    <div class="cua-mini-foot">
-                      <span id="sim-cua-status">2/3 · 点击校验按钮</span>
-                      <span class="cua-stop-chip">Esc ×2 接管</span>
-                    </div>
+                <div class="ws-pane" data-ws-pane="cua">
+                  <div class="ws-cua-top">
+                    <span><i class="live-red"></i> ScreenCaptureKit</span>
+                    <span class="ws-cua-pill">控制中</span>
                   </div>
-                </aside>
-              </div>
+                  <canvas id="sim-cua-canvas" class="ws-cua-cv" width="320" height="215"></canvas>
+                  <div class="ws-cua-foot">
+                    <span id="sim-cua-status">2/3 · 点击校验按钮</span>
+                    <span>Esc ×2 接管</span>
+                  </div>
+                </div>
+              </aside>
             </div>
-          </div>
-        </div>
-
-        <!-- 10 REAL PIAZZA THEMES LIVE SWITCHER -->
-        <div class="theme-dock reveal" aria-label="Live Theme Switcher">
-          <div class="theme-dock-head">
-            <span class="theme-dock-label">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>
-              <span data-i18n="theme.label">实时切换 Piazza 内置 10 套真实主题</span>
-            </span>
-            <div class="appearance-pill" id="appearance-toggle" role="group" aria-label="Appearance Mode">
-              <button type="button" data-appear="dark" class="active" data-i18n="theme.dark">深色</button>
-              <button type="button" data-appear="light" data-i18n="theme.light">浅色</button>
-            </div>
-          </div>
-          <div class="theme-pills" id="theme-pills">
-            <!-- Populated with ALL 10 real presets from presetsCore + presetsExtra -->
-          </div>
+          </figure>
         </div>
       </div>
     </section>
 
-    <!-- ==================== TELEMETRY STRIP ==================== -->
-    <section class="metrics-band">
-      <div class="container metrics-grid reveal">
-        <div class="metric-item">
-          <div class="metric-val"><span class="counter" data-target="0">0</span><span class="metric-unit">MB</span></div>
-          <div class="metric-title" data-i18n="metrics.m1t">Electron / Chromium 壳层开销</div>
-          <div class="metric-desc" data-i18n="metrics.m1d">纯 Rust + CPUI 原生绘制主界面</div>
-        </div>
-        <div class="metric-item">
-          <div class="metric-val"><span class="counter" data-target="200">200</span><span class="metric-unit">+</span></div>
-          <div class="metric-title" data-i18n="metrics.m2t">Rust 单元与离屏渲染回归测试</div>
-          <div class="metric-desc" data-i18n="metrics.m2d">像素级验证动效、排版与交互</div>
-        </div>
-        <div class="metric-item">
-          <div class="metric-val"><span class="counter" data-target="10">10</span><span class="metric-unit">×2</span></div>
-          <div class="metric-title" data-i18n="metrics.m3t">浅深双模式主题预设</div>
-          <div class="metric-desc" data-i18n="metrics.m3d">设计令牌统一派生，支持自定义强调色</div>
-        </div>
-        <div class="metric-item">
-          <div class="metric-val">100<span class="metric-unit">%</span></div>
-          <div class="metric-title" data-i18n="metrics.m4t">单包内置完整运行时</div>
-          <div class="metric-desc" data-i18n="metrics.m4d">Node 22 + Pi SDK 1.6 + Cua Driver</div>
-        </div>
-      </div>
-    </section>
-
-    <!-- ==================== SUPER AGENT ORCHESTRATION ==================== -->
-    <section class="section" id="orchestration">
-      <div class="container">
-        <div class="section-head reveal">
-          <span class="eyebrow">SUPER AGENT ARCHITECTURE</span>
-          <h2 class="section-title" data-i18n="orch.title">双层自治编排，多工单真并行。</h2>
-          <p class="section-sub" data-i18n="orch.sub">
-            借鉴 DeepSeek Harness 架构设计：轻量 Router 结合长期记忆与全局工单视图极速拆解，将只读调研与隔离修改派发至独立 <code>git worktree</code> 并行执行；独立 Watchdog 全程监护，高价值决策汇入「待处理」收件箱。
-          </p>
-        </div>
-
-        <div class="arch-stage reveal">
-          <div class="arch-diagram-wrap">
-            <svg class="arch-svg" id="arch-svg" viewBox="0 0 920 390" fill="none" role="img" aria-label="Super Agent Dual-Layer Architecture Diagram">
-              <defs>
-                <linearGradient id="flow-cobalt" x1="0" y1="0" x2="1" y2="0">
-                  <stop offset="0%" stop-color="#2e6bff" stop-opacity="0.15"/>
-                  <stop offset="50%" stop-color="#5ef2ba" stop-opacity="0.95"/>
-                  <stop offset="100%" stop-color="#2e6bff" stop-opacity="0.15"/>
-                </linearGradient>
-                <filter id="glow-mint" x="-40%" y="-40%" width="180%" height="180%">
-                  <feGaussianBlur stdDeviation="4" result="blur"/>
-                  <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
-                </filter>
-              </defs>
-
-              <!-- Base Paths -->
-              <g class="arch-edges" stroke="rgba(160,190,255,0.2)" stroke-width="1.5">
-                <path id="edge-p-r" d="M 145 195 L 245 195" />
-                <path id="edge-r-w1" d="M 385 178 C 435 178, 435 82, 488 82" />
-                <path id="edge-r-w2" d="M 385 195 L 488 195" />
-                <path id="edge-r-w3" d="M 385 212 C 435 212, 435 308, 488 308" />
-                <path id="edge-w1-i" d="M 656 82 C 708 82, 708 175, 760 175" />
-                <path id="edge-w2-i" d="M 656 195 L 760 195" />
-                <path id="edge-w3-i" d="M 656 308 C 708 308, 708 215, 760 215" />
-                <path id="edge-wd" d="M 315 330 L 315 248" stroke-dasharray="4 4" stroke="rgba(94,242,186,0.35)" />
-                <path id="edge-wd2" d="M 405 352 C 460 352, 572 355, 572 338" stroke-dasharray="4 4" stroke="rgba(94,242,186,0.35)" />
-              </g>
-
-              <!-- Animated Signal Packets -->
-              <g filter="url(#glow-mint)">
-                <circle r="3.5" fill="#5ef2ba">
-                  <animateMotion dur="2.1s" repeatCount="indefinite"><mpath href="#edge-p-r"/></animateMotion>
-                </circle>
-                <circle r="3.5" fill="#5ef2ba">
-                  <animateMotion dur="2.6s" begin="0.3s" repeatCount="indefinite"><mpath href="#edge-r-w1"/></animateMotion>
-                </circle>
-                <circle r="3.5" fill="#4f8cff">
-                  <animateMotion dur="2.3s" begin="0.6s" repeatCount="indefinite"><mpath href="#edge-r-w2"/></animateMotion>
-                </circle>
-                <circle r="3.5" fill="#5ef2ba">
-                  <animateMotion dur="2.8s" begin="0.9s" repeatCount="indefinite"><mpath href="#edge-r-w3"/></animateMotion>
-                </circle>
-                <circle r="3.5" fill="#5ef2ba">
-                  <animateMotion dur="2.6s" begin="1.4s" repeatCount="indefinite"><mpath href="#edge-w1-i"/></animateMotion>
-                </circle>
-                <circle r="3.5" fill="#4f8cff">
-                  <animateMotion dur="2.3s" begin="1.6s" repeatCount="indefinite"><mpath href="#edge-w2-i"/></animateMotion>
-                </circle>
-                <circle r="3.5" fill="#5ef2ba">
-                  <animateMotion dur="2.8s" begin="1.8s" repeatCount="indefinite"><mpath href="#edge-w3-i"/></animateMotion>
-                </circle>
-              </g>
-
-              <!-- Interactive Nodes -->
-              <g class="arch-node active" data-arch="prompt" tabindex="0">
-                <rect x="20" y="155" width="125" height="80" rx="14" class="node-box"/>
-                <text x="82.5" y="186" text-anchor="middle" class="node-kicker">INPUT</text>
-                <text x="82.5" y="209" text-anchor="middle" class="node-title">开发者指令</text>
-              </g>
-
-              <g class="arch-node" data-arch="router" tabindex="0">
-                <rect x="245" y="142" width="140" height="106" rx="16" class="node-box node-core"/>
-                <text x="315" y="172" text-anchor="middle" class="node-kicker">LAYER 1 · FAST</text>
-                <text x="315" y="198" text-anchor="middle" class="node-title">Router 分流</text>
-                <text x="315" y="220" text-anchor="middle" class="node-sub">无重工具 · 记忆感知</text>
-              </g>
-
-              <g class="arch-node" data-arch="worktree" tabindex="0">
-                <rect x="488" y="44" width="168" height="76" rx="14" class="node-box"/>
-                <text x="572" y="72" text-anchor="middle" class="node-kicker">WORKER A · EDIT</text>
-                <text x="572" y="96" text-anchor="middle" class="node-title">git worktree 隔离写码</text>
-              </g>
-
-              <g class="arch-node" data-arch="audit" tabindex="0">
-                <rect x="488" y="157" width="168" height="76" rx="14" class="node-box"/>
-                <text x="572" y="185" text-anchor="middle" class="node-kicker">WORKER B · READ</text>
-                <text x="572" y="209" text-anchor="middle" class="node-title">只读代码深度调研</text>
-              </g>
-
-              <g class="arch-node" data-arch="verify" tabindex="0">
-                <rect x="488" y="270" width="168" height="76" rx="14" class="node-box"/>
-                <text x="572" y="298" text-anchor="middle" class="node-kicker">WORKER C · CHECK</text>
-                <text x="572" y="322" text-anchor="middle" class="node-title">Mandate 受控校验</text>
-              </g>
-
-              <g class="arch-node" data-arch="watchdog" tabindex="0">
-                <rect x="225" y="328" width="180" height="50" rx="12" class="node-box node-guard"/>
-                <text x="315" y="350" text-anchor="middle" class="node-kicker">SUPERVISOR</text>
-                <text x="315" y="367" text-anchor="middle" class="node-title-sm">Watchdog + SQLite v6</text>
-              </g>
-
-              <g class="arch-node" data-arch="inbox" tabindex="0">
-                <rect x="760" y="142" width="140" height="106" rx="16" class="node-box node-mint"/>
-                <text x="830" y="172" text-anchor="middle" class="node-kicker">DELIVERY</text>
-                <text x="830" y="198" text-anchor="middle" class="node-title">待处理收件箱</text>
-                <text x="830" y="220" text-anchor="middle" class="node-sub">一键合入 / 建分支</text>
-              </g>
-            </svg>
-          </div>
-
-          <div class="arch-inspector" id="arch-inspector">
-            <div class="inspector-kicker" id="insp-file">pi-runtime/orchestration-router.mjs</div>
-            <h3 class="inspector-title" id="insp-title">点击上方节点，查看架构实现细节</h3>
-            <p class="inspector-desc" id="insp-desc">
-              Router 不挂载重型文件/终端工具，结合近期对话、跨会话全局活跃工单摘要与长期记忆，毫秒级决定直接回复、路由到既有工单邮箱，或一次性并行派发多个隔离工单。
+    <!-- ==================== 02 // PLAYABLE GIT WORKTREE MULTIPLEXER ==================== -->
+    <section class="band" id="multiplexer">
+      <div class="frame">
+        <div class="band-head reveal">
+          <div class="band-meta">02 // SUPER AGENT · DUAL-LAYER WORKTREE MULTIPLEXER</div>
+          <div class="band-head-row">
+            <h2 class="band-h2" data-i18n="mux.h2">一条指令，三条隔离 worktree 同时开工</h2>
+            <p class="band-lead" data-i18n="mux.lead">
+              基于 DeepSeek Harness 双层自治架构：无重工具 Router 结合长期记忆秒级拆解，将修改、调研与验证派发至独立 <code>git worktree</code> 并发推进；Watchdog 独立监护并经 <code>git apply --check --3way</code> 预检后汇入收件箱。
             </p>
-            <div class="inspector-tags" id="insp-tags">
-              <span>Zero Heavy Tools</span>
-              <span>Global Active Tickets</span>
-              <span>Long-Term Memory</span>
+          </div>
+        </div>
+
+        <!-- PLAYABLE FLIGHT-CONTROL MULTIPLEXER CONSOLE -->
+        <div class="mux-console reveal" id="mux-console">
+          <div class="mux-topbar">
+            <div class="mux-missions" id="mux-missions">
+              <button class="mux-m-btn active" data-mission="auth" type="button">场景 A · 重构鉴权 + 安全审计 + 压测</button>
+              <button class="mux-m-btn" data-mission="release" type="button">场景 B · 原生迁移 + 双端打包 + 冒烟</button>
+              <button class="mux-m-btn" data-mission="perf" type="button">场景 C · 排查内存抖动 + 补离屏测试</button>
+            </div>
+            <button class="mux-dispatch-btn" id="mux-dispatch-btn" type="button">⚡ 重新并行派发</button>
+          </div>
+
+          <!-- Router Dispatch Telemetry Strip -->
+          <div class="mux-router-strip">
+            <div class="mux-r-left">
+              <span class="mux-tag cobalt">LAYER 1 · ROUTER</span>
+              <span class="mux-r-msg" id="mux-router-msg">读取 3 条长期记忆 + 全局活跃工单摘要 → 拆解为 3 条并行隔离通道</span>
+            </div>
+            <div class="mux-r-right">
+              <span class="mux-wd"><i class="wd-pulse"></i> Watchdog: <strong id="mux-wd-state">监护正常 · SQLite v6</strong></span>
+            </div>
+          </div>
+
+          <!-- 3 Live Parallel Worktree Lanes -->
+          <div class="mux-lanes" id="mux-lanes"></div>
+
+          <!-- Unified Merge & Attention Inbox Output Bar -->
+          <div class="mux-footer-bar">
+            <div class="mux-merge-info">
+              <span class="mux-tag mint" id="mux-merge-tag">3-WAY PRECHECK READY</span>
+              <code id="mux-merge-cmd">git apply --check --3way .worktrees/ticket-104.patch</code>
+            </div>
+            <div class="mux-merge-actions">
+              <button class="mux-act-btn primary" id="mux-apply-btn" type="button">一键应用到工作区</button>
+              <button class="mux-act-btn" id="mux-branch-btn" type="button">创建独立分支</button>
             </div>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- ==================== BENTO FEATURE MATRIX ==================== -->
-    <section class="section" id="features">
-      <div class="container">
-        <div class="section-head reveal">
-          <span class="eyebrow">ENGINEERED TO THE PIXEL</span>
-          <h2 class="section-title" data-i18n="feat.title">每一个细节，都是原生工程的炫技。</h2>
-          <p class="section-sub" data-i18n="feat.sub">
-            把桌面端性能、多模态交互与真实开发工作流打磨到毫米级，让 Agent 真正融入你的日常 IDE 节奏。
-          </p>
+    <!-- ==================== 03 // 4-PLATE ARCHITECTURAL SPECIMEN DECK ==================== -->
+    <section class="band" id="specimens">
+      <div class="frame">
+        <div class="band-head reveal">
+          <div class="band-meta">03 // ENGINEERING SPECIMENS</div>
+          <div class="band-head-row">
+            <h2 class="band-h2" data-i18n="spec.h2">四个工程标本，拆开看清每一层原生能力</h2>
+            <p class="band-lead" data-i18n="spec.lead">
+              从按天聚合的 Token 用量透视，到 Cua 桌面实操画布、五合一工作区，再到完全透明可手改的 <code>~/.piazza/agent</code> 本地目录结构。
+            </p>
+          </div>
         </div>
 
-        <div class="bento-grid">
-          <!-- CARD 1: Native Engine (Span 7) -->
-          <article class="bento-card span-7 spotlight reveal">
-            <div class="card-head">
-              <span class="card-badge">RUST + CPUI</span>
-              <h3 data-i18n="feat.c1t">拒绝 Electron，原生桌面性能革命</h3>
-              <p data-i18n="feat.c1d">
-                单二进制原生绘制，冷启动与切换千行会话毫秒级响应。macOS 透明标题栏原生红绿灯与 Windows 全宽拖拽无缝统一，系统无障碍降级自动跟随。
-              </p>
-            </div>
-            <div class="perf-bars">
-              <div class="perf-row">
-                <div class="perf-meta"><span>Piazza（Rust + CPUI 原生引擎）</span><strong class="mint">~35 MB · 即开即写</strong></div>
-                <div class="perf-track"><div class="perf-fill fill-piazza" style="width: 14%"></div></div>
+        <div class="specimen-deck reveal">
+          <!-- Left: 4 Numbered Architectural Plates -->
+          <div class="plate-list" id="plate-list" role="tablist">
+            <button class="plate-btn active" data-plate="usage" type="button" role="tab" aria-selected="true">
+              <span class="plate-num">01</span>
+              <div>
+                <strong data-i18n="spec.p1t">Token 消耗透视与缓存明细</strong>
+                <span data-i18n="spec.p1d">聚合主会话、编排工单与后台任务，悬浮任意柱条查看输入 / 输出 / 缓存命中率与成本</span>
               </div>
-              <div class="perf-row">
-                <div class="perf-meta"><span class="muted">传统 Electron AI 客户端</span><span class="muted">~480–900 MB · Chromium 多进程</span></div>
-                <div class="perf-track"><div class="perf-fill fill-other" style="width: 92%"></div></div>
+            </button>
+            <button class="plate-btn" data-plate="cua" type="button" role="tab" aria-selected="false">
+              <span class="plate-num">02</span>
+              <div>
+                <strong data-i18n="spec.p2t">Cua Driver 桌面操控与画中画预览</strong>
+                <span data-i18n="spec.p2d">macOS ScreenCaptureKit JPEG 推流与 Windows 原生叠层，实时追踪鼠标轨迹并随时接管</span>
               </div>
-            </div>
-          </article>
+            </button>
+            <button class="plate-btn" data-plate="workspace" type="button" role="tab" aria-selected="false">
+              <span class="plate-num">03</span>
+              <div>
+                <strong data-i18n="spec.p3t">五合一工作区与真实 PTY 终端</strong>
+                <span data-i18n="spec.p3d">审阅 Diff、树状文件、wry 原生子浏览器（WKWebView / WebView2）、侧边聊天与多标签终端</span>
+              </div>
+            </button>
+            <button class="plate-btn" data-plate="local" type="button" role="tab" aria-selected="false">
+              <span class="plate-num">04</span>
+              <div>
+                <strong data-i18n="spec.p4t">~/.piazza/agent 本地目录与 JSONL 互通</strong>
+                <span data-i18n="spec.p4d">点击文件树预览真实配置格式：preserve_order 原子写盘、自动 .bak 备份、与 pi CLI 零冲突</span>
+              </div>
+            </button>
+          </div>
 
-          <!-- CARD 2: Interactive Token Usage Chart (Span 5) -->
-          <article class="bento-card span-5 spotlight reveal">
-            <div class="card-head">
-              <span class="card-badge">TELEMETRY</span>
-              <h3 data-i18n="feat.c2t">Token 消耗趋势与悬浮明细</h3>
-              <p data-i18n="feat.c2d">
-                跨主会话、编排工单与后台任务全量聚合。悬浮任意日期柱条，精确查看输入、输出、缓存命中与成本明细。
-              </p>
-            </div>
-            <div class="usage-widget" id="usage-widget">
-              <div class="usage-bars" id="usage-bars" aria-label="14-day Token Usage Chart"></div>
-              <div class="usage-tooltip" id="usage-tooltip" aria-hidden="true"></div>
-            </div>
-          </article>
-
-          <!-- CARD 3: Computer Use (Span 5) -->
-          <article class="bento-card span-5 spotlight reveal">
-            <div class="card-head">
-              <span class="card-badge">CUA DRIVER</span>
-              <h3 data-i18n="feat.c3t">桌面操控与悬浮实况预览</h3>
-              <p data-i18n="feat.c3d">
-                内置 Cua Driver，支持 macOS ScreenCaptureKit JPEG 帧与 Windows 原生叠层。Agent 操作外部软件时，桌面角落实时画中画监控，随时一键接管。
-              </p>
-            </div>
-            <div class="cua-stage">
-              <canvas id="bento-cua-canvas" width="420" height="190"></canvas>
-            </div>
-          </article>
-
-          <!-- CARD 4: 5-in-1 Workspace (Span 7) -->
-          <article class="bento-card span-7 spotlight reveal">
-            <div class="card-head">
-              <span class="card-badge">WORKSPACE</span>
-              <h3 data-i18n="feat.c4t">五合一右侧工作区 + 底部真实 PTY 终端</h3>
-              <p data-i18n="feat.c4d">
-                审阅 Diff、树状文件浏览器、原生子 WebView 浏览器（WKWebView / WebView2 绕开 frame-ancestors）、侧边聊天与真实 PTY 终端（支持 zsh / Git Bash / WSL）同屏协作。
-              </p>
-            </div>
-            <div class="ws-chips-grid">
-              <div class="ws-chip-card">
-                <div class="ws-chip-ic">±</div>
-                <div><strong>审阅 Diff</strong><span>文件改动聚合卡片，支持逐文件审阅与一键撤销</span></div>
+          <!-- Right: Interactive Live Specimen Viewport -->
+          <div class="specimen-viewport">
+            <!-- PLATE 01: INTERACTIVE 14-DAY TOKEN USAGE CHART -->
+            <div class="spec-panel active" data-spec-panel="usage">
+              <div class="sp-bar">
+                <span class="sp-title">SPECIMEN 01 // src-native/src/settings/usage_pane.rs</span>
+                <span class="sp-pill mint">悬浮柱条查看实时明细</span>
               </div>
-              <div class="ws-chip-card">
-                <div class="ws-chip-ic">⌘</div>
-                <div><strong>树状文件浏览</strong><span>原生层级展开、右键菜单与代码预览</span></div>
+              <div class="usage-readout" id="usage-readout"></div>
+              <div class="usage-chart-box">
+                <div class="usage-bars" id="usage-bars"></div>
               </div>
-              <div class="ws-chip-card">
-                <div class="ws-chip-ic">◎</div>
-                <div><strong>原生子 WebView</strong><span>wry 挂载本地站点，联调零跨域限制</span></div>
-              </div>
-              <div class="ws-chip-card">
-                <div class="ws-chip-ic">&gt;_</div>
-                <div><strong>多标签真实 PTY</strong><span>完整 vt100 渲染、Git 分支与 Worktree 一键切换</span></div>
+              <div class="usage-legend">
+                <span><i style="background:#143bd6"></i> 缓存命中 (Cache Read)</span>
+                <span><i style="background:#14b885"></i> 输入 (Input)</span>
+                <span><i style="background:#7e8aa6"></i> 输出 (Output)</span>
               </div>
             </div>
-          </article>
 
-          <!-- CARD 5: Memory & JSONL (Span 6) -->
-          <article class="bento-card span-6 spotlight reveal">
-            <div class="card-head">
-              <span class="card-badge">LONG-TERM MEMORY</span>
-              <h3 data-i18n="feat.c5t">分类长期记忆与 Pi 原生 JSONL 互通</h3>
-              <p data-i18n="feat.c5d">
-                强信号自动沉淀「偏好 / 决策 / 避坑 / 流程」记忆并定期后台合并去重。数据独立存于 <code>~/.piazza/agent</code>，与 pi CLI 零冲突且原生会话 100% 互通。
-              </p>
+            <!-- PLATE 02: LIVE CUA DRIVER DUAL STUDIO CANVAS -->
+            <div class="spec-panel" data-spec-panel="cua">
+              <div class="sp-bar">
+                <span class="sp-title">SPECIMEN 02 // OcuOverlayHelper.swift + WinOverlayClient</span>
+                <span class="sp-pill cobalt">JPEG / PNG 双帧解码</span>
+              </div>
+              <div class="cua-studio">
+                <canvas id="specimen-cua-canvas" width="520" height="230"></canvas>
+                <div class="cua-log" id="cua-event-log">
+                  <div><span>[telemetry]</span> event=action_start app="Preview" visualCursor=true</div>
+                  <div><span>[helper]</span> type=frame codec=jpeg 60fps windowId=4192</div>
+                  <div><span>[overlay]</span> border=active stopBadge=mounted escDoubleTap=armed</div>
+                </div>
+              </div>
             </div>
-            <div class="memory-pills">
-              <span class="mem-pill m-pref">偏好 · 优先 Rust 零依赖实现</span>
-              <span class="mem-pill m-dec">决策 · 隔离写操作走 git worktree</span>
-              <span class="mem-pill m-pit">避坑 · Windows 子进程需 CREATE_NO_WINDOW</span>
-              <span class="mem-pill m-flow">流程 · 提交前跑 cargo test + smoke:runtime</span>
-            </div>
-          </article>
 
-          <!-- CARD 6: Visual Editors & Atomic Config (Span 6) -->
-          <article class="bento-card span-6 spotlight reveal">
-            <div class="card-head">
-              <span class="card-badge">ZERO-FRICTION CONFIG</span>
-              <h3 data-i18n="feat.c6t">可视化管理模型、技能、MCP 与 AGENTS.md</h3>
-              <p data-i18n="feat.c6d">
-                提供模型供应商、推理档位、技能、MCP 服务器与全局指令可视化编辑器；写入前自动备份 <code>.bak</code>、<code>preserve_order</code> 保留手写键顺序并原子落盘。
-              </p>
+            <!-- PLATE 03: 5-IN-1 WORKSPACE SPEC GRID -->
+            <div class="spec-panel" data-spec-panel="workspace">
+              <div class="sp-bar">
+                <span class="sp-title">SPECIMEN 03 // src-native/src/workspace/ + bottom_terminal.rs</span>
+                <span class="sp-pill mint">macOS + Windows 统一实现</span>
+              </div>
+              <div class="ws-spec-grid">
+                <div class="ws-spec-item">
+                  <span class="ws-k">01 / DIFF REVIEW</span>
+                  <strong>按轮次聚合文件变更</strong>
+                  <p>每轮修改汇总成可展开 Diff 卡片，单文件审查与一键撤销无缝衔接。</p>
+                </div>
+                <div class="ws-spec-item">
+                  <span class="ws-k">02 / FILE TREE</span>
+                  <strong>树状内联展开</strong>
+                  <p>零冗余分类标题，右键直接定位 Finder / 资源管理器、重命名或删除。</p>
+                </div>
+                <div class="ws-spec-item">
+                  <span class="ws-k">03 / NATIVE BROWSER</span>
+                  <strong>wry 原生子 WebView</strong>
+                  <p>直接挂载 WKWebView / WebView2 预览本地前端服务，绕开 frame-ancestors 拦截。</p>
+                </div>
+                <div class="ws-spec-item">
+                  <span class="ws-k">04 / REAL PTY + SIDE CHAT</span>
+                  <strong>多标签真实终端与侧边问询</strong>
+                  <p>完整 portable-pty + vt100 渲染（支持 zsh / Git Bash / WSL）与独立副对话并存。</p>
+                </div>
+              </div>
             </div>
-            <pre class="mini-json"><code><span class="jk">"appearance"</span>: { <span class="jk">"preset"</span>: <span class="js">"tokyo-night"</span>, <span class="jk">"accent"</span>: <span class="js">"#5ef2ba"</span> },
-<span class="jk">"projectTrust"</span>: <span class="js">"balanced"</span>,
-<span class="jk">"atomicWrite"</span>: { <span class="jk">"preserveOrder"</span>: <span class="jb">true</span>, <span class="jk">"backup"</span>: <span class="js">".bak"</span> }</code></pre>
-          </article>
+
+            <!-- PLATE 04: INTERACTIVE ~/.piazza/agent FILE INSPECTOR -->
+            <div class="spec-panel" data-spec-panel="local">
+              <div class="sp-bar">
+                <span class="sp-title">SPECIMEN 04 // ~/.piazza/agent/ · 100% 本地透明</span>
+                <span class="sp-pill cobalt">PI_CODING_AGENT_DIR 互通</span>
+              </div>
+              <div class="local-inspector">
+                <div class="local-files" id="local-files">
+                  <button type="button" class="lf-btn active" data-lf="models">models.json</button>
+                  <button type="button" class="lf-btn" data-lf="settings">settings.json</button>
+                  <button type="button" class="lf-btn" data-lf="session">sessions/demo.jsonl</button>
+                  <button type="button" class="lf-btn" data-lf="memory">memory/decisions.md</button>
+                  <button type="button" class="lf-btn" data-lf="agents">AGENTS.md</button>
+                </div>
+                <pre class="local-preview" id="local-preview"></pre>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </section>
 
-    <!-- ==================== DOWNLOAD & QUICKSTART ==================== -->
-    <section class="section download-section" id="download">
-      <div class="container">
-        <div class="section-head reveal">
-          <span class="eyebrow">SHIPPED READY TO RUN</span>
-          <h2 class="section-title" data-i18n="dl.title">装完双击，三分钟进入心流。</h2>
-          <p class="section-sub" data-i18n="dl.sub">
-            无需预装 Node.js、无需配置 Python，所有依赖均在安装包内签名并完成平台冒烟验证。
-          </p>
+    <!-- ==================== 04 // PIAZZA ROYAL COBALT MANIFESTO BAND ==================== -->
+    <section class="cobalt-band" id="manifesto">
+      <div class="cobalt-grid-bg" aria-hidden="true"></div>
+      <div class="frame cobalt-inner reveal">
+        <div class="cobalt-kicker">
+          <span class="mint-square"></span>
+          <span>04 // ARCHITECTURAL MANIFESTO</span>
         </div>
 
-        <div class="dl-cards reveal">
-          <div class="dl-card spotlight">
-            <div class="dl-card-top">
-              <div class="os-badge">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.96 6.32c.68-.83 1.14-1.97 1.01-3.12-.98.04-2.17.65-2.87 1.47-.63.72-1.18 1.89-1.03 3.01 1.09.08 2.21-.55 2.89-1.36Z"/></svg>
-                <span>macOS · Universal</span>
-              </div>
-              <span class="dl-ver" id="dl-mac-size">Apple Silicon + Intel</span>
+        <h2 class="cobalt-h2" data-i18n="man.h2">
+          不是网页套壳。<br />是从第一像素到最后一条 SQL 都亲手写的原生桌面。
+        </h2>
+
+        <div class="cobalt-ledger">
+          <div class="cl-item">
+            <span class="cl-k">UI &amp; RENDER</span>
+            <strong>CPUI Native CPU Render</strong>
+            <p>macOS 透明红绿灯 + Windows DirectWrite 清晰字体 + 无边框全宽拖拽 + 无障碍动效降级。</p>
+          </div>
+          <div class="cl-item">
+            <span class="cl-k">ORCHESTRATION</span>
+            <strong>SQLite v6 + Watchdog + Outbox</strong>
+            <p>单宿主 host.lock、不可变 Mandate 授权契约与幂等 Outbox 持久化，意外退出重启自动接续。</p>
+          </div>
+          <div class="cl-item">
+            <span class="cl-k">RUNTIME BUNDLE</span>
+            <strong>Node 22 + Pi SDK 1.6 + Cua</strong>
+            <p>macOS 用 lipo 合成 Apple Silicon + Intel 通用二进制并自动签名，装完即用不折腾依赖。</p>
+          </div>
+          <div class="cl-item">
+            <span class="cl-k">QUALITY GATE</span>
+            <strong>200+ Tests · 0 Warnings</strong>
+            <p>每次构建均经 Rust 单元测试、CPUI 离屏像素回归与目标平台 CI 运行时冒烟验证。</p>
+          </div>
+        </div>
+
+        <!-- Crisp Monospace Verification Ticker Tape -->
+        <div class="verify-tape" aria-label="Automated Verification Pipeline">
+          <div class="tape-track">
+            <span>✓ cargo test --locked · 200 passed · 0 failed</span>
+            <span>✓ npm run build:native · 0 warnings</span>
+            <span>✓ npm run smoke:runtime · Cua Driver MCP OK</span>
+            <span>✓ macOS Universal DMG · arm64 + x86_64 lipo</span>
+            <span>✓ Windows x64 Native ZIP · DirectWrite + WebView2</span>
+            <span>✓ cargo test --locked · 200 passed · 0 failed</span>
+            <span>✓ npm run build:native · 0 warnings</span>
+            <span>✓ npm run smoke:runtime · Cua Driver MCP OK</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 05 // RELEASE MANIFEST & QUICK START ==================== -->
+    <section class="band release-band" id="release">
+      <div class="frame">
+        <div class="band-head reveal">
+          <div class="band-meta">05 // RELEASE MANIFEST &amp; QUICK START</div>
+          <div class="band-head-row">
+            <h2 class="band-h2" data-i18n="dl.h2">双端原生发行包，装完双击即用</h2>
+            <p class="band-lead" data-i18n="dl.lead">
+              GitHub Actions 自动构建并冒烟验证。支持从 macOS 旧版直接拖入 Applications 覆盖，<code>~/.piazza</code> 数据与签名权限无缝继承。
+            </p>
+          </div>
+        </div>
+
+        <div class="release-grid reveal">
+          <div class="rel-card">
+            <div class="rel-top">
+              <span class="rel-os">macOS · Universal</span>
+              <span class="rel-meta" id="dl-mac-size">Apple Silicon + Intel</span>
             </div>
             <h3>Piazza.app (.dmg)</h3>
-            <p data-i18n="dl.macDesc">
-              双架构通用原生安装包，支持 macOS 13+，保留原生红绿灯与 TCC 证书连续性。
-            </p>
-            <a class="dl-btn primary" id="dl-mac-btn" href="https://github.com/HoIolo/piazza/releases/latest">
-              <span data-i18n="dl.macBtn">下载 Universal DMG</span>
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
-            </a>
-            <div class="copy-cmd">
+            <p data-i18n="dl.macDesc">双架构通用原生包，支持 macOS 13+，保留原生红绿灯、ScreenCaptureKit 推流与 TCC 证书连续性。</p>
+            <a class="btn-cobalt full" id="dl-mac-btn" href="https://github.com/HoIolo/piazza/releases/latest" data-i18n="dl.macBtn">下载 Universal DMG</a>
+            <div class="cmd-copy">
               <code>xattr -dr com.apple.quarantine "/Applications/Piazza.app"</code>
               <button class="copy-btn" type="button" data-copy='xattr -dr com.apple.quarantine "/Applications/Piazza.app"'>复制</button>
             </div>
           </div>
 
-          <div class="dl-card spotlight">
-            <div class="dl-card-top">
-              <div class="os-badge">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.55 10.35 4.5v7.1H3V5.55Zm0 12.9 7.35 1.05v-7.05H3v6Zm8.25 1.18L21 21v-8.55h-9.75v7.18Zm0-15.26v7.23H21V3l-9.75 1.37Z"/></svg>
-                <span>Windows · x64</span>
-              </div>
-              <span class="dl-ver" id="dl-win-size">便携原生包</span>
+          <div class="rel-card">
+            <div class="rel-top">
+              <span class="rel-os">Windows · x64</span>
+              <span class="rel-meta" id="dl-win-size">便携原生可执行包</span>
             </div>
             <h3>Piazza Windows (.zip)</h3>
-            <p data-i18n="dl.winDesc">
-              解压即运行 <code>piazza.exe</code>，支持 DirectWrite 清晰字体、Git Bash / WSL 真实终端与 WebView2 嵌入浏览。
-            </p>
-            <a class="dl-btn" id="dl-win-btn" href="https://github.com/HoIolo/piazza/releases/latest">
-              <span data-i18n="dl.winBtn">下载 Windows x64 ZIP</span>
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
-            </a>
-            <div class="copy-cmd">
+            <p data-i18n="dl.winDesc">解压运行 <code>piazza.exe</code>，内置 DirectWrite 清晰字体、Git Bash / WSL 真实终端与 WebView2 嵌入浏览。</p>
+            <a class="btn-outline full" id="dl-win-btn" href="https://github.com/HoIolo/piazza/releases/latest" data-i18n="dl.winBtn">下载 Windows x64 ZIP</a>
+            <div class="cmd-copy">
               <code>PI_CODING_AGENT_DIR=~/.piazza/agent pi</code>
               <button class="copy-btn" type="button" data-copy="PI_CODING_AGENT_DIR=~/.piazza/agent pi">复制</button>
             </div>
           </div>
         </div>
 
-        <!-- Keyboard Shortcuts Strip -->
-        <div class="shortcuts-strip reveal">
-          <div class="sc-item"><kbd>⌘K</kbd><span data-i18n="sc.k">命令面板 / 搜会话</span></div>
-          <div class="sc-item"><kbd>⌘O</kbd><span data-i18n="sc.o">打开项目目录</span></div>
-          <div class="sc-item"><kbd>⌘\</kbd><span data-i18n="sc.ws">右侧工作区</span></div>
-          <div class="sc-item"><kbd>⌘P</kbd><span data-i18n="sc.p">文件树</span></div>
-          <div class="sc-item"><kbd>⌘T</kbd><span data-i18n="sc.t">底部 PTY 终端</span></div>
-          <div class="sc-item"><kbd>⌃⇧G</kbd><span data-i18n="sc.g">审阅 Diff</span></div>
-          <div class="sc-item"><kbd>Esc ×2</kbd><span data-i18n="sc.esc">确认停止生成</span></div>
+        <!-- Architectural Shortcut Matrix -->
+        <div class="keycap-bar reveal">
+          <span class="kb-title">KEYMAP</span>
+          <div class="kb-items">
+            <span><kbd>⌘K</kbd> 命令面板</span>
+            <span><kbd>⌘O</kbd> 打开项目</span>
+            <span><kbd>⌘\</kbd> 右侧工作区</span>
+            <span><kbd>⌘P</kbd> 文件树</span>
+            <span><kbd>⌘T</kbd> 底部终端</span>
+            <span><kbd>⌃⇧G</kbd> 审阅 Diff</span>
+            <span><kbd>Esc ×2</kbd> 停止生成</span>
+          </div>
         </div>
       </div>
     </section>
   </main>
 
-  <!-- ==================== FOOTER ==================== -->
-  <footer class="footer">
-    <div class="container footer-inner">
-      <div class="footer-left">
-        <img src="assets/icon.png" alt="Piazza" width="24" height="24" class="brand-icon" />
-        <span class="footer-brand">Piazza</span>
-        <span class="footer-sep">·</span>
-        <span class="footer-note" data-i18n="footer.note">Rust + CPUI 原生桌面 Coding Agent · MIT License</span>
+  <!-- ==================== ARCHITECTURAL COLOPHON FOOTER ==================== -->
+  <footer class="site-footer">
+    <div class="frame footer-inner">
+      <div class="footer-l">
+        <img src="assets/icon.png" alt="Piazza" width="26" height="26" class="brand-icon" />
+        <div>
+          <div class="footer-title">PIAZZA · NATIVE CODING AGENT</div>
+          <div class="footer-sub">Rust + CPUI + Pi Runtime + Cua Driver · MIT License</div>
+        </div>
       </div>
+
       <div class="footer-links">
         <a href="https://github.com/HoIolo/piazza" target="_blank" rel="noopener noreferrer">GitHub</a>
         <a href="https://github.com/HoIolo/piazza/releases" target="_blank" rel="noopener noreferrer">Releases</a>
         <a href="https://github.com/HoIolo/piazza/blob/main/docs/architecture.md" target="_blank" rel="noopener noreferrer">Architecture</a>
-        <a href="https://github.com/earendil-works/pi" target="_blank" rel="noopener noreferrer">Pi Runtime</a>
+        <a href="https://github.com/HoIolo/piazza/blob/main/AGENTS.md" target="_blank" rel="noopener noreferrer">AGENTS.md</a>
+        <a href="https://github.com/earendil-works/pi" target="_blank" rel="noopener noreferrer">Pi SDK</a>
         <a href="https://github.com/trycua/cua" target="_blank" rel="noopener noreferrer">Cua Driver</a>
       </div>
     </div>
@@ -734,16 +683,14 @@
   <!-- ==================== COMMAND PALETTE MODAL (⌘K) ==================== -->
   <div class="cmd-backdrop" id="cmd-backdrop" hidden>
     <div class="cmd-modal" role="dialog" aria-modal="true" aria-label="Command Palette">
-      <div class="cmd-input-wrap">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-        <input id="cmd-input" type="text" placeholder="搜索命令、切换主题、运行演示或跳转下载…" autocomplete="off" />
+      <div class="cmd-head">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <input id="cmd-input" type="text" placeholder="搜索命令、切换洞石/蓝图主题、派发并行工作树或下载…" autocomplete="off" />
         <kbd>ESC</kbd>
       </div>
       <div class="cmd-list" id="cmd-list" role="listbox"></div>
       <div class="cmd-foot">
-        <span>↑↓ 选择</span>
-        <span>↵ 执行</span>
-        <span>ESC 关闭</span>
+        <span>↑↓ 选择</span><span>↵ 执行</span><span>ESC 关闭</span>
       </div>
     </div>
   </div>

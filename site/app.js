@@ -1,11 +1,11 @@
-import { initHeroShader } from './shader.js';
+import { initCpuiScope, initSealMascot } from './shader.js';
 import { PIAZZA_THEMES, applyAppTheme } from './themes.js';
 import { applyLang } from './i18n.js';
 import {
   initMascot,
   initDesktopSimulator,
-  initArchInspector,
-  initUsageChart,
+  initWorktreeMultiplexer,
+  initSpecimenDeck,
   initCuaCanvases,
 } from './demo.js';
 
@@ -13,27 +13,29 @@ const REPO = 'HoIolo/piazza';
 const FALLBACK_VERSION = 'v0.4.0';
 
 let currentLang = 'zh';
-let currentTheme = 'default';
-let currentMode = 'dark';
+let siteTheme = 'light';
+let desktopTheme = 'default';
+let desktopMode = 'light';
 
-// 1. WebGL2 Hero Shader
-initHeroShader(document.getElementById('hero-shader'));
+// 1. Interactive 60fps CPUI Oscilloscope & Hero Red Panda Seal
+initCpuiScope(document.getElementById('cpui-scope'));
+initSealMascot();
 
-// 2. Mascot + Desktop Simulator + Interactive Widgets
+// 2. Interactive Workbench, Playable Worktree Multiplexer & 4-Plate Specimen Deck
 const mascot = initMascot();
 const sim = initDesktopSimulator(mascot);
-initArchInspector();
-initUsageChart();
+const mux = initWorktreeMultiplexer();
+const deck = initSpecimenDeck();
 initCuaCanvases();
 
-// 3. 10 Real Piazza Themes Live Switcher
+// 3. 10 Real Piazza Desktop Themes Faceplate Switcher
 const appWindow = document.getElementById('app-window');
 const themePillsEl = document.getElementById('theme-pills');
 const appearToggle = document.getElementById('appearance-toggle');
 
-function setDesktopTheme(themeId, mode = currentMode) {
-  currentTheme = themeId;
-  currentMode = mode;
+function setDesktopTheme(themeId, mode = desktopMode) {
+  desktopTheme = themeId;
+  desktopMode = mode;
   if (appWindow) applyAppTheme(appWindow, themeId, mode);
   themePillsEl?.querySelectorAll('.theme-chip').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.themeId === themeId);
@@ -49,150 +51,99 @@ function buildThemeChips() {
   for (const t of PIAZZA_THEMES) {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = `theme-chip${t.id === currentTheme ? ' active' : ''}`;
+    btn.className = `theme-chip${t.id === desktopTheme ? ' active' : ''}`;
     btn.dataset.themeId = t.id;
-    const p = t[currentMode];
+    const p = t[desktopMode];
     btn.innerHTML = `<span class="theme-swatch" style="background:linear-gradient(135deg, ${p.surface} 45%, ${p.accent} 55%)"></span><span>${currentLang === 'en' ? t.enName : t.name}</span>`;
-    btn.addEventListener('click', () => setDesktopTheme(t.id, currentMode));
+    btn.addEventListener('click', () => setDesktopTheme(t.id, desktopMode));
     themePillsEl.appendChild(btn);
   }
 }
 
 appearToggle?.querySelectorAll('button').forEach((btn) => {
   btn.addEventListener('click', () => {
-    setDesktopTheme(currentTheme, btn.dataset.appear);
+    setDesktopTheme(desktopTheme, btn.dataset.appear);
     buildThemeChips();
   });
 });
 
-buildThemeChips();
-setDesktopTheme('default', 'dark');
+// 4. Full-Site Travertine Light / Blueprint Dark Toggle
+const metaTheme = document.getElementById('meta-theme-color');
+function setSiteTheme(next) {
+  siteTheme = next === 'dark' ? 'dark' : 'light';
+  document.documentElement.dataset.siteTheme = siteTheme;
+  if (metaTheme) metaTheme.setAttribute('content', siteTheme === 'dark' ? '#090e1c' : '#f6f4ee');
+  setDesktopTheme(desktopTheme, siteTheme);
+  buildThemeChips();
+  try { localStorage.setItem('piazza-site-theme', siteTheme); } catch {}
+}
 
-// 4. Language Switcher (ZH / EN)
-const langToggle = document.getElementById('lang-toggle');
+document.getElementById('site-theme-toggle')?.addEventListener('click', () => {
+  setSiteTheme(siteTheme === 'light' ? 'dark' : 'light');
+});
+
+let initialTheme = 'light';
+try {
+  const saved = localStorage.getItem('piazza-site-theme');
+  if (saved === 'dark' || saved === 'light') initialTheme = saved;
+} catch {}
+setSiteTheme(initialTheme);
+
+// 5. Language Toggle (ZH / EN)
+const langLabel = document.getElementById('lang-label');
 function toggleLanguage(nextLang) {
   currentLang = nextLang || (currentLang === 'zh' ? 'en' : 'zh');
   applyLang(currentLang);
   buildThemeChips();
-  if (langToggle) {
-    langToggle.innerHTML = currentLang === 'zh'
-      ? '<span class="lang-active">中</span><span class="lang-sep">/</span><span>EN</span>'
-      : '<span>中</span><span class="lang-sep">/</span><span class="lang-active">EN</span>';
-  }
+  if (langLabel) langLabel.textContent = currentLang === 'zh' ? 'EN' : '中';
   updateSmartOSButtons(latestReleaseData);
 }
-langToggle?.addEventListener('click', () => toggleLanguage());
+document.getElementById('lang-toggle')?.addEventListener('click', () => toggleLanguage());
 
-// 5. Scroll Progress, Floating Nav & 3D-to-Flat Desktop Bezel Unfold
-const progressEl = document.getElementById('scroll-progress');
-const navWrap = document.getElementById('nav-wrap');
-const appBezel = document.getElementById('app-bezel');
-const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-const onScroll = () => {
-  const scrollY = window.scrollY || 0;
-  const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-  if (progressEl) progressEl.style.width = `${Math.min(100, (scrollY / maxScroll) * 100)}%`;
-  navWrap?.classList.toggle('scrolled', scrollY > 24);
-
-  if (appBezel && !reducedMotion) {
-    const rect = appBezel.getBoundingClientRect();
-    const vh = window.innerHeight || 900;
-    const progress = Math.min(1, Math.max(0, (vh - rect.top) / (vh * 0.72)));
-    const rotX = (1 - progress) * 8.5;
-    const scale = 0.955 + progress * 0.045;
-    appBezel.style.transform = `rotateX(${rotX.toFixed(2)}deg) scale(${scale.toFixed(4)})`;
-  }
-};
-window.addEventListener('scroll', onScroll, { passive: true });
-onScroll();
-
-// 6. Scroll Reveal & Metric Counters
-const markRevealed = (el) => {
-  if (el.classList.contains('in-view')) return;
-  el.classList.add('in-view');
-  el.querySelectorAll('.counter').forEach(animateCounter);
-};
-
-const revealObs = new IntersectionObserver((entries) => {
-  for (const e of entries) {
-    if (!e.isIntersecting) continue;
-    markRevealed(e.target);
-    revealObs.unobserve(e.target);
-  }
-}, { threshold: 0.01, rootMargin: '0px 0px 80px 0px' });
-
+// 6. Instant Viewport & Anchor-Jump Scroll Reveal
 const revealNodes = [...document.querySelectorAll('.reveal')];
-revealNodes.forEach((el) => revealObs.observe(el));
-
 const revealInViewport = () => {
   const vh = window.innerHeight || 900;
   for (const el of revealNodes) {
     if (el.classList.contains('in-view')) continue;
     const r = el.getBoundingClientRect();
-    if (r.top <= vh + 80 && r.bottom >= -80) {
-      markRevealed(el);
-      revealObs.unobserve(el);
-    }
+    if (r.top <= vh + 100 && r.bottom >= -100) el.classList.add('in-view');
   }
 };
-window.addEventListener('scroll', revealInViewport, { passive: true });
-window.addEventListener('hashchange', () => setTimeout(revealInViewport, 40));
-revealInViewport();
-
-function animateCounter(el) {
-  if (el.dataset.counted) return;
-  el.dataset.counted = '1';
-  const target = Number(el.dataset.target || 0);
-  if (target === 0 || reducedMotion) {
-    el.textContent = String(target);
-    return;
+const revealObs = new IntersectionObserver((entries) => {
+  for (const e of entries) {
+    if (e.isIntersecting) {
+      e.target.classList.add('in-view');
+      revealObs.unobserve(e.target);
+    }
   }
-  const start = performance.now();
-  const dur = 950;
-  const step = (now) => {
-    const p = Math.min(1, (now - start) / dur);
-    const eased = 1 - Math.pow(1 - p, 3);
-    el.textContent = String(Math.round(target * eased));
-    if (p < 1) requestAnimationFrame(step);
-  };
-  requestAnimationFrame(step);
-}
+}, { threshold: 0.01, rootMargin: '0px 0px 100px 0px' });
 
-// 7. Spotlight Cursor Border Glow on Cards
-document.querySelectorAll('.spotlight').forEach((card) => {
-  card.addEventListener('pointermove', (e) => {
-    const r = card.getBoundingClientRect();
-    card.style.setProperty('--mx', `${e.clientX - r.left}px`);
-    card.style.setProperty('--my', `${e.clientY - r.top}px`);
+revealNodes.forEach((el) => revealObs.observe(el));
+window.addEventListener('scroll', revealInViewport, { passive: true });
+document.querySelectorAll('a[href^="#"]').forEach((link) => {
+  link.addEventListener('click', () => {
+    const id = link.getAttribute('href');
+    if (id && id.length > 1) {
+      document.querySelector(id)?.querySelectorAll('.reveal').forEach((el) => el.classList.add('in-view'));
+    }
   });
 });
+revealInViewport();
 
-// 8. Copy Command Buttons
+// 7. Copy Buttons
 document.querySelectorAll('.copy-btn').forEach((btn) => {
   btn.addEventListener('click', async () => {
     const text = btn.dataset.copy || '';
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch {
-      const ta = document.createElement('textarea');
-      ta.value = text;
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand('copy');
-      ta.remove();
-    }
+    try { await navigator.clipboard.writeText(text); } catch {}
     const prev = btn.textContent;
     btn.classList.add('copied');
     btn.textContent = currentLang === 'en' ? 'Copied ✓' : '已复制 ✓';
-    setTimeout(() => {
-      btn.classList.remove('copied');
-      btn.textContent = prev;
-    }, 1800);
+    setTimeout(() => { btn.classList.remove('copied'); btn.textContent = prev; }, 1800);
   });
 });
 
-// 9. Smart OS Detection + Live GitHub Releases Hydration
+// 8. Smart OS Detection + Live GitHub Releases Hydration
 const isMac = /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent);
 const cmdKbd = document.getElementById('cmd-kbd');
 if (cmdKbd) cmdKbd.textContent = isMac ? '⌘K' : 'Ctrl K';
@@ -216,20 +167,17 @@ function updateSmartOSButtons(rel) {
   const pBtn = document.getElementById('hero-primary-dl');
   const pIcon = document.getElementById('hero-primary-icon');
   const pLabel = document.getElementById('hero-primary-label');
-  const pMeta = document.getElementById('hero-primary-meta');
+  const pVer = document.getElementById('hero-primary-ver');
   const sBtn = document.getElementById('hero-secondary-dl');
   const sLabel = document.getElementById('hero-secondary-label');
-  const navVer = document.getElementById('nav-version');
-  const heroBadge = document.getElementById('hero-release-badge');
+  const headerVer = document.getElementById('header-ver');
   const macBtn = document.getElementById('dl-mac-btn');
   const winBtn = document.getElementById('dl-win-btn');
   const macSizeEl = document.getElementById('dl-mac-size');
   const winSizeEl = document.getElementById('dl-win-size');
 
-  if (navVer) navVer.textContent = rel.tag;
-  if (heroBadge) heroBadge.textContent = `${rel.tag} · macOS Universal & Windows Native`;
-  if (pMeta) pMeta.textContent = rel.tag;
-
+  if (headerVer) headerVer.textContent = rel.tag;
+  if (pVer) pVer.textContent = rel.tag;
   if (macBtn) macBtn.href = rel.macUrl;
   if (winBtn) winBtn.href = rel.winUrl;
   if (macSizeEl && rel.macSize) macSizeEl.textContent = `${rel.tag} · ${rel.macSize}`;
@@ -240,16 +188,15 @@ function updateSmartOSButtons(rel) {
     if (pIcon) pIcon.innerHTML = APPLE_SVG;
     if (pLabel) pLabel.textContent = currentLang === 'en' ? 'Download for macOS' : '下载 macOS 通用版';
     if (sBtn) sBtn.href = rel.winUrl;
-    if (sLabel) sLabel.textContent = currentLang === 'en' ? 'Windows x64 ZIP' : 'Windows x64 版本';
+    if (sLabel) sLabel.textContent = currentLang === 'en' ? 'Windows x64 ZIP' : 'Windows x64 版';
   } else {
     if (pBtn) pBtn.href = rel.winUrl;
     if (pIcon) pIcon.innerHTML = WIN_SVG;
-    if (pLabel) pLabel.textContent = currentLang === 'en' ? 'Download for Windows' : '下载 Windows x64 版';
+    if (pLabel) pLabel.textContent = currentLang === 'en' ? 'Download for Windows' : '下载 Windows 版';
     if (sBtn) sBtn.href = rel.macUrl;
-    if (sLabel) sLabel.textContent = currentLang === 'en' ? 'macOS Universal DMG' : 'macOS Universal 版';
+    if (sLabel) sLabel.textContent = currentLang === 'en' ? 'macOS Universal DMG' : 'macOS 通用版';
   }
 }
-
 updateSmartOSButtons(latestReleaseData);
 
 async function fetchGitHubMeta() {
@@ -277,48 +224,47 @@ async function fetchGitHubMeta() {
     if (repoRes.ok) {
       const repo = await repoRes.json();
       const starsEl = document.getElementById('gh-stars');
-      if (starsEl && typeof repo.stargazers_count === 'number' && repo.stargazers_count > 0) {
+      if (starsEl && typeof repo.stargazers_count === 'number') {
         starsEl.textContent = `★ ${repo.stargazers_count}`;
       }
     }
-  } catch {
-    // Graceful fallback already populated
-  }
+  } catch {}
 }
 fetchGitHubMeta();
 
-// 10. Interactive Command Palette (⌘K / Ctrl+K)
+// 9. Command Palette (⌘K / Ctrl+K)
 const cmdBackdrop = document.getElementById('cmd-backdrop');
 const cmdInput = document.getElementById('cmd-input');
 const cmdList = document.getElementById('cmd-list');
-const cmdTrigger = document.getElementById('cmd-trigger');
 let cmdSelected = 0;
+
+function jump(sel) {
+  const target = document.querySelector(sel);
+  target?.querySelectorAll('.reveal').forEach((el) => el.classList.add('in-view'));
+  target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
 
 function getCommands() {
   const cmds = [
-    { label: '体验：运行「重构 JWT 中间件」流式对话', sub: 'Demo · Chat', run: () => { scrollTo('#playground'); sim.renderScenario('refactor'); } },
-    { label: '体验：切换至 Super Agent 多工单并行工作台', sub: 'Demo · Agent', run: () => { scrollTo('#playground'); sim.switchMode('agent'); } },
-    { label: '体验：桌面操控与实时预览 (Cua Driver)', sub: 'Demo · Cua', run: () => { scrollTo('#playground'); sim.renderScenario('cua'); } },
-    { label: '切换桌面主题外观（浅色 / 深色）', sub: `当前 ${currentMode}`, run: () => { setDesktopTheme(currentTheme, currentMode === 'dark' ? 'light' : 'dark'); buildThemeChips(); } },
+    { label: `切换配色模式（当前：${siteTheme === 'light' ? '洞石浅色' : '工程蓝图深色'}）`, sub: 'Site Theme', run: () => setSiteTheme(siteTheme === 'light' ? 'dark' : 'light') },
+    { label: '立即派发：3 条隔离 git worktree 并行演练', sub: '02 // Multiplexer', run: () => { jump('#multiplexer'); mux.dispatch('auth', false); } },
+    { label: '工作台：运行「重构 JWT 中间件」流式对话', sub: '01 // Workbench', run: () => { jump('#workbench'); sim.renderScenario('refactor'); } },
+    { label: '工作台：切换至 Super Agent 任务台', sub: '01 // Agent Mode', run: () => { jump('#workbench'); sim.switchMode('agent'); } },
+    { label: '标本 01：查看 14 日 Token 用量与缓存明细', sub: '03 // Specimen', run: () => { jump('#specimens'); deck.selectPlate('usage'); } },
+    { label: '标本 02：查看 Cua Driver 桌面操控实况', sub: '03 // Specimen', run: () => { jump('#specimens'); deck.selectPlate('cua'); } },
+    { label: '标本 04：浏览 ~/.piazza/agent 本地目录结构', sub: '03 // Specimen', run: () => { jump('#specimens'); deck.selectPlate('local'); } },
     { label: '切换页面语言（中文 / English）', sub: currentLang.toUpperCase(), run: () => toggleLanguage() },
-    { label: '跳转：双层自治编排架构图', sub: '#orchestration', run: () => scrollTo('#orchestration') },
-    { label: '跳转：核心原生能力与 Token 明细', sub: '#features', run: () => scrollTo('#features') },
     { label: `下载 macOS Universal DMG (${latestReleaseData.tag})`, sub: 'Download', run: () => { window.location.href = latestReleaseData.macUrl; } },
     { label: `下载 Windows x64 ZIP (${latestReleaseData.tag})`, sub: 'Download', run: () => { window.location.href = latestReleaseData.winUrl; } },
-    { label: '访问 GitHub 仓库 HoIolo/piazza', sub: 'External', run: () => window.open(`https://github.com/${REPO}`, '_blank', 'noopener') },
   ];
   for (const t of PIAZZA_THEMES) {
     cmds.push({
-      label: `应用主题：${t.name}`,
+      label: `工作台试色：${t.name}`,
       sub: `Theme · ${t.id}`,
-      run: () => { scrollTo('#playground'); setDesktopTheme(t.id, currentMode); buildThemeChips(); },
+      run: () => { jump('#workbench'); setDesktopTheme(t.id, desktopMode); buildThemeChips(); },
     });
   }
   return cmds;
-}
-
-function scrollTo(selector) {
-  document.querySelector(selector)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 function renderCmdList(query = '') {
@@ -349,19 +295,11 @@ function openCmd() {
   if (cmdInput) { cmdInput.value = ''; cmdInput.focus(); }
   renderCmdList('');
 }
+function closeCmd() { if (cmdBackdrop) cmdBackdrop.hidden = true; }
 
-function closeCmd() {
-  if (cmdBackdrop) cmdBackdrop.hidden = true;
-}
-
-cmdTrigger?.addEventListener('click', openCmd);
-cmdBackdrop?.addEventListener('click', (e) => {
-  if (e.target === cmdBackdrop) closeCmd();
-});
-cmdInput?.addEventListener('input', () => {
-  cmdSelected = 0;
-  renderCmdList(cmdInput.value);
-});
+document.getElementById('cmd-trigger')?.addEventListener('click', openCmd);
+cmdBackdrop?.addEventListener('click', (e) => { if (e.target === cmdBackdrop) closeCmd(); });
+cmdInput?.addEventListener('input', () => { cmdSelected = 0; renderCmdList(cmdInput.value); });
 
 window.addEventListener('keydown', (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -372,21 +310,8 @@ window.addEventListener('keydown', (e) => {
   }
   if (cmdBackdrop?.hidden) return;
   const items = cmdList?._items || [];
-  if (e.key === 'Escape') {
-    e.preventDefault();
-    closeCmd();
-  } else if (e.key === 'ArrowDown') {
-    e.preventDefault();
-    cmdSelected = (cmdSelected + 1) % Math.max(1, items.length);
-    renderCmdList(cmdInput?.value || '');
-  } else if (e.key === 'ArrowUp') {
-    e.preventDefault();
-    cmdSelected = (cmdSelected - 1 + Math.max(1, items.length)) % Math.max(1, items.length);
-    renderCmdList(cmdInput?.value || '');
-  } else if (e.key === 'Enter' && items[cmdSelected]) {
-    e.preventDefault();
-    const fn = items[cmdSelected].run;
-    closeCmd();
-    fn();
-  }
+  if (e.key === 'Escape') { e.preventDefault(); closeCmd(); }
+  else if (e.key === 'ArrowDown') { e.preventDefault(); cmdSelected = (cmdSelected + 1) % Math.max(1, items.length); renderCmdList(cmdInput?.value || ''); }
+  else if (e.key === 'ArrowUp') { e.preventDefault(); cmdSelected = (cmdSelected - 1 + Math.max(1, items.length)) % Math.max(1, items.length); renderCmdList(cmdInput?.value || ''); }
+  else if (e.key === 'Enter' && items[cmdSelected]) { e.preventDefault(); const fn = items[cmdSelected].run; closeCmd(); fn(); }
 });

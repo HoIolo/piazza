@@ -1,41 +1,44 @@
-// Interactive Piazza Desktop Simulator, Real Mascot Sprite Animator,
-// Super Agent Architecture Inspector, Usage Hover Chart, and Cua Live Canvas.
+// Piazza Interactive Workbench Simulator, Playable Git Worktree Multiplexer,
+// 4-Plate Architectural Specimen Deck, Real Composer Mascot & Cua Studio Canvases.
 
 const SCENARIOS = {
   refactor: {
-    title: '重构 JWT 鉴权中间件并补齐测试',
+    title: '重构 JWT 鉴权中间件并补齐隔离测试',
     user: '帮我把 JWT 校验切到 EdDSA 并加上 jti 防重放检测，顺便跑完回归测试。',
     duration: '耗时 14秒',
+    telemetry: '218 tok/s · 首字 0.4s · 输出 1,240 token · 3 次工具调用 · Claude Sonnet',
     ctxPct: 24,
     tools: [
       { tag: 'read', text: '读取 src/auth/jwt_guard.rs 与 revocation.rs（2 个文件）' },
       { tag: 'edit', text: '更新 src/auth/jwt_guard.rs (+31 -8) 与 jwt_guard_tests.rs (+17 -4)' },
       { tag: 'bash', text: 'cargo test auth::jwt_guard — 14 passed, 0 failed (0.42s)' },
     ],
-    reply: '已完成 EdDSA 强算法约束与 <code>jti</code> 重放拦截，并补充了令牌轮换后的重放回归测试。全部 14 项鉴权测试已通过，右侧「审阅」标签可直接检查逐行 Diff。',
+    reply: '已完成 EdDSA 强算法约束与 <code>jti</code> 重放拦截，并补充了令牌轮换后的回归测试。全部 14 项鉴权测试已通过，右侧「审阅」标签可直接检查逐行 Diff。',
     diff: { files: 2, add: 48, del: 12, wsTab: 'diff' },
   },
   audit: {
-    title: '并行审计支付接口并发竞态',
+    title: '并行审计支付回调并发竞态',
     user: '深度扫描 checkout 支付回调链路，检查幂等锁和事务隔离是否存在竞态隐患。',
     duration: '耗时 19秒',
+    telemetry: '194 tok/s · 首字 0.5s · 输出 1,580 token · 4 次工具调用 · DeepSeek Reasoner',
     ctxPct: 38,
     tools: [
-      { tag: 'search', text: '定位 6 处支付状态机写入点与 outbox 投递逻辑' },
+      { tag: 'search', text: '定位 6 处支付状态机写入点与 Outbox 投递逻辑' },
       { tag: 'read', text: '检查 orchestration/outbox.rs 与 checkout_webhook.rs' },
       { tag: 'check', text: '构造并发重入用例复现双扣风险，确认加唯一幂等键可根治' },
     ],
-    reply: '发现 1 处高危竞态：<code>webhook_confirm</code> 在状态读取与更新之间缺少条件版本号（CAS）。建议改为单条 <code>UPDATE ... WHERE version = ?</code> 并复用 Outbox 幂等键，已在右侧终端输出压测复现记录。',
+    reply: '发现 1 处高危竞态：<code>webhook_confirm</code> 在状态读取与更新之间缺少条件版本号（CAS）。已改为单条 <code>UPDATE ... WHERE version = ?</code> 并复用 Outbox 幂等键，右侧终端已输出复现校验日志。',
     diff: { files: 1, add: 26, del: 6, wsTab: 'term' },
   },
   cua: {
-    title: '操控浏览器巡检响应布局',
+    title: '操控桌面浏览器验证响应布局',
     user: '用电脑操控打开预览窗口，依次点击主题切换与命令面板，确认无溢出和遮挡。',
     duration: '耗时 11秒',
+    telemetry: '242 tok/s · 首字 0.3s · 输出 890 token · Cua Driver 实操 · Claude Sonnet',
     ctxPct: 31,
     tools: [
       { tag: 'cua', text: 'Cua Driver 锁定目标窗口 · ScreenCaptureKit 实时推流已连接' },
-      { tag: 'click', text: '点击主题预设 Tokyo Night → 校验色板对比度 ≥ 7.2:1' },
+      { tag: 'click', text: '切换主题 Tokyo Night → 校验色板对比度 ≥ 7.2:1' },
       { tag: 'verify', text: '触发 ⌘K 命令面板并截图归档（默认折叠，点击可灯箱放大）' },
     ],
     reply: '已完成 3 轮界面实操巡检：桌面浮窗实时捕获受控画面，所有浮层均严格约束在可视区内且无裁剪。右侧「桌面预览」已同步最新控制轨迹。',
@@ -65,12 +68,7 @@ const TREE_DATA = [
           },
         ],
       },
-      {
-        name: 'design', dir: true, open: false, children: [
-          { name: 'tokens.css', ext: '12.4 KB' },
-          { name: 'themes/presetsCore.json', ext: '3.1 KB' },
-        ],
-      },
+      { name: 'design/tokens.css', ext: '12.4 KB' },
       { name: 'macos/OcuOverlayHelper.swift', ext: '26.8 KB' },
     ],
   },
@@ -85,58 +83,207 @@ const TREE_DATA = [
   { name: 'package.json', ext: '0.6 KB' },
 ];
 
-const ARCH_DETAILS = {
-  prompt: {
-    file: 'src-native/src/workbench/composer.rs',
-    title: '开发者自然语言指令与上下文提及',
-    desc: '支持 @文件 / @技能 / @历史会话 多维引用与图片粘贴；无需手动拆任务，一句复杂目标即可进入双层自治编排。',
-    tags: ['@Mentions', 'Image Attachments', 'Interrupt / Queue'],
+const MUX_MISSIONS = {
+  auth: {
+    router: '读取 3 条长期记忆 + 全局活跃工单摘要 → 拆解为 3 条并行隔离通道',
+    mergeCmd: 'git apply --check --3way .worktrees/ticket-104.patch',
+    branch: 'piazza/ticket-104',
+    lanes: [
+      {
+        id: 'LANE 01 · EDIT',
+        title: 'EdDSA 令牌校验与 jti 防重放',
+        wt: '.worktrees/ticket-104 (detached)',
+        mandate: 'paths: src/auth/** · can_publish: false',
+        steps: [
+          '$ git worktree add --detach .worktrees/t-104',
+          'edit src/auth/jwt_guard.rs (+31 -8)',
+          'edit src/auth/jwt_guard_tests.rs (+17 -4)',
+          '✓ cargo test auth::jwt_guard (14/14 ok)',
+        ],
+      },
+      {
+        id: 'LANE 02 · READ-ONLY',
+        title: '全仓审计登录与刷新接口竞态',
+        wt: 'isolated read-only context',
+        mandate: 'mode: read-only · budget: 8 steps',
+        steps: [
+          'scan 19 endpoints across src/api/**',
+          'trace refresh_token rotation lock order',
+          'check audit log redaction on 401/403',
+          '✓ 0 critical leaks · brief sent to inbox',
+        ],
+      },
+      {
+        id: 'LANE 03 · VERIFY',
+        title: 'Mandate 白名单受控回归校验',
+        wt: '.worktrees/verify-104',
+        mandate: 'run_check: [cargo test, smoke]',
+        steps: [
+          '$ cargo test --locked --workspace',
+          'running 200 tests ... 0 failed',
+          '$ npm run smoke:runtime',
+          '✓ all gates passed · 3-way patch ready',
+        ],
+      },
+    ],
   },
-  router: {
-    file: 'pi-runtime/orchestration-router.mjs',
-    title: 'Layer 1 · 极速 Router 智能分流',
-    desc: '不挂载重型文件/终端工具，结合近期对话、跨会话活跃工单摘要与长期记忆，毫秒级决定直接回答、路由到既有工单邮箱，或并行派发多张隔离工单。',
-    tags: ['Zero Heavy Tools', 'Active Ticket View', 'Memory Aware'],
+  release: {
+    router: '检测到发版目标 → 并行派发「资源迁移」「macOS Universal 脚本校验」「冒烟回归」',
+    mergeCmd: 'git apply --check --3way .worktrees/ticket-208.patch',
+    branch: 'piazza/ticket-208',
+    lanes: [
+      {
+        id: 'LANE 01 · EDIT',
+        title: '收归共享模块与资源至 src-native/',
+        wt: '.worktrees/ticket-208 (detached)',
+        mandate: 'paths: src-native/** · scripts/**',
+        steps: [
+          'move 19 backend modules + orchestration/',
+          'rewrite scripts/build-mac.sh (universal)',
+          'fix OcuOverlayHelper JPEG frame decode',
+          '✓ cargo check --locked (0 warnings)',
+        ],
+      },
+      {
+        id: 'LANE 02 · READ-ONLY',
+        title: '审计全仓失效路径与 macOS 签名边界',
+        wt: 'isolated read-only context',
+        mandate: 'mode: read-only · budget: 6 steps',
+        steps: [
+          'grep stale src-tauri / vite / e2e refs',
+          'verify CFBundleIdentifier = com.piazza.app',
+          'check scripts/*.sh mode 100755 & LF',
+          '✓ sh -n passed on all 3 shell scripts',
+        ],
+      },
+      {
+        id: 'LANE 03 · VERIFY',
+        title: '内置双运行时构建与跨平台冒烟',
+        wt: '.worktrees/verify-208',
+        mandate: 'run_check: [prepare, smoke, build]',
+        steps: [
+          '$ npm run prepare:runtime',
+          '$ npm run smoke:runtime (Cua MCP OK)',
+          '$ npm run build:native (0 warnings)',
+          '✓ ready for v0.4.0 release tag',
+        ],
+      },
+    ],
   },
-  worktree: {
-    file: 'pi-runtime/orchestration-workspace.mjs',
-    title: 'Worker A · git worktree 隔离写码',
-    desc: '干净 Git 仓库优先创建轻量 git worktree --detach（脏工作区自动回退快照副本），让多张修改类工单互不踩踏、真正并行。',
-    tags: ['git worktree --detach', 'Parallel Edits', 'Zero Branch Pollution'],
-  },
-  audit: {
-    file: 'pi-runtime/orchestration-worker.mjs',
-    title: 'Worker B · 只读深度代码调研',
-    desc: '在独立上下文窗口中执行代码检索、依赖图追踪与安全审计，不污染主会话上下文，完成后结构化汇报给总控。',
-    tags: ['Read-Only Mandate', 'Isolated Context', 'Structured Brief'],
-  },
-  verify: {
-    file: 'pi-runtime/orchestration-verify.mjs',
-    title: 'Worker C · Mandate 白名单受控校验',
-    desc: '每张工单签发不可变 Mandate 契约：限定路径边界、步数/时长预算、run_check 白名单命令，且强制 can_publish = false 防止越权外发。',
-    tags: ['Immutable Mandate', 'run_check Whitelist', 'can_publish=false'],
-  },
-  watchdog: {
-    file: 'src-native/src/orchestration/watchdog.rs + super-agent.sql',
-    title: '独立 Watchdog 监护与 SQLite v6 持久化',
-    desc: '外部定时巡检所有运行中工单，自动捕获超预算、连续工具报错与停滞状态；所有状态与 Outbox 副作用事务落盘，重启自动恢复。',
-    tags: ['SQLite v6', 'host.lock', 'Stall Detection', 'Idempotent Outbox'],
-  },
-  inbox: {
-    file: 'src-native/src/workbench/inbox.rs',
-    title: 'Attention Inbox · 注意力优先收件箱',
-    desc: '只把高价值事项置顶呈现在你面前：待回答提问、看门狗告警、待审批修改与待验收补丁——支持 git apply --check --3way 预检后一键合入或建分支。',
-    tags: ['git apply --3way', 'piazza/ticket-<id>', 'Zero Noise'],
+  perf: {
+    router: '识别长会话性能诊断任务 → 并行派发「时间线复用分析」「离屏像素测试」「内存基线回归」',
+    mergeCmd: 'git apply --check --3way .worktrees/ticket-312.patch',
+    branch: 'piazza/ticket-312',
+    lanes: [
+      {
+        id: 'LANE 01 · EDIT',
+        title: '优化千行历史消息滚动窗复用缓存',
+        wt: '.worktrees/ticket-312 (detached)',
+        mandate: 'paths: src-native/src/timeline*',
+        steps: [
+          'profile layout pass on 1,200-row chat',
+          'cache measured heights in timeline_window',
+          'clamp hover tooltip within viewport rect',
+          '✓ frame time 4.8ms → 1.4ms (-71%)',
+        ],
+      },
+      {
+        id: 'LANE 02 · READ-ONLY',
+        title: '核查空闲重绘与精灵帧内存回收',
+        wt: 'isolated read-only context',
+        mandate: 'mode: read-only · budget: 6 steps',
+        steps: [
+          'inspect welcome/sprites.rs frame cache',
+          'verify idle mascot schedules 0 frames',
+          'check background pool detach cleanup',
+          '✓ idle CPU 0.0% · RAM steady at 35MB',
+        ],
+      },
+      {
+        id: 'LANE 03 · VERIFY',
+        title: '补齐 CPUI Offscreen 离屏像素断言',
+        wt: '.worktrees/verify-312',
+        mandate: 'run_check: [cargo test timeline]',
+        steps: [
+          'add scrolling_prepends_twenty_rows test',
+          'verify jump-to-bottom anchor preservation',
+          '$ cargo test --locked timeline',
+          '✓ 200/200 offscreen & unit tests ok',
+        ],
+      },
+    ],
   },
 };
 
+const LOCAL_FILES = {
+  models: `// ~/.piazza/agent/models.json
+// 写入前自动备份 .bak，preserve_order 严格保留用户手写键顺序
+{
+  "providers": {
+    "anthropic": {
+      "api": "anthropic-messages",
+      "models": [
+        { "id": "claude-sonnet-4-6", "contextWindow": 200000, "reasoning": true }
+      ]
+    },
+    "deepseek": {
+      "api": "openai-completions",
+      "baseUrl": "https://api.deepseek.com/v1",
+      "models": [
+        { "id": "deepseek-reasoner", "contextWindow": 128000, "reasoning": true }
+      ]
+    }
+  }
+}`,
+  settings: `// ~/.piazza/agent/settings.json
+{
+  "theme": "system",
+  "fontSize": "default",
+  "appearance": {
+    "preset": "tokyo-night",
+    "accent": "#143bd6",
+    "contrast": 50
+  },
+  "projectTrust": "balanced",
+  "computerUse": {
+    "enabled": true,
+    "visualCursor": true
+  },
+  "autoCompact": true
+}`,
+  session: `// ~/.piazza/agent/sessions/<cwd-bucket>/2026-12-25.jsonl
+// 100% 原生 Pi JSONL 格式：一条环境变量即可用 pi CLI 接续同一会话
+{"type":"session","version":3,"id":"sess_01j","cwd":"/Users/dev/piazza"}
+{"type":"message","timestamp":1798126012000,"message":{"role":"user","content":"重构 JWT 校验..."}}
+{"type":"message","timestamp":1798126026410,"message":{"role":"assistant","stopReason":"stop","usage":{"input":5998,"output":1240,"cacheRead":94200}}}
+{"type":"session_info","name":"重构 JWT 鉴权中间件并补齐隔离测试"}`,
+  memory: `# ~/.piazza/agent/memory/projects/<hash>/decisions.md
+---
+category: decision
+confidence: high
+updatedAt: 2026-12-25
+---
+
+- macOS 与 Windows 统一使用 src-native 原生客户端（Rust + CPUI）作为唯一标准实现。
+- 修改类编排工单对干净 Git 仓库优先使用 git worktree --detach，严禁污染主分支。
+- 所有写入配置文件操作必须保留原有键顺序并先生成 .bak 原子落盘。`,
+  agents: `# ~/.piazza/agent/AGENTS.md（全局指令，可在设置中可视化编辑）
+
+## 工程规范
+1. 所有浮层与面板显隐必须使用平滑过渡动效，禁止硬切。
+2. 颜色、圆角与动效时长统一复用 tokens.css 设计令牌。
+3. 每次代码修改后按影响范围运行：
+   - cargo test --manifest-path src-native/Cargo.toml
+   - npm run build:native
+   - npm run smoke:runtime`,
+};
+
 // =========================================================================
-// REAL PIAZZA RED PANDA MASCOT SPRITE ANIMATOR
+// REAL PIAZZA RED PANDA SPRITE ANIMATOR (ON COMPOSER)
 // =========================================================================
 export function initMascot() {
   const canvas = document.getElementById('mascot-canvas');
   const btn = document.getElementById('mascot-perch');
-  const bubble = document.getElementById('mascot-bubble');
   if (!canvas || !btn) return { setTyping: () => {}, celebrate: () => {} };
 
   const ctx = canvas.getContext('2d');
@@ -147,11 +294,10 @@ export function initMascot() {
     type: { src: 'assets/pet-type.png', count: 14, fps: 14, img: null },
     joy: { src: 'assets/pet-joy.png', count: 22, fps: 16, img: null },
   };
-
-  for (const key of Object.keys(clips)) {
+  for (const k of Object.keys(clips)) {
     const img = new Image();
-    img.src = clips[key].src;
-    clips[key].img = img;
+    img.src = clips[k].src;
+    clips[k].img = img;
   }
 
   let state = 'idle';
@@ -164,75 +310,43 @@ export function initMascot() {
   const drawFrame = (clipName, idx) => {
     const clip = clips[clipName];
     if (!clip?.img?.complete || !clip.img.naturalWidth) return;
-    const fw = 192;
-    const fh = 96;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(clip.img, (idx % clip.count) * fw, 0, fw, fh, 0, 0, canvas.width, canvas.height);
+    ctx.drawImage(clip.img, (idx % clip.count) * 192, 0, 192, 96, 0, 0, canvas.width, canvas.height);
   };
 
   const loop = (now) => {
-    if (reduced) {
-      drawFrame('rest', 0);
-      return;
-    }
-
+    if (reduced) { drawFrame('rest', 0); return; }
     if (now < joyUntil) {
       if (state !== 'joy') { state = 'joy'; frame = 0; }
     } else if (now < typingUntil) {
       if (state !== 'type') { state = 'type'; frame = 0; }
     } else if (state !== 'idle' && state !== 'rest') {
-      state = 'rest';
-      frame = 0;
-      blinkCooldown = now + 2200 + Math.random() * 2400;
+      state = 'rest'; frame = 0; blinkCooldown = now + 2400;
     }
-
-    if (state === 'rest' && now > blinkCooldown) {
-      state = 'idle';
-      frame = 0;
-    }
+    if (state === 'rest' && now > blinkCooldown) { state = 'idle'; frame = 0; }
 
     const clip = clips[state];
-    const interval = 1000 / clip.fps;
-    if (now - lastTick >= interval) {
+    if (now - lastTick >= 1000 / clip.fps) {
       lastTick = now;
-      drawFrame(state, frame);
-      frame += 1;
+      drawFrame(state, frame++);
       if (state === 'idle' && frame >= clip.count) {
-        state = 'rest';
-        frame = 0;
-        blinkCooldown = now + 2500 + Math.random() * 2800;
+        state = 'rest'; frame = 0; blinkCooldown = now + 2600 + Math.random() * 2500;
       } else if (frame >= clip.count) {
         frame = 0;
       }
     }
     requestAnimationFrame(loop);
   };
-
   requestAnimationFrame(loop);
 
-  const cheers = ['已就绪，随时发车 🐾', 'Rust + CPUI 丝滑运行中 ⚡', '再点一下试试 ✨', 'Super Agent 待命中 🚀'];
-  let cheerIdx = 0;
-
-  const celebrate = (msg) => {
-    joyUntil = performance.now() + 1500;
-    if (bubble) {
-      bubble.textContent = msg || cheers[cheerIdx++ % cheers.length];
-      btn.classList.add('excited');
-      setTimeout(() => btn.classList.remove('excited'), 1700);
-    }
-  };
-
-  const setTyping = (ms = 2400) => {
-    typingUntil = performance.now() + ms;
-  };
-
-  btn.addEventListener('click', () => celebrate());
-
+  const celebrate = () => { joyUntil = performance.now() + 1500; };
+  const setTyping = (ms = 2400) => { typingUntil = performance.now() + ms; };
+  btn.addEventListener('click', celebrate);
   return { setTyping, celebrate };
 }
 
 // =========================================================================
-// INTERACTIVE DESKTOP SIMULATOR (CHAT + SUPER AGENT + WORKSPACE)
+// 01 // INTERACTIVE 3-PANE DESKTOP SIMULATOR
 // =========================================================================
 export function initDesktopSimulator(mascot) {
   const scrollEl = document.getElementById('sim-chat-scroll');
@@ -241,9 +355,8 @@ export function initDesktopSimulator(mascot) {
   const ctxPctEl = document.getElementById('sim-ctx-pct');
   const inputEl = document.getElementById('sim-input');
   const sendBtn = document.getElementById('sim-send-btn');
-  const appBody = document.querySelector('.app-body');
+  const appBody = document.getElementById('app-body');
   const toggleRight = document.getElementById('sim-toggle-right');
-
   let activeRunId = 0;
 
   const setContextPct = (pct) => {
@@ -259,7 +372,7 @@ export function initDesktopSimulator(mascot) {
   };
 
   const switchMode = (mode) => {
-    document.querySelectorAll('.mode-btn').forEach((b) => {
+    document.querySelectorAll('.mode-seg-btn').forEach((b) => {
       const on = b.dataset.simMode === mode;
       b.classList.toggle('active', on);
       b.setAttribute('aria-selected', String(on));
@@ -269,43 +382,36 @@ export function initDesktopSimulator(mascot) {
     if (mode === 'agent') replayTickets();
   };
 
-  const renderScenario = (key, customPrompt = null) => {
+  const renderScenario = (key, customPrompt = null, instant = false) => {
     const runId = ++activeRunId;
     const sc = SCENARIOS[key] || SCENARIOS.refactor;
     switchMode('chat');
     if (titleEl) titleEl.textContent = customPrompt ? customPrompt.slice(0, 28) : sc.title;
-
-    document.querySelectorAll('.session-item').forEach((el) => {
+    document.querySelectorAll('.sb-thread').forEach((el) => {
       el.classList.toggle('active', el.dataset.scenario === key && !customPrompt);
     });
-
     if (!scrollEl) return;
     scrollEl.innerHTML = '';
 
-    // User bubble
     const userEl = document.createElement('div');
     userEl.className = 'msg-user';
     userEl.textContent = customPrompt || sc.user;
     scrollEl.appendChild(userEl);
 
-    // Status + collapsible process container
     const statusBtn = document.createElement('button');
     statusBtn.type = 'button';
-    statusBtn.className = 'turn-status-btn shimmer';
-    statusBtn.textContent = '处理中 1秒 ▾';
+    statusBtn.className = 'turn-status-btn';
+    statusBtn.textContent = instant ? `${sc.duration} ▸` : '处理中 1秒 ▾';
     scrollEl.appendChild(statusBtn);
 
     const processEl = document.createElement('div');
-    processEl.className = 'process-panel';
+    processEl.className = instant ? 'process-panel collapsed' : 'process-panel';
     scrollEl.appendChild(processEl);
 
     statusBtn.addEventListener('click', () => {
       const collapsed = processEl.classList.toggle('collapsed');
       statusBtn.textContent = `${sc.duration} ${collapsed ? '▸' : '▾'}`;
     });
-
-    mascot.setTyping(2600);
-    setContextPct(Math.max(8, sc.ctxPct - 11));
 
     const tools = customPrompt
       ? [
@@ -316,9 +422,52 @@ export function initDesktopSimulator(mascot) {
       : sc.tools;
 
     const replyText = customPrompt
-      ? `已针对「${customPrompt.replace(/[<>&]/g, '')}」完成分析与实现：代码改动已隔离校验并通过回归测试，可在右侧工作区审阅 Diff 或切入「任务编排」并行派发更多子工单。`
+      ? `已针对「${customPrompt.replace(/[<>&]/g, '')}」完成分析与实现：改动已隔离校验并通过回归测试，可在右侧工作区审阅 Diff 或切入「任务编排」并行派发子工单。`
       : sc.reply;
 
+    const appendAnswer = () => {
+      const ansEl = document.createElement('div');
+      ansEl.className = 'msg-assistant';
+      const p = document.createElement('p');
+      p.innerHTML = replyText;
+      ansEl.appendChild(p);
+      const tel = document.createElement('div');
+      tel.className = 'msg-telemetry';
+      tel.textContent = sc.telemetry;
+      ansEl.appendChild(tel);
+
+      if (sc.diff.files > 0) {
+        const card = document.createElement('div');
+        card.className = 'diff-summary-card';
+        card.innerHTML = `
+          <div>已编辑 <strong>${sc.diff.files}</strong> 个文件 <em class="diff-plus">+${sc.diff.add}</em> <em class="diff-minus">-${sc.diff.del}</em></div>
+          <button class="diff-open-btn" type="button">审阅变更 →</button>
+        `;
+        card.querySelector('.diff-open-btn')?.addEventListener('click', () => {
+          appBody?.classList.remove('ws-hidden');
+          selectWorkspaceTab(sc.diff.wsTab || 'diff');
+        });
+        ansEl.appendChild(card);
+      }
+      scrollEl.appendChild(ansEl);
+      selectWorkspaceTab(sc.diff.wsTab || 'diff');
+      setContextPct(sc.ctxPct);
+      scrollEl.scrollTop = scrollEl.scrollHeight;
+    };
+
+    if (instant) {
+      for (const t of tools) {
+        const row = document.createElement('div');
+        row.className = 'tool-line';
+        row.innerHTML = `<span class="tool-pill">${t.tag}</span><span>${t.text}</span>`;
+        processEl.appendChild(row);
+      }
+      appendAnswer();
+      return;
+    }
+
+    mascot.setTyping(2400);
+    setContextPct(Math.max(8, sc.ctxPct - 10));
     tools.forEach((t, idx) => {
       setTimeout(() => {
         if (runId !== activeRunId) return;
@@ -329,98 +478,36 @@ export function initDesktopSimulator(mascot) {
         statusBtn.textContent = `处理中 ${(idx + 1) * 4}秒 ▾`;
         setContextPct(sc.ctxPct - (tools.length - idx - 1) * 4);
         scrollEl.scrollTop = scrollEl.scrollHeight;
-      }, 280 + idx * 420);
+      }, 240 + idx * 380);
     });
 
     setTimeout(() => {
       if (runId !== activeRunId) return;
-      statusBtn.classList.remove('shimmer');
       statusBtn.textContent = `${sc.duration} ▸`;
       processEl.classList.add('collapsed');
-      setContextPct(sc.ctxPct);
-
-      const ansEl = document.createElement('div');
-      ansEl.className = 'msg-assistant';
-      const p = document.createElement('p');
-      ansEl.appendChild(p);
-      scrollEl.appendChild(ansEl);
-
-      // Stream text smoothly in chunks
-      const tokens = replyText.split(/(?=<\/?code>)|(?<=<\/code>)|(?=.{3})/g).filter(Boolean);
-      let out = '';
-      let ti = 0;
-      const timer = setInterval(() => {
-        if (runId !== activeRunId) { clearInterval(timer); return; }
-        out += tokens[ti++] || '';
-        p.innerHTML = out;
-        scrollEl.scrollTop = scrollEl.scrollHeight;
-        if (ti >= tokens.length) {
-          clearInterval(timer);
-          if (sc.diff.files > 0) {
-            const card = document.createElement('div');
-            card.className = 'diff-summary-card';
-            card.innerHTML = `
-              <div class="diff-summary-left">
-                <span>已编辑 ${sc.diff.files} 个文件</span>
-                <span class="add">+${sc.diff.add}</span>
-                <span class="del">-${sc.diff.del}</span>
-              </div>
-              <button class="diff-open-btn" type="button">审阅变更 →</button>
-            `;
-            card.querySelector('.diff-open-btn')?.addEventListener('click', () => {
-              appBody?.classList.remove('ws-hidden');
-              selectWorkspaceTab(sc.diff.wsTab || 'diff');
-            });
-            ansEl.appendChild(card);
-          }
-          selectWorkspaceTab(sc.diff.wsTab || 'diff');
-          scrollEl.scrollTop = scrollEl.scrollHeight;
-        }
-      }, 22);
-    }, 280 + tools.length * 420 + 200);
+      appendAnswer();
+    }, 240 + tools.length * 380 + 200);
   };
 
-  // Mode buttons
-  document.querySelectorAll('.mode-btn').forEach((b) => {
-    b.addEventListener('click', () => switchMode(b.dataset.simMode));
-  });
+  document.querySelectorAll('.mode-seg-btn').forEach((b) => b.addEventListener('click', () => switchMode(b.dataset.simMode)));
+  document.querySelectorAll('.sb-thread').forEach((el) => el.addEventListener('click', () => renderScenario(el.dataset.scenario)));
+  document.querySelectorAll('.sim-chip').forEach((el) => el.addEventListener('click', () => renderScenario(el.dataset.run)));
 
-  // Sidebar sessions + composer preset chips
-  document.querySelectorAll('.session-item').forEach((el) => {
-    el.addEventListener('click', () => renderScenario(el.dataset.scenario));
-  });
-  document.querySelectorAll('.preset-chip').forEach((el) => {
-    el.addEventListener('click', () => renderScenario(el.dataset.run));
-  });
-
-  // Live custom prompt submission
   const submitCustom = () => {
     const val = inputEl?.value.trim();
-    if (!val) {
-      renderScenario('refactor');
-      return;
-    }
+    if (!val) { renderScenario('refactor'); return; }
     inputEl.value = '';
     renderScenario('refactor', val);
   };
   sendBtn?.addEventListener('click', submitCustom);
-  inputEl?.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      submitCustom();
-    }
-  });
+  inputEl?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); submitCustom(); } });
 
-  // Right workspace panel toggle & tabs
   toggleRight?.addEventListener('click', () => {
     const hidden = appBody?.classList.toggle('ws-hidden');
     toggleRight.classList.toggle('active', !hidden);
   });
-  document.querySelectorAll('.ws-tab').forEach((b) => {
-    b.addEventListener('click', () => selectWorkspaceTab(b.dataset.ws));
-  });
+  document.querySelectorAll('.ws-tab').forEach((b) => b.addEventListener('click', () => selectWorkspaceTab(b.dataset.ws)));
 
-  // File Tree (Flat inline expansion without category headers!)
   const treeEl = document.getElementById('sim-file-tree');
   const renderTree = () => {
     if (!treeEl) return;
@@ -431,17 +518,11 @@ export function initDesktopSimulator(mascot) {
         row.type = 'button';
         row.className = 'tree-row';
         row.style.paddingLeft = `${8 + depth * 14}px`;
-        const caret = n.dir ? (n.open ? '▾' : '▸') : '·';
-        const icon = n.dir ? '📁' : '📄';
-        row.innerHTML = `<span style="opacity:.55;width:10px">${caret}</span><span>${icon}</span><span>${n.name}</span>${n.ext ? `<span class="t-ext">${n.ext}</span>` : ''}`;
-        if (n.dir) {
-          row.addEventListener('click', () => {
-            n.open = !n.open;
-            renderTree();
-          });
-        } else {
-          row.addEventListener('click', () => selectWorkspaceTab('diff'));
-        }
+        row.innerHTML = `<span style="opacity:.5;width:10px">${n.dir ? (n.open ? '▾' : '▸') : '·'}</span><span>${n.dir ? '📁' : '📄'}</span><span>${n.name}</span>${n.ext ? `<span class="t-ext">${n.ext}</span>` : ''}`;
+        row.addEventListener('click', () => {
+          if (n.dir) { n.open = !n.open; renderTree(); }
+          else selectWorkspaceTab('diff');
+        });
         treeEl.appendChild(row);
         if (n.dir && n.open && n.children) walk(n.children, depth + 1);
       }
@@ -450,25 +531,22 @@ export function initDesktopSimulator(mascot) {
   };
   renderTree();
 
-  // Interactive Mini PTY Terminal
   const termOut = document.getElementById('sim-term-out');
   const TERM_REPLIES = {
     'git status -s': ['M  src-native/src/window_chrome.rs', 'M  src-native/src/computer_use/mod.rs', '✓ 工作区干净，可随时创建隔离 worktree'],
     'cargo test': ['   Running unittests src/main.rs', '   test result: ok. 200 passed; 0 failed (2.41s)'],
     'pi --version': ['@earendil-works/pi-coding-agent 1.6.0 (bundled Node v22.22.3)'],
   };
-  document.querySelectorAll('.term-quick button').forEach((btn) => {
+  document.querySelectorAll('.ws-term-btns button').forEach((btn) => {
     btn.addEventListener('click', () => {
       if (!termOut) return;
       const cmd = btn.dataset.tcmd;
-      const lines = TERM_REPLIES[cmd] || ['ok'];
       const head = document.createElement('div');
-      head.className = 't-line';
-      head.innerHTML = `<span class="t-prompt">~/piazza</span> <span class="t-cmd">$ ${cmd}</span>`;
+      head.innerHTML = `<span class="tp">~/piazza</span> $ ${cmd}`;
       termOut.appendChild(head);
-      for (const l of lines) {
+      for (const l of TERM_REPLIES[cmd] || ['ok']) {
         const d = document.createElement('div');
-        d.className = `t-line ${l.includes('ok') || l.includes('✓') ? 't-ok' : 't-muted'}`;
+        d.className = l.includes('ok') || l.includes('✓') ? 'tok' : 'tm';
         d.textContent = l;
         termOut.appendChild(d);
       }
@@ -476,18 +554,16 @@ export function initDesktopSimulator(mascot) {
     });
   });
 
-  // Super Agent Tickets Simulator
   const ticketGrid = document.getElementById('sim-ticket-grid');
   let ticketRun = 0;
   const replayTickets = () => {
     if (!ticketGrid) return;
     const id = ++ticketRun;
     const tickets = [
-      { id: '#T-104', title: 'EdDSA 令牌轮换与 jti 防重放单元测试', meta: 'worktree: .worktrees/t-104 · Mandate: edit+test', pct: 32, target: 100, status: 'running' },
-      { id: '#T-105', title: '全仓审计 JWT 错误码与日志脱敏边界', meta: 'read-only worker · Watchdog: 正常 (2/12 steps)', pct: 46, target: 100, status: 'running' },
-      { id: '#T-106', title: '桌面端 Cua 预览流回归冒烟校验', meta: 'run_check: npm run smoke:runtime', pct: 20, target: 86, status: 'running' },
+      { id: '#T-104', title: 'EdDSA 令牌轮换与 jti 防重放单元测试', meta: 'worktree: .worktrees/t-104 · Mandate: edit+test', pct: 35, target: 100 },
+      { id: '#T-105', title: '全仓审计 JWT 错误码与日志脱敏边界', meta: 'read-only worker · Watchdog: 正常 (2/12 steps)', pct: 48, target: 100 },
+      { id: '#T-106', title: '桌面端 Cua 预览流回归冒烟校验', meta: 'run_check: npm run smoke:runtime', pct: 24, target: 88 },
     ];
-
     const draw = () => {
       ticketGrid.innerHTML = tickets.map((t) => `
         <div class="ticket-card">
@@ -500,142 +576,228 @@ export function initDesktopSimulator(mascot) {
         </div>
       `).join('');
     };
-
     draw();
     const step = setInterval(() => {
       if (id !== ticketRun) { clearInterval(step); return; }
       let moving = false;
       for (const t of tickets) {
-        if (t.pct < t.target) {
-          t.pct = Math.min(t.target, t.pct + Math.floor(11 + Math.random() * 14));
-          moving = true;
-        }
+        if (t.pct < t.target) { t.pct = Math.min(t.target, t.pct + 15); moving = true; }
       }
       draw();
       if (!moving) clearInterval(step);
     }, 340);
   };
-
   document.getElementById('agent-replay-btn')?.addEventListener('click', replayTickets);
 
   const inboxApply = document.getElementById('inbox-apply-btn');
   const inboxBranch = document.getElementById('inbox-branch-btn');
   inboxApply?.addEventListener('click', () => {
     inboxApply.textContent = '✓ 补丁已安全合入工作区';
-    mascot.celebrate('补丁已通过 3-way 预检并合入 ✓');
-    setTimeout(() => { inboxApply.textContent = '一键应用补丁'; }, 2600);
+    mascot.celebrate();
+    setTimeout(() => { inboxApply.textContent = '一键应用补丁'; }, 2400);
   });
   inboxBranch?.addEventListener('click', () => {
-    inboxBranch.textContent = '✓ 已推送分支 piazza/ticket-104';
-    setTimeout(() => { inboxBranch.textContent = '创建分支 piazza/ticket-104'; }, 2600);
+    inboxBranch.textContent = '✓ 已创建分支 piazza/ticket-104';
+    setTimeout(() => { inboxBranch.textContent = '新建分支 piazza/ticket-104'; }, 2400);
   });
 
-  // Initial default render
-  renderScenario('refactor');
-
+  renderScenario('refactor', null, true);
   return { renderScenario, switchMode, selectWorkspaceTab };
 }
 
 // =========================================================================
-// SUPER AGENT ARCHITECTURE INTERACTIVE INSPECTOR
+// 02 // PLAYABLE GIT WORKTREE MULTIPLEXER CONSOLE
 // =========================================================================
-export function initArchInspector() {
-  const fileEl = document.getElementById('insp-file');
-  const titleEl = document.getElementById('insp-title');
-  const descEl = document.getElementById('insp-desc');
-  const tagsEl = document.getElementById('insp-tags');
-  const nodes = document.querySelectorAll('.arch-node');
+export function initWorktreeMultiplexer() {
+  const lanesEl = document.getElementById('mux-lanes');
+  const routerMsg = document.getElementById('mux-router-msg');
+  const wdState = document.getElementById('mux-wd-state');
+  const mergeTag = document.getElementById('mux-merge-tag');
+  const mergeCmd = document.getElementById('mux-merge-cmd');
+  const applyBtn = document.getElementById('mux-apply-btn');
+  const branchBtn = document.getElementById('mux-branch-btn');
+  if (!lanesEl) return { dispatch: () => {} };
 
-  const select = (key) => {
-    const info = ARCH_DETAILS[key];
-    if (!info) return;
-    nodes.forEach((n) => n.classList.toggle('active', n.dataset.arch === key));
-    if (fileEl) fileEl.textContent = info.file;
-    if (titleEl) titleEl.textContent = info.title;
-    if (descEl) descEl.textContent = info.desc;
-    if (tagsEl) tagsEl.innerHTML = info.tags.map((t) => `<span>${t}</span>`).join('');
+  let currentMission = 'auth';
+  let runSeq = 0;
+
+  const dispatch = (missionKey = currentMission, instant = false) => {
+    currentMission = missionKey;
+    const seq = ++runSeq;
+    const m = MUX_MISSIONS[missionKey] || MUX_MISSIONS.auth;
+
+    document.querySelectorAll('#mux-missions .mux-m-btn').forEach((b) => {
+      b.classList.toggle('active', b.dataset.mission === missionKey);
+    });
+    if (routerMsg) routerMsg.textContent = m.router;
+    if (mergeCmd) mergeCmd.textContent = m.mergeCmd;
+    if (wdState) wdState.textContent = instant ? '全部通道已通过 · SQLite v6' : '实时巡检 3 条并行通道…';
+    if (mergeTag) mergeTag.textContent = instant ? '3-WAY PRECHECK PASSED ✓' : 'RUNNING WORKTREES…';
+
+    const state = m.lanes.map((lane) => ({
+      ...lane,
+      shown: instant ? lane.steps.length : 1,
+      pct: instant ? 100 : 22,
+    }));
+
+    const paint = () => {
+      lanesEl.innerHTML = state.map((l) => {
+        const done = l.pct >= 100;
+        const lines = l.steps.slice(0, l.shown).map((line) => {
+          const cls = line.startsWith('✓') ? 'ok' : line.startsWith('$') ? '' : 'dim';
+          return `<div class="${cls}">${line}</div>`;
+        }).join('');
+        return `
+          <div class="mux-lane">
+            <div class="lane-head">
+              <span class="lane-id">${l.id}</span>
+              <span class="lane-status ${done ? 'done' : ''}">${done ? 'VERIFIED ✓' : `STEP ${l.shown}/${l.steps.length}`}</span>
+            </div>
+            <div class="lane-title">${l.title}</div>
+            <div class="lane-wt">${l.wt}</div>
+            <div class="lane-bar"><div class="lane-fill" style="width:${l.pct}%"></div></div>
+            <div class="lane-log">${lines}</div>
+            <div class="lane-mandate"><span>${l.mandate}</span><span>${l.pct}%</span></div>
+          </div>
+        `;
+      }).join('');
+    };
+
+    paint();
+    if (instant) return;
+
+    const timer = setInterval(() => {
+      if (seq !== runSeq) { clearInterval(timer); return; }
+      let allDone = true;
+      for (const l of state) {
+        if (l.shown < l.steps.length) {
+          l.shown += 1;
+          l.pct = Math.min(100, Math.round((l.shown / l.steps.length) * 100));
+          if (l.pct < 100) allDone = false;
+        }
+      }
+      paint();
+      if (allDone) {
+        clearInterval(timer);
+        if (wdState) wdState.textContent = '全部通道已通过 · SQLite v6';
+        if (mergeTag) mergeTag.textContent = '3-WAY PRECHECK PASSED ✓';
+      }
+    }, 520);
   };
 
-  nodes.forEach((node) => {
-    const key = node.dataset.arch;
-    node.addEventListener('mouseenter', () => select(key));
-    node.addEventListener('click', () => select(key));
-    node.addEventListener('focus', () => select(key));
+  document.querySelectorAll('#mux-missions .mux-m-btn').forEach((b) => {
+    b.addEventListener('click', () => dispatch(b.dataset.mission, false));
+  });
+  document.getElementById('mux-dispatch-btn')?.addEventListener('click', () => dispatch(currentMission, false));
+
+  applyBtn?.addEventListener('click', () => {
+    applyBtn.textContent = '✓ 已通过 3-way 预检并应用';
+    setTimeout(() => { applyBtn.textContent = '一键应用到工作区'; }, 2400);
+  });
+  branchBtn?.addEventListener('click', () => {
+    const br = (MUX_MISSIONS[currentMission] || MUX_MISSIONS.auth).branch;
+    branchBtn.textContent = `✓ 已创建分支 ${br}`;
+    setTimeout(() => { branchBtn.textContent = '创建独立分支'; }, 2400);
   });
 
-  select('router');
+  dispatch('auth', true);
+  return { dispatch };
 }
 
 // =========================================================================
-// INTERACTIVE 14-DAY TOKEN USAGE HOVER CHART (Matches real UsagePane!)
+// 03 // 4-PLATE ARCHITECTURAL SPECIMEN DECK
 // =========================================================================
-export function initUsageChart() {
+export function initSpecimenDeck() {
+  const btns = [...document.querySelectorAll('#plate-list .plate-btn')];
+  const panels = [...document.querySelectorAll('[data-spec-panel]')];
+
+  const selectPlate = (key) => {
+    btns.forEach((b) => {
+      const on = b.dataset.plate === key;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-selected', String(on));
+    });
+    panels.forEach((p) => p.classList.toggle('active', p.dataset.specPanel === key));
+  };
+  btns.forEach((b) => b.addEventListener('click', () => selectPlate(b.dataset.plate)));
+  selectPlate('usage');
+
+  // Plate 01: 14-day Token Usage Chart
   const barsEl = document.getElementById('usage-bars');
-  const tipEl = document.getElementById('usage-tooltip');
-  if (!barsEl || !tipEl) return;
+  const readoutEl = document.getElementById('usage-readout');
+  if (barsEl && readoutEl) {
+    const data = [
+      { d: '12', cache: 310, inp: 95, out: 48 },
+      { d: '13', cache: 420, inp: 112, out: 64 },
+      { d: '14', cache: 260, inp: 84, out: 41 },
+      { d: '15', cache: 580, inp: 145, out: 82 },
+      { d: '16', cache: 490, inp: 120, out: 71 },
+      { d: '17', cache: 670, inp: 168, out: 96 },
+      { d: '18', cache: 380, inp: 92, out: 54 },
+      { d: '19', cache: 740, inp: 194, out: 118 },
+      { d: '20', cache: 620, inp: 158, out: 89 },
+      { d: '21', cache: 830, inp: 210, out: 126 },
+      { d: '22', cache: 540, inp: 136, out: 77 },
+      { d: '23', cache: 790, inp: 185, out: 110 },
+      { d: '24', cache: 920, inp: 224, out: 142 },
+      { d: '25', cache: 860, inp: 198, out: 128 },
+    ];
+    const maxTotal = Math.max(...data.map((x) => x.cache + x.inp + x.out));
 
-  const data = [
-    { d: '12', cache: 310, inp: 95, out: 48 },
-    { d: '13', cache: 420, inp: 112, out: 64 },
-    { d: '14', cache: 260, inp: 84, out: 41 },
-    { d: '15', cache: 580, inp: 145, out: 82 },
-    { d: '16', cache: 490, inp: 120, out: 71 },
-    { d: '17', cache: 670, inp: 168, out: 96 },
-    { d: '18', cache: 380, inp: 92, out: 54 },
-    { d: '19', cache: 740, inp: 194, out: 118 },
-    { d: '20', cache: 620, inp: 158, out: 89 },
-    { d: '21', cache: 830, inp: 210, out: 126 },
-    { d: '22', cache: 540, inp: 136, out: 77 },
-    { d: '23', cache: 790, inp: 185, out: 110 },
-    { d: '24', cache: 920, inp: 224, out: 142 },
-    { d: '25', cache: 860, inp: 198, out: 128 },
-  ];
+    const showDay = (item, idx) => {
+      const total = item.cache + item.inp + item.out;
+      const hitRate = Math.round((item.cache / (item.cache + item.inp)) * 100);
+      const cost = ((item.inp * 3 + item.out * 15 + item.cache * 0.3) / 1000).toFixed(2);
+      readoutEl.innerHTML = `
+        <strong style="color:var(--cobalt)">12/${item.d} · ${(total / 1000).toFixed(2)}M tokens</strong>
+        · 缓存 <strong>${item.cache}k (${hitRate}%)</strong> · 输入 ${item.inp}k · 输出 ${item.out}k · $${cost}
+      `;
+      barsEl.querySelectorAll('.u-col').forEach((c, i) => c.classList.toggle('active', i === idx));
+    };
 
-  const maxTotal = Math.max(...data.map((x) => x.cache + x.inp + x.out));
+    data.forEach((item, idx) => {
+      const total = item.cache + item.inp + item.out;
+      const pctH = Math.max(16, Math.round((total / maxTotal) * 92));
+      const col = document.createElement('div');
+      col.className = 'u-col';
+      col.innerHTML = `
+        <div class="u-stack" style="height:${pctH}%">
+          <div class="u-seg-cache" style="flex:${item.cache}"></div>
+          <div class="u-seg-in" style="flex:${item.inp}"></div>
+          <div class="u-seg-out" style="flex:${item.out}"></div>
+        </div>
+        <span class="u-day">${item.d}</span>
+      `;
+      col.addEventListener('mouseenter', () => showDay(item, idx));
+      col.addEventListener('click', () => showDay(item, idx));
+      barsEl.appendChild(col);
+    });
+    showDay(data[data.length - 2], data.length - 2);
+  }
 
-  const showTip = (item, idx) => {
-    const total = item.cache + item.inp + item.out;
-    const hitRate = Math.round((item.cache / (item.cache + item.inp)) * 100);
-    const cost = ((item.inp * 3 + item.out * 15 + item.cache * 0.3) / 1000).toFixed(2);
-    tipEl.innerHTML = `
-      <div style="color:#5ef2ba;font-weight:600">12月${item.d}日 · 总计 ${(total / 1000).toFixed(2)}M tokens</div>
-      <div>缓存命中 ${item.cache}k (${hitRate}%) · 输入 ${item.inp}k · 输出 ${item.out}k</div>
-      <div style="color:#a0adc7">估算成本 $${cost} · 含主会话 + Super Agent</div>
-    `;
-    tipEl.classList.add('show');
-    barsEl.querySelectorAll('.u-col').forEach((c, i) => c.classList.toggle('active', i === idx));
-  };
+  // Plate 04: ~/.piazza/agent Interactive File Inspector
+  const fileBtns = [...document.querySelectorAll('#local-files .lf-btn')];
+  const previewEl = document.getElementById('local-preview');
+  if (fileBtns.length && previewEl) {
+    const showFile = (k) => {
+      fileBtns.forEach((b) => b.classList.toggle('active', b.dataset.lf === k));
+      previewEl.textContent = LOCAL_FILES[k] || LOCAL_FILES.models;
+    };
+    fileBtns.forEach((b) => b.addEventListener('click', () => showFile(b.dataset.lf)));
+    showFile('models');
+  }
 
-  data.forEach((item, idx) => {
-    const total = item.cache + item.inp + item.out;
-    const pctH = Math.max(14, Math.round((total / maxTotal) * 92));
-    const col = document.createElement('div');
-    col.className = 'u-col';
-    col.innerHTML = `
-      <div class="u-stack" style="height:${pctH}%">
-        <div class="u-seg-cache" style="flex:${item.cache}"></div>
-        <div class="u-seg-in" style="flex:${item.inp}"></div>
-        <div class="u-seg-out" style="flex:${item.out}"></div>
-      </div>
-      <span class="u-day">${item.d}</span>
-    `;
-    col.addEventListener('mouseenter', () => showTip(item, idx));
-    col.addEventListener('click', () => showTip(item, idx));
-    barsEl.appendChild(col);
-  });
-
-  showTip(data[data.length - 2], data.length - 2);
+  return { selectPlate };
 }
 
 // =========================================================================
-// ANIMATED CUA DRIVER LIVE DESKTOP CONTROL CANVASES
+// ANIMATED CUA DRIVER CANVASES (WORKBENCH + SPECIMEN 02)
 // =========================================================================
 export function initCuaCanvases() {
   const canvases = [
     { el: document.getElementById('sim-cua-canvas'), statusEl: document.getElementById('sim-cua-status') },
-    { el: document.getElementById('bento-cua-canvas'), statusEl: null },
+    { el: document.getElementById('specimen-cua-canvas'), statusEl: null },
   ].filter((c) => c.el);
-
   if (!canvases.length) return;
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -647,53 +809,44 @@ export function initCuaCanvases() {
 
   const drawScene = (ctx, w, h, t) => {
     ctx.clearRect(0, 0, w, h);
-    ctx.fillStyle = '#080e1d';
+    ctx.fillStyle = '#090f1f';
     ctx.fillRect(0, 0, w, h);
 
-    // Subtle grid
-    ctx.strokeStyle = 'rgba(130, 170, 255, 0.06)';
+    ctx.strokeStyle = 'rgba(160, 190, 255, 0.06)';
     ctx.lineWidth = 1;
-    for (let x = 24; x < w; x += 24) {
-      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
-    }
-    for (let y = 24; y < h; y += 24) {
-      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
-    }
+    for (let x = 24; x < w; x += 24) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+    for (let y = 24; y < h; y += 24) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
 
-    // Mock controlled macOS/Windows target app window
-    const wx = w * 0.08, wy = h * 0.12, ww = w * 0.84, wh = h * 0.76;
-    ctx.fillStyle = '#0f172b';
-    ctx.strokeStyle = 'rgba(94, 242, 186, 0.72)';
+    const wx = w * 0.08, wy = h * 0.11, ww = w * 0.84, wh = h * 0.78;
+    ctx.fillStyle = '#111a33';
+    ctx.strokeStyle = '#5ef2ba';
     ctx.lineWidth = 1.6;
-    roundRect(ctx, wx, wy, ww, wh, 10);
+    roundRect(ctx, wx, wy, ww, wh, 9);
     ctx.fill();
     ctx.stroke();
 
-    // Mock titlebar inside controlled app
-    ctx.fillStyle = 'rgba(255,255,255,0.05)';
-    roundRect(ctx, wx + 1, wy + 1, ww - 2, 22, 9);
+    ctx.fillStyle = 'rgba(255,255,255,0.06)';
+    roundRect(ctx, wx + 1, wy + 1, ww - 2, 20, 8);
     ctx.fill();
     ['#ff5f57', '#febc2e', '#28c840'].forEach((c, i) => {
       ctx.fillStyle = c;
-      ctx.beginPath(); ctx.arc(wx + 14 + i * 11, wy + 12, 3.2, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(wx + 13 + i * 10, wy + 11, 3, 0, Math.PI * 2); ctx.fill();
     });
 
-    // Target UI blocks
     const blocks = [
       { x: wx + ww * 0.08, y: wy + wh * 0.28, bw: ww * 0.34, bh: wh * 0.24 },
       { x: wx + ww * 0.54, y: wy + wh * 0.28, bw: ww * 0.36, bh: wh * 0.24 },
-      { x: wx + ww * 0.32, y: wy + wh * 0.65, bw: ww * 0.42, bh: wh * 0.20 },
+      { x: wx + ww * 0.30, y: wy + wh * 0.65, bw: ww * 0.44, bh: wh * 0.20 },
     ];
     blocks.forEach((b, i) => {
-      ctx.fillStyle = i === 1 ? 'rgba(46, 107, 255, 0.24)' : 'rgba(255,255,255,0.045)';
-      ctx.strokeStyle = i === 1 ? 'rgba(94, 242, 186, 0.45)' : 'rgba(255,255,255,0.09)';
+      ctx.fillStyle = i === 1 ? 'rgba(20, 59, 214, 0.42)' : 'rgba(255,255,255,0.045)';
+      ctx.strokeStyle = i === 1 ? 'rgba(94, 242, 186, 0.55)' : 'rgba(255,255,255,0.1)';
       ctx.lineWidth = 1;
       roundRect(ctx, b.x, b.y, b.bw, b.bh, 6);
       ctx.fill();
       ctx.stroke();
     });
 
-    // Smooth AI cursor path
     const safeT = Math.max(0, t);
     const seg = Math.floor(safeT) % stops.length;
     const next = (seg + 1) % stops.length;
@@ -702,44 +855,42 @@ export function initCuaCanvases() {
     const cx = (stops[seg].x + (stops[next].x - stops[seg].x) * ease) * w;
     const cy = (stops[seg].y + (stops[next].y - stops[seg].y) * ease) * h;
 
-    // Click ripple at arrival
     if (frac >= 0.7) {
       const rFrac = (frac - 0.7) / 0.3;
       ctx.strokeStyle = `rgba(94, 242, 186, ${1 - rFrac})`;
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 1.8;
       ctx.beginPath();
-      ctx.arc(cx, cy, 5 + rFrac * 20, 0, Math.PI * 2);
+      ctx.arc(cx, cy, 4 + rFrac * 18, 0, Math.PI * 2);
       ctx.stroke();
     }
 
-    // Glowing AI cursor arrow
     ctx.save();
     ctx.translate(cx, cy);
     ctx.fillStyle = '#5ef2ba';
-    ctx.shadowColor = '#5ef2ba';
-    ctx.shadowBlur = 10;
+    ctx.strokeStyle = '#090f1f';
+    ctx.lineWidth = 1.2;
     ctx.beginPath();
     ctx.moveTo(0, 0);
     ctx.lineTo(0, 14);
-    ctx.lineTo(4, 10.5);
-    ctx.lineTo(8.5, 15.5);
-    ctx.lineTo(10.5, 13.8);
-    ctx.lineTo(6.2, 8.8);
-    ctx.lineTo(11, 8.2);
+    ctx.lineTo(3.8, 10.4);
+    ctx.lineTo(7.8, 15.2);
+    ctx.lineTo(9.8, 13.6);
+    ctx.lineTo(6.0, 8.8);
+    ctx.lineTo(10.6, 8.2);
     ctx.closePath();
     ctx.fill();
+    ctx.stroke();
     ctx.restore();
 
-    // Floating badge inside frame
-    ctx.fillStyle = 'rgba(5, 10, 22, 0.84)';
-    ctx.strokeStyle = 'rgba(94, 242, 186, 0.45)';
+    ctx.fillStyle = 'rgba(9, 15, 31, 0.88)';
+    ctx.strokeStyle = 'rgba(94, 242, 186, 0.55)';
     ctx.lineWidth = 1;
-    roundRect(ctx, wx + 8, wy + wh - 24, 118, 17, 5);
+    roundRect(ctx, wx + 8, wy + wh - 23, 118, 17, 5);
     ctx.fill();
     ctx.stroke();
     ctx.fillStyle = '#5ef2ba';
-    ctx.font = '600 9.5px "JetBrains Mono", monospace';
-    ctx.fillText('● PIAZZA CONTROL', wx + 15, wy + wh - 12);
+    ctx.font = '600 9px "JetBrains Mono", monospace';
+    ctx.fillText('● PIAZZA CUA LIVE', wx + 15, wy + wh - 11.5);
 
     return stops[next].label;
   };
