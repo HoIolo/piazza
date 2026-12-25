@@ -63,12 +63,14 @@ impl Panel {
             .opacity(shown)
             .disabled(!self.open)
             .children(|ui| {
-                ui.row()
-                    .w_fill()
-                    .h(layout.titlebar)
-                    .gap(layout.tiny)
-                    .items_center()
-                    .children(|ui| self.header(ui, extra_reserve));
+                crate::window_chrome::drag_titlebar(ui, layout.titlebar, |ui| {
+                    ui.row()
+                        .w_fill()
+                        .h_fill()
+                        .gap(layout.tiny)
+                        .items_center()
+                        .children(|ui| self.header(ui, surface_w, extra_reserve));
+                });
                 ui.column()
                     .fill()
                     .rounded(layout.surface)
@@ -88,8 +90,8 @@ impl Panel {
         }
     }
 
-    fn header(&mut self, ui: &mut Ui<'_>, extra_reserve: f32) {
-        match panel_header::render(ui, &self.tabs, self.selected, extra_reserve) {
+    fn header(&mut self, ui: &mut Ui<'_>, header_w: f32, extra_reserve: f32) {
+        match panel_header::render(ui, &self.tabs, self.selected, header_w, extra_reserve) {
             Some(HeaderAction::Select(id)) => self.selected = Some(id),
             Some(HeaderAction::Close(id, true)) => {
                 self.closing = Some(id);

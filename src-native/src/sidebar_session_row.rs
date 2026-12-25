@@ -78,7 +78,7 @@ pub fn session_row(
     }
     let mut action = None;
     if let Some(trigger) = &more_resp {
-        action = sidebar_menus::session_menu(state, ui, trigger, &key, path, pinned);
+        action = sidebar_menus::session_menu(state, ui, trigger, &key, path, title, pinned);
     }
     if action.is_none() {
         if pin_clicked {

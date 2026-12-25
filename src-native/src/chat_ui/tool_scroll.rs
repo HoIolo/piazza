@@ -21,6 +21,8 @@ pub fn fade_edges(ui: &mut Ui<'_>, scroll: &Response, height: f32, bg: Color) {
 }
 
 fn fade(ui: &mut Ui<'_>, frame: Rect, height: f32, bg: Color, top: bool) {
+    let rows = (height.round() as usize).max(1);
+    let height = rows as f32;
     let y = if top {
         frame.y
     } else {
@@ -28,14 +30,11 @@ fn fade(ui: &mut Ui<'_>, frame: Rect, height: f32, bg: Color, top: bool) {
     };
     ui.passive_overlay(Place::Exact(frame.x, y)).children(|ui| {
         ui.canvas(frame.w, height).passive().paint(move |p| {
-            let step = height / 12.0;
-            for i in 0..12 {
-                let progress = (i as f32 + 0.5) / 12.0;
-                let alpha = if top { 1.0 - progress } else { progress };
-                p.rect(
-                    Rect::new(0.0, i as f32 * step, frame.w, step + 0.2),
-                    bg.alpha(alpha),
-                );
+            for i in 0..rows {
+                let progress = (i as f32 + 0.5) / height;
+                let u = if top { 1.0 - progress } else { progress };
+                let alpha = u * u * (3.0 - 2.0 * u);
+                p.rect(Rect::new(0.0, i as f32, frame.w, 1.0), bg.alpha(alpha));
             }
         });
     });

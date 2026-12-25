@@ -20,7 +20,7 @@ import { fileURLToPath } from 'node:url'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const root = resolve(here, '..')
-const dir = process.argv[2] ?? join(root, 'src-tauri/resources/pi-runtime')
+const dir = process.argv[2] ?? join(root, 'src-native/resources/pi-runtime')
 const node = join(dir, 'bin/node')
 const worker = join(dir, 'worker.mjs')
 

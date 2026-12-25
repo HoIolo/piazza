@@ -79,11 +79,11 @@ pub fn presets() -> &'static [Preset] {
     static PRESETS: OnceLock<Vec<Preset>> = OnceLock::new();
     PRESETS.get_or_init(|| {
         let mut core = serde_json::from_str::<Vec<Preset>>(include_str!(
-            "../../src/design/themes/presetsCore.json"
+            "../design/themes/presetsCore.json"
         ))
         .expect("core themes");
         let extra = serde_json::from_str::<Vec<Preset>>(include_str!(
-            "../../src/design/themes/presetsExtra.json"
+            "../design/themes/presetsExtra.json"
         ))
         .expect("extra themes");
         core.extend(extra);
@@ -147,7 +147,7 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn loads_all_react_presets_and_normalizes_imports() {
+    fn loads_all_theme_presets_and_normalizes_imports() {
         assert_eq!(presets().len(), 10);
         let config = Customization::from_value(&json!({
             "preset": "nord", "accent": "#ABC", "contrast": 999, "customInk": "#wrong"

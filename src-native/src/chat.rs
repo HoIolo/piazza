@@ -94,8 +94,17 @@ impl Chat {
 
     pub(super) fn update_stats(&mut self, data: &serde_json::Value) {
         let u = &data["contextUsage"];
-        if let (Some(t), Some(w)) = (u["tokens"].as_u64(), u["contextWindow"].as_u64()) {
+        let Some(w) = u["contextWindow"].as_u64() else {
+            return;
+        };
+        if let Some(t) = u["tokens"].as_u64() {
+            // Avoid clobbering live mid-turn usage with a stale 0 from initial connect.
+            if t == 0 && self.busy() && self.context_usage.is_some_and(|(cur, _)| cur > 0) {
+                return;
+            }
             self.context_usage = Some((t, w));
+        } else if u["tokens"].is_null() && !self.busy() {
+            self.context_usage = None;
         }
     }
 

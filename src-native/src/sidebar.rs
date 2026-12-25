@@ -23,6 +23,7 @@ pub fn ui(app: &mut Piazza, ui: &mut Ui<'_>) {
         app.choose_project(ui);
     }
     if app.sidebar.width < 1.0 {
+        sidebar_rows::render_rename_dialog(app, ui);
         session_search::ui(app, ui);
         return;
     }
@@ -65,6 +66,7 @@ pub fn ui(app: &mut Piazza, ui: &mut Ui<'_>) {
     if let Some(action) = tree_action {
         sidebar_rows::apply_tree_action(app, ui, action);
     }
+    sidebar_rows::render_rename_dialog(app, ui);
     session_search::ui(app, ui);
 }
 

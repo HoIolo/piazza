@@ -10,7 +10,7 @@ import { createInterface } from 'node:readline'
 import { setTimeout as pause } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
 
-const runtime = resolve(process.argv[2] || 'src-tauri/resources/pi-runtime')
+const runtime = resolve(process.argv[2] || 'src-native/resources/pi-runtime')
 const { projectDir, recentRows } = await import(pathToFileURL(join(runtime, 'evolution-storage.mjs')).href)
 const { modelKey } = await import(pathToFileURL(join(runtime, 'evolution-policy.mjs')).href)
 const base = mkdtempSync(join(tmpdir(), 'piazza-pi-'))

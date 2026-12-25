@@ -3,7 +3,7 @@ use cpui::Ui;
 
 use super::{
     appearance, editors, mcp_pane, memory_pane, metadata, models_pane, packages_pane, resources,
-    shortcuts_about, system_pane, utilities,
+    shortcuts_about, system_pane, usage_pane, utilities,
 };
 use crate::skin;
 
@@ -14,6 +14,7 @@ pub(super) enum Section {
     Shortcuts,
     Utilities,
     Models,
+    Usage,
     Instructions,
     Memory,
     Skills,
@@ -29,6 +30,7 @@ impl Section {
         match name {
             "utilities" => Self::Utilities,
             "models" => Self::Models,
+            "usage" => Self::Usage,
             "memory" => Self::Memory,
             "skills" => Self::Skills,
             "mcp" => Self::Mcp,
@@ -44,6 +46,7 @@ pub(super) struct Panes {
     utilities: utilities::UtilitiesPane,
     instructions: editors::InstructionsPane,
     pub models: models_pane::ModelsPane,
+    pub(super) usage: usage_pane::UsagePane,
     resources: resources::Resources,
     memory: memory_pane::MemoryPane,
     mcp: mcp_pane::McpPane,
@@ -105,6 +108,10 @@ impl Panes {
                 false
             }
             Section::Models => self.models.ui(ui),
+            Section::Usage => {
+                self.usage.ui(ui);
+                false
+            }
             Section::Instructions => self.instructions.ui(ui),
             Section::Memory => self.memory.ui(ui, cwd),
             Section::Skills => self.resources.skills(ui, cwd),

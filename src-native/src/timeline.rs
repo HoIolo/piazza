@@ -35,70 +35,79 @@ pub fn ui_in_stage(chat: &mut Chat, ui: &mut Ui<'_>, width: f32, stage_width: f3
     let mut action = None;
     let mut rects = Vec::with_capacity(exchanges.len() - start);
     let scroll_resp = ui.key(key, |ui| {
-        let (_, resp) = ui
-            .scroll()
-            .stick_to_bottom()
+        ui.column()
             .w(stage_width)
             .h_fill()
-            .items_center()
-            .pt(layout.thread_inset)
-            .pb(FADE_H + layout.gutter)
-            .children_with_response(|ui| {
-                ui.column().w(width).px(layout.gutter).children(|ui| {
-                    let last = exchanges.len().saturating_sub(1);
-                    for (idx, ex) in exchanges.iter().enumerate().skip(start) {
-                        let is_last = idx == last;
-                        let revision = (
-                            chat.ui.history_revision,
-                            inner_width.to_bits(),
-                            is_last,
-                            chat.ui.expanded_exchanges.contains(&idx),
-                        );
-                        let keep = is_last || chat.ui.editing_user == Some(idx);
-                        // A turn keeps its entrance animation when the complete
-                        // history replaces the tail and its ordinal changes.
-                        let stamp = ex.user.as_ref().and_then(|m| m.timestamp);
-                        let unique = stamp.filter(|t| {
-                            idx == 0
-                                || exchanges[idx - 1].user.as_ref().and_then(|m| m.timestamp)
-                                    != Some(*t)
-                        });
-                        let row = (unique, if unique.is_none() { idx } else { 0 });
-                        let (act, rect) = ui.key(row, |ui| {
-                            ui.measured_row(revision, keep, |ui| {
-                                exchange_view::render(
-                                    ui,
-                                    &mut chat.ui,
-                                    ex,
-                                    idx,
+            .pt(2.0)
+            .overflow_hidden()
+            .children(|ui| {
+                let (_, resp) = ui
+                    .scroll()
+                    .stick_to_bottom()
+                    .w(stage_width)
+                    .h_fill()
+                    .items_center()
+                    .pt((layout.thread_inset - 2.0).max(0.0))
+                    .pb(FADE_H + layout.gutter)
+                    .children_with_response(|ui| {
+                        ui.column().w(width).px(layout.gutter).children(|ui| {
+                            let last = exchanges.len().saturating_sub(1);
+                            for (idx, ex) in exchanges.iter().enumerate().skip(start) {
+                                let is_last = idx == last;
+                                let revision = (
+                                    chat.ui.history_revision,
+                                    inner_width.to_bits(),
                                     is_last,
-                                    tools,
-                                    &cwd,
-                                    busy && is_last,
-                                    compacting && is_last,
-                                    paused && is_last,
-                                    busy || compacting || chat.loading_history,
-                                    forkable,
-                                    if is_last { elapsed_ms } else { None },
-                                    if !busy && is_last { finished_ms } else { None },
-                                    inner_width,
-                                )
-                            })
+                                    chat.ui.expanded_exchanges.contains(&idx),
+                                );
+                                let keep = is_last || chat.ui.editing_user == Some(idx);
+                                // A turn keeps its entrance animation when the complete
+                                // history replaces the tail and its ordinal changes.
+                                let stamp = ex.user.as_ref().and_then(|m| m.timestamp);
+                                let unique = stamp.filter(|t| {
+                                    idx == 0
+                                        || exchanges[idx - 1].user.as_ref().and_then(|m| m.timestamp)
+                                            != Some(*t)
+                                });
+                                let row = (unique, if unique.is_none() { idx } else { 0 });
+                                let (act, rect) = ui.key(row, |ui| {
+                                    ui.measured_row(revision, keep, |ui| {
+                                        exchange_view::render(
+                                            ui,
+                                            &mut chat.ui,
+                                            ex,
+                                            idx,
+                                            is_last,
+                                            tools,
+                                            &cwd,
+                                            busy && is_last,
+                                            compacting && is_last,
+                                            paused && is_last,
+                                            busy || compacting || chat.loading_history,
+                                            forkable,
+                                            if is_last { elapsed_ms } else { None },
+                                            if !busy && is_last { finished_ms } else { None },
+                                            inner_width,
+                                        )
+                                    })
+                                });
+                                rects.push(rect);
+                                if let Some(Some(act)) = act {
+                                    action = Some(act);
+                                }
+                            }
+                            status_line::compaction(ui, compacting, !exchanges.is_empty());
                         });
-                        rects.push(rect);
-                        if let Some(Some(act)) = act {
-                            action = Some(act);
-                        }
-                    }
-                    status_line::compaction(ui, compacting, !exchanges.is_empty());
-                });
-            });
-        resp
+                    });
+                resp
+            })
     });
     let srect = ui.scroll_rect(&scroll_resp);
     let active_idx = chat.ui.history.update(ui, &scroll_resp, start, &rects);
     if srect.w > 0.0 && srect.h > FADE_H * 2.0 {
-        render_top_fade(ui, srect, colors.canvas, &scroll_resp);
+        ui.key(key, |ui| {
+            render_top_fade(ui, srect, colors.canvas, &scroll_resp);
+        });
         render_bottom_fade(ui, srect, colors.canvas);
     }
     if render_jump_button(ui, srect, &scroll_resp, busy || compacting) {

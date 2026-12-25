@@ -4,7 +4,7 @@
 
 ## 设置与运行方式
 
-「设置 → 实用性功能 → 积累编码经验（RSI）」默认关闭，Windows 原生端和 WebView 端共用全局 `agent/settings.json` 的 `rsiEnabled`。只有布尔值 `true` 且内置记忆开启时才记录。项目配置无法自行开启。每轮重载设置后读取全局值，写入前再次核对磁盘开关。中途关闭会放弃本轮未写入的记录，已有资料按原保留周期管理。切换无需重连或刷新模型。
+「设置 → 实用性功能 → 积累编码经验（RSI）」默认关闭，配置位于全局 `agent/settings.json` 的 `rsiEnabled`。只有布尔值 `true` 且内置记忆开启时才记录。项目配置无法自行开启。每轮重载设置后读取全局值，写入前再次核对磁盘开关。中途关闭会放弃本轮未写入的记录，已有资料按原保留周期管理。切换无需重连或刷新模型。
 
 RSI 始终只做影子观察。开启后不把候选经验加入模型请求，不额外调用模型，不修改系统提示。日常编码工具的处理独立于此开关，只在识别到修改请求时工作。旧版收束、催促修改和验证提醒仅保留在历史对照里。
 
@@ -29,7 +29,7 @@ RSI 始终只做影子观察。开启后不把候选经验加入模型请求，�
 以下脚本使用与多文件回放相同的依赖。只有带 `run` 的命令会把脱敏上下文、题目及模型按需读取的历史源码发给已配置的 DeepSeek Flash，产生模型用量。其余命令只做本机复查。不同版本使用分开的检查点，重复执行可恢复同一批次。
 
 ```powershell
-$node = 'src-tauri/resources/pi-runtime/bin/node.exe'
+$node = 'src-native/resources/pi-runtime/bin/node.exe'
 $repo = 'scripts/piazza-replay/repo'
 & $node "$repo/fresh.mjs" plan
 & $node "$repo/fresh.mjs" run
@@ -75,7 +75,7 @@ $repo = 'scripts/piazza-replay/repo'
 以下脚本需要先完成下方函数级回放的依赖安装与早期经验提炼。模型调用使用已配置的 DeepSeek Flash。只有 `train`、`run` 不带记录 ID 以及 `review` 不带 verify 会发起付费请求。信息会发往所选模型提供商，含筛选的早期代码变化、脱敏记忆块、模型自主读取的历史代码和它的工具调用。评测会多次读取较长的代码上下文，日常会话不会自动执行。
 
 ```powershell
-$node = 'src-tauri/resources/pi-runtime/bin/node.exe'
+$node = 'src-native/resources/pi-runtime/bin/node.exe'
 $repo = 'scripts/piazza-replay/repo'
 $target = @('magpie', 'DeepSeek Flash')
 & $node "$repo/train.mjs" @target
@@ -120,7 +120,7 @@ $target = @('magpie', 'DeepSeek Flash')
 在仓库根目录使用 PowerShell。安装版也可把 `$rt` 设为安装目录下的 `resources\pi-runtime`。其它项目可在运行时命令附加 `--cwd`。下列查询不调用外部模型。
 
 ```powershell
-$rt = 'src-tauri/resources/pi-runtime'
+$rt = 'src-native/resources/pi-runtime'
 $node = Join-Path $rt 'bin/node.exe'
 $cli = Join-Path $rt 'evolution-cli.mjs'
 $chosen = @('--provider', 'magpie', '--model', 'DeepSeek Flash')

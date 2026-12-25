@@ -19,17 +19,17 @@ pub(super) enum Clip {
 impl Clip {
     fn bytes(self) -> &'static [u8] {
         match self {
-            Self::Rest => include_bytes!("../../../src/assets/mascot/rest.png"),
-            Self::Idle => include_bytes!("../../../src/assets/mascot/idle.png"),
-            Self::Wave => include_bytes!("../../../src/assets/mascot/wave.png"),
-            Self::Hop => include_bytes!("../../../src/assets/mascot/hop.png"),
-            Self::Perch => include_bytes!("../../../src/assets/mascot/pet-rest.png"),
-            Self::Blink => include_bytes!("../../../src/assets/mascot/pet-idle.png"),
-            Self::Type => include_bytes!("../../../src/assets/mascot/pet-type.png"),
-            Self::Watch => include_bytes!("../../../src/assets/mascot/pet-watch.png"),
-            Self::Love => include_bytes!("../../../src/assets/mascot/pet-love.png"),
-            Self::Sleep => include_bytes!("../../../src/assets/mascot/pet-sleep.png"),
-            Self::Joy => include_bytes!("../../../src/assets/mascot/pet-joy.png"),
+            Self::Rest => include_bytes!("../../assets/mascot/rest.png"),
+            Self::Idle => include_bytes!("../../assets/mascot/idle.png"),
+            Self::Wave => include_bytes!("../../assets/mascot/wave.png"),
+            Self::Hop => include_bytes!("../../assets/mascot/hop.png"),
+            Self::Perch => include_bytes!("../../assets/mascot/pet-rest.png"),
+            Self::Blink => include_bytes!("../../assets/mascot/pet-idle.png"),
+            Self::Type => include_bytes!("../../assets/mascot/pet-type.png"),
+            Self::Watch => include_bytes!("../../assets/mascot/pet-watch.png"),
+            Self::Love => include_bytes!("../../assets/mascot/pet-love.png"),
+            Self::Sleep => include_bytes!("../../assets/mascot/pet-sleep.png"),
+            Self::Joy => include_bytes!("../../assets/mascot/pet-joy.png"),
         }
     }
 

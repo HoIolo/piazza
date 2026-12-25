@@ -6,7 +6,7 @@ use base64::Engine;
 use cpui::{App, Context, Key, Offscreen};
 
 fn sample() -> MessageImage {
-    let png = include_bytes!("../../../src-tauri/icons/128x128.png");
+    let png = include_bytes!("../../icons/128x128.png");
     MessageImage {
         history_ref: None,
         mime_type: "image/png".into(),
@@ -77,15 +77,23 @@ fn images_toggle_separately_and_open_in_lightbox() {
         ..skin::theme(false)
     });
     let mut target = Offscreen::new(420.0, 200.0, 1.0).unwrap();
-    for key in [None, Some(Key::Tab), Some(Key::Enter)] {
+    // Collapsed by default until toggled open.
+    ctx.frame(&mut target, &mut row);
+    assert!(row.0.expanded_images.is_empty());
+    for key in [Some(Key::Tab), Some(Key::Enter)] {
         ctx.input.keys.extend(key);
         ctx.frame(&mut target, &mut row);
     }
-    assert!(row.0.collapsed_images.contains("images:r"));
+    assert!(row.0.expanded_images.contains("images:r"));
     assert!(row.0.expanded_groups.is_empty() && row.0.expanded_tools.is_empty());
+    // Pressing Enter again collapses it back.
     ctx.input.keys.push(Key::Enter);
     ctx.frame(&mut target, &mut row);
-    assert!(row.0.collapsed_images.is_empty());
+    assert!(row.0.expanded_images.is_empty());
+    // Expand again and click the thumbnail to open the lightbox.
+    ctx.input.keys.push(Key::Enter);
+    ctx.frame(&mut target, &mut row);
+    assert!(row.0.expanded_images.contains("images:r"));
     ctx.input.pointer = Some((60.0, 64.0));
     ctx.frame(&mut target, &mut row);
     ctx.input.down = true;

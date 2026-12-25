@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-const resources = resolve(process.argv[2] || 'src-tauri/resources')
+const resources = resolve(process.argv[2] || 'src-native/resources')
 const pi = join(resources, 'pi-runtime')
 const load = path => import(pathToFileURL(join(pi, path)).href)
 const { createComputerUseExtension } = await load('computer-use.mjs')

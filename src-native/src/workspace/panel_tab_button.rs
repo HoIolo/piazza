@@ -52,7 +52,7 @@ pub(super) fn render_tab(ui: &mut Ui<'_>, tab: &Tab, active: bool) -> (Option<He
                 .row()
                 .h_fill()
                 .px(2.0)
-                .gap(6.0)
+                .gap(5.0)
                 .items_center()
                 .as_button(&title, None)
                 .children_with_response(|ui| {
@@ -63,15 +63,19 @@ pub(super) fn render_tab(ui: &mut Ui<'_>, tab: &Tab, active: bool) -> (Option<He
                         .text_color(fg)
                         .no_shrink();
                 });
-            let close = ui.row().opacity(0.45 + 0.55 * emphasis).children(|ui| {
-                ui.button(format!("关闭{title}"))
-                    .icon(IconName::Close)
-                    .icon_only()
-                    .small()
-                    .ghost()
-                    .clicked()
-            });
-            if close {
+            let (_, close) = ui
+                .row()
+                .w(20.0)
+                .h(20.0)
+                .center()
+                .rounded(5.0)
+                .opacity(0.45 + 0.55 * emphasis)
+                .hover(|s| s.bg(colors.hover))
+                .as_button(format!("关闭{title}"), None)
+                .children_with_response(|ui| {
+                    ui.icon(IconName::Close).size(12).text_color(fg).passive();
+                });
+            if close.clicked() {
                 action = Some(HeaderAction::Close(tab.id, tab.has_content()));
             } else if select.clicked() {
                 action = Some(HeaderAction::Select(tab.id));

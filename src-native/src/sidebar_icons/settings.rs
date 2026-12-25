@@ -108,6 +108,16 @@ pub const MEMORY: Glyph = Glyph(
     ],
 );
 
+pub const USAGE: Glyph = Glyph(
+    16.0,
+    &[
+        Line(2.0, 13.5, 14.0, 13.5),
+        Line(4.0, 13.5, 4.0, 8.5),
+        Line(8.0, 13.5, 8.0, 3.5),
+        Line(12.0, 13.5, 12.0, 6.0),
+    ],
+);
+
 pub const SERVER: Glyph = Glyph(
     16.0,
     &[

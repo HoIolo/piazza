@@ -59,8 +59,11 @@ pub async fn handle_helper(ctx: &ServiceCtx, msg: Value) {
     match kind {
         "window_info" => on_window_info(ctx, wid, &msg).await,
         "frame" => {
-            if let Some(raw) = msg.get("data").and_then(Value::as_str)
-                && let Ok(png) = base64::engine::general_purpose::STANDARD.decode(raw)
+            if let Some(raw) = msg
+                .get("data")
+                .or_else(|| msg.get("jpeg"))
+                .and_then(Value::as_str)
+                && let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(raw)
             {
                 let mut data = ctx.data.lock().await;
                 data.last_stream_frame_ms.insert(wid, now_ms());
@@ -70,7 +73,7 @@ pub async fn handle_helper(ctx: &ServiceCtx, msg: Value) {
                 drop(data);
                 (ctx.publish)(CuUpdate::Frame {
                     window_id: wid,
-                    png,
+                    bytes,
                 });
             }
         }

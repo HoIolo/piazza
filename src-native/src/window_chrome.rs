@@ -28,6 +28,40 @@ pub fn drag_spacer(ui: &mut Ui<'_>) {
     }
 }
 
+/// Full-bleed draggable titlebar background: every non-button pixel (gaps, padding,
+/// static icons/labels, top/bottom margins) drags the window and double-clicks to maximize,
+/// while interactive buttons rendered inside `content` cleanly take pointer priority.
+pub fn drag_titlebar(ui: &mut Ui<'_>, height: f32, content: impl FnOnce(&mut Ui<'_>)) {
+    ui.stack().w_fill().h(height).children(|ui| {
+        drag_spacer(ui);
+        content(ui);
+    });
+}
+
+/// Lets a double-clickable title chip also initiate native window drag once moved >= 3px
+/// while held, preserving stationary double-click actions such as inline session rename.
+pub fn drag_on_move(ui: &mut Ui<'_>, resp: &cpui::Response, key: &str) {
+    let pointer = ui.pointer();
+    let (pressed, down) = (ui.input().pressed, ui.input().down);
+    let start = ui.local_mut(("win-drag-start", key), || None::<(f32, f32)>, |slot| {
+        if resp.hovered() && pressed {
+            *slot = pointer;
+        } else if !down {
+            *slot = None;
+        }
+        *slot
+    });
+    if let (Some((x0, y0)), Some((x, y))) = (start, pointer)
+        && down
+        && (x - x0).hypot(y - y0) >= 3.0
+    {
+        ui.local_mut(("win-drag-start", key), || None::<(f32, f32)>, |slot| {
+            *slot = None;
+        });
+        ui.drag_window();
+    }
+}
+
 pub fn controls(ui: &mut Ui<'_>) {
     if cfg!(target_os = "macos") {
         return;

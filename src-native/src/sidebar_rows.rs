@@ -111,6 +111,10 @@ pub fn apply_tree_action(app: &mut Piazza, ui: &mut Ui<'_>, action: TreeAction) 
             app.sidebar.hidden_projects.insert(cwd);
         }
         TreeAction::PinSession(path) => app.sidebar.toggle_pin_session(&path),
+        TreeAction::RenameSession(path, title) => {
+            app.sidebar.renaming_session = Some((path, title, None));
+            ui.open_dialog("rename-session");
+        }
         TreeAction::DeleteSession(path) => {
             app.bg_chats.stop_matching(&path);
             let is_current = app
@@ -138,4 +142,83 @@ pub fn apply_tree_action(app: &mut Piazza, ui: &mut Ui<'_>, action: TreeAction) 
         }
         ui.request_repaint();
     }
+}
+
+pub fn render_rename_dialog(app: &mut Piazza, ui: &mut Ui<'_>) {
+    let Some((path, mut draft, mut error)) = app.sidebar.renaming_session.take() else {
+        return;
+    };
+    let mut submit = false;
+    let mut close = false;
+    ui.dialog("rename-session")
+        .title("重命名对话")
+        .children(|ui| {
+            crate::form_controls::field(ui, "新名称", None, |ui| {
+                submit = crate::form_controls::text_input(ui, &mut draft)
+                    .placeholder("输入新的对话标题")
+                    .autofocus()
+                    .show()
+                    .submitted();
+            });
+            match crate::form_controls::footer(ui, error.as_deref(), "保存") {
+                Some(false) => close = true,
+                Some(true) => submit = true,
+                None => {}
+            }
+        });
+    if submit {
+        let name = draft.replace(['\r', '\n'], " ");
+        let name = name.trim().to_owned();
+        if name.is_empty() {
+            error = Some("会话名称不能为空".into());
+        } else {
+            match commit_session_rename(app, ui, &path, &name) {
+                Ok(()) => close = true,
+                Err(err) => error = Some(err),
+            }
+        }
+    }
+    if close {
+        ui.close_dialog("rename-session");
+    }
+    if ui.is_dialog_open("rename-session") {
+        app.sidebar.renaming_session = Some((path, draft, error));
+    }
+}
+
+fn commit_session_rename(
+    app: &mut Piazza,
+    ui: &Ui<'_>,
+    path: &str,
+    name: &str,
+) -> Result<(), String> {
+    let is_current = app
+        .chat
+        .session_file
+        .as_deref()
+        .is_some_and(|p| crate::chat::same_path(p, path))
+        || app
+            .selected
+            .as_deref()
+            .is_some_and(|p| crate::chat::same_path(p, path));
+    if is_current
+        && app.chat.connected
+        && app.chat.send_command(serde_json::json!({
+            "type": "set_session_name",
+            "id": "rename",
+            "name": name,
+        }))
+    {
+        app.chat.session_name = Some(name.to_owned());
+        app.title = name.to_owned();
+    } else if !app.bg_chats.rename_matching(path, name) {
+        let saved = sessions::rename(path, name)?;
+        if is_current {
+            app.chat.session_name = Some(saved.clone());
+            app.title = saved;
+        }
+    }
+    app.projects.update_session_title(path, name);
+    app.projects.refresh(&ui.waker());
+    Ok(())
 }

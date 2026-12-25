@@ -147,7 +147,7 @@ pub(crate) fn launch() -> Result<(), cpui::Error> {
         )
         .appearance(appearance)
         .locale(cpui::Locale::zh_cn());
-    if let Ok(icon) = cpui::Bitmap::from_png(include_bytes!("../../src-tauri/icons/128x128@2x.png"))
+    if let Ok(icon) = cpui::Bitmap::from_png(include_bytes!("../icons/128x128@2x.png"))
     {
         options = options.icon(icon);
     }

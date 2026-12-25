@@ -73,7 +73,7 @@ pub(super) fn render_groups(
 }
 
 fn render(ui: &mut Ui<'_>, state: &mut UiState, key: &str, run: &[&ToolExec]) {
-    let open = !state.collapsed_images.contains(key);
+    let open = state.expanded_images.contains(key);
     let count: usize = run.iter().map(|tool| tool.images.len()).sum();
     let title = format!("已查看 {count} 张图像");
     let fade = ui.animate_curve(("images", key), f32::from(open), 1.0, motion::ease);
@@ -94,8 +94,8 @@ fn render(ui: &mut Ui<'_>, state: &mut UiState, key: &str, run: &[&ToolExec]) {
         ui.reveal_height(key, open, motion::ease, |ui| {
             render_list(ui, run, fade);
         });
-        if toggle && !state.collapsed_images.remove(key) {
-            state.collapsed_images.insert(key.to_owned());
+        if toggle && !state.expanded_images.remove(key) {
+            state.expanded_images.insert(key.to_owned());
         }
     });
 }

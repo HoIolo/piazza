@@ -2,7 +2,7 @@ use std::sync::OnceLock;
 
 use cpui::Color;
 
-const TOKENS: &str = include_str!("../../src/design/tokens.css");
+const TOKENS: &str = include_str!("../design/tokens.css");
 
 pub use crate::skin_motion::{fast_motion_factor, motion_factor};
 

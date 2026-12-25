@@ -61,6 +61,7 @@ pub struct Message {
     pub truncated: bool,
     pub details: Option<ToolDetailsMeta>,
     pub timestamp: Option<u64>,
+    pub context_tokens: Option<u64>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -84,12 +85,21 @@ pub fn summarize_args_value(tool_name: &str, args: &Value) -> String {
         return String::new();
     };
     let pick = |keys: &[&str]| -> Option<String> {
-        keys.iter().find_map(|k| {
-            obj.get(*k)
-                .and_then(Value::as_str)
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .map(str::to_owned)
+        keys.iter().find_map(|k| match obj.get(*k)? {
+            Value::String(s) => {
+                let t = s.trim();
+                (!t.is_empty()).then(|| t.to_owned())
+            }
+            Value::Array(items) => {
+                let parts: Vec<&str> = items
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .collect();
+                (!parts.is_empty()).then(|| parts.join("、"))
+            }
+            _ => None,
         })
     };
     let raw = if tool_name == "bash" {
@@ -97,7 +107,16 @@ pub fn summarize_args_value(tool_name: &str, args: &Value) -> String {
     } else if tool_name.starts_with("memory_") {
         pick(&["title", "query", "id", "summary", "scope"])
     } else {
-        pick(&["file_path", "path", "filePath", "pattern", "query", "url"])
+        pick(&[
+            "file_path",
+            "path",
+            "filePath",
+            "pattern",
+            "query",
+            "queries",
+            "url",
+            "urls",
+        ])
     };
     let text = raw.unwrap_or_else(|| {
         obj.keys()

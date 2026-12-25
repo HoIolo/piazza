@@ -15,29 +15,31 @@ pub fn header(app: &mut Piazza, ui: &mut Ui<'_>) {
     };
     let mut open_search = false;
     let mut toggle_sidebar = false;
-    ui.row()
-        .w_fill()
-        .h(layout.titlebar)
-        .pl(left_pad)
-        .pr(layout.tiny)
-        .items_center()
-        .children(|ui| {
-            if !cfg!(target_os = "macos") {
-                ui.row().pl(layout.small).children(|ui| {
-                    ui.text("Piazza")
-                        .text_size(14.0)
-                        .font_medium()
-                        .text_color(colors.sidebar_text);
+    window_chrome::drag_titlebar(ui, layout.titlebar, |ui| {
+        ui.row()
+            .w_fill()
+            .h_fill()
+            .pl(left_pad)
+            .pr(layout.tiny)
+            .items_center()
+            .children(|ui| {
+                if !cfg!(target_os = "macos") {
+                    ui.row().pl(layout.small).children(|ui| {
+                        ui.text("Piazza")
+                            .text_size(14.0)
+                            .font_medium()
+                            .text_color(colors.sidebar_text);
+                    });
+                }
+                ui.spacer();
+                ui.row().gap(2.0).items_center().children(|ui| {
+                    open_search =
+                        header_icon_btn(&mut app.sidebar, ui, "hdr:search", icons::SEARCH);
+                    toggle_sidebar =
+                        header_icon_btn(&mut app.sidebar, ui, "hdr:toggle", icons::PANEL);
                 });
-            }
-            window_chrome::drag_spacer(ui);
-            ui.row().gap(2.0).items_center().children(|ui| {
-                open_search =
-                    header_icon_btn(&mut app.sidebar, ui, "hdr:search", icons::SEARCH);
-                toggle_sidebar =
-                    header_icon_btn(&mut app.sidebar, ui, "hdr:toggle", icons::PANEL);
             });
-        });
+    });
     if open_search {
         ui.open_dialog("sessions-search");
     }

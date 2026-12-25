@@ -16,6 +16,7 @@ pub enum TreeAction {
     PinProject(String),
     HideProject(String),
     PinSession(String),
+    RenameSession(String, String),
     DeleteSession(String),
 }
 

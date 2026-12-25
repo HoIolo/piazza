@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 把 Node + pi SDK 装进 `src-tauri/resources/pi-runtime`，随安装包一起分发。
+ * 把 Node + pi SDK 装进 `src-native/resources/pi-runtime`，随安装包一起分发。
  *
  * 原来的 .sh 版本只认 macOS：写死 darwin 的 tarball、用 shasum 校验、给 npm/npx
  * 生成 sh 包装脚本。Windows 上这些都不存在，所以整段改成 Node 脚本——两个平台
@@ -30,7 +30,7 @@ import { fileURLToPath } from 'node:url'
 
 const NODE_VERSION = '22.22.3'
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
-const output = join(root, 'src-tauri/resources/pi-runtime')
+const output = join(root, 'src-native/resources/pi-runtime')
 const runtimeSources = [
   'package.json',
   'package-lock.json',
@@ -53,6 +53,7 @@ const runtimeSources = [
   'orchestration-sources.mjs',
   'accounts.mjs',
   'title.mjs',
+  'usage-log.mjs',
   'resume.mjs',
   'context-window.mjs',
   'computer-use.mjs',
@@ -95,9 +96,9 @@ const runtimeSources = [
   'memory.mjs',
 ]
 
-/** Tauri 传进来的目标三元组；本地 `npm run tauri dev` 时退回宿主机。 */
+/** 构建脚本或 CI 传入的目标三元组；本地开发时退回宿主机。 */
 function targets() {
-  const triple = process.env.TAURI_ENV_TARGET_TRIPLE
+  const triple = process.env.PIAZZA_TARGET_TRIPLE || process.env.TAURI_ENV_TARGET_TRIPLE
   if (triple === 'universal-apple-darwin') return ['darwin-arm64', 'darwin-x64']
   if (triple) {
     const arch = triple.startsWith('aarch64') ? 'arm64' : 'x64'
@@ -228,8 +229,8 @@ async function main() {
     return
   }
 
-  mkdirSync(join(root, 'src-tauri/target'), { recursive: true })
-  const stage = mkdtempSync(join(root, 'src-tauri/target', 'pi-runtime-'))
+  mkdirSync(join(root, 'src-native/target'), { recursive: true })
+  const stage = mkdtempSync(join(root, 'src-native/target', 'pi-runtime-'))
   try {
     const runtime = join(stage, 'runtime')
     const bin = join(runtime, 'bin')

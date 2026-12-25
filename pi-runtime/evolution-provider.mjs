@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import { recordBackgroundUsage } from './usage-log.mjs'
 import { PREFIX, SETTINGS } from './evolution-policy.mjs'
 
 function withUsage(message) {
@@ -37,6 +38,7 @@ export async function connectModel({ cwd, agentDir, provider, modelName, allowTo
     const response = await runtime.completeSimple(model, prepared, {
       ...SETTINGS, maxTokens, signal, onPayload,
     })
+    recordBackgroundUsage({ agentDir, kind: 'evolution', model, response })
     if (response.stopReason !== 'stop' && !(allowTools && response.stopReason === 'toolUse')) {
       throw transportError(response, signal)
     }

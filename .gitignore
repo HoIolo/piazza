@@ -1,27 +1,17 @@
 # 依赖与构建产物
 node_modules/
-dist/
-src-tauri/target/
+dist-native/
 src-native/target/
-# tauri-build 每次构建都会重新生成
-src-tauri/gen/schemas/
 
-# 根目录不留随手截的图（图标在 src-tauri/icons）
+# 根目录不留随手截的图（图标在 src-native/icons）
 /*.png
 /*.jpg
 /*.jpeg
-
-# 探针运行时落下的临时产物
-.playwright-mcp/
-e2e/.shots/
 
 # 系统与编辑器
 .DS_Store
 *.log
 
-# playwright-cli 的会话快照
-.playwright-cli/
-
-# 随应用打包的 Pi SDK 与 Node 运行时
-src-tauri/resources/pi-runtime/
-src-tauri/resources/ocu-runtime/
+# 随应用打包的 Pi SDK 与 Cua Driver 运行时
+src-native/resources/pi-runtime/
+src-native/resources/ocu-runtime/

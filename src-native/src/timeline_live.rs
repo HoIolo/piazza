@@ -3,29 +3,50 @@ use cpui::{Color, CursorIcon, IconName, Place, Rect, Response, Ui};
 use crate::skin;
 
 pub const FADE_H: f32 = 40.0;
-const TOP_FADE_H: f32 = 36.0;
+const TOP_FADE_H: f32 = 40.0;
+const FADE_SOLID_CAP: f32 = 4.0;
+
+fn smoothstep(t: f32) -> f32 {
+    let t = t.clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
 
 /// Passive top gradient fade (`pointer-events: none`) that eases in once content scrolls under the top edge.
+/// Uses contiguous 1px strips (no vertical overlap, avoiding alpha double-blending scanlines) and
+/// follows the card's inner top corner arc so scrolled text dissolves cleanly before the border.
 pub fn render_top_fade(ui: &mut Ui<'_>, r: Rect, bg: Color, scroll_resp: &Response) {
     let offset = ui.scroll_metrics(scroll_resp).map_or(0.0, |(o, _, _)| o);
     let target = (offset / 24.0).clamp(0.0, 1.0);
     let alpha = ui.animate("chat-top-fade", target);
-    let inset = skin::layout().surface;
-    let w = (r.w - inset * 2.0).max(0.0);
+    let w = (r.w - 2.0).max(0.0);
     if alpha <= 0.01 || w <= 0.0 {
         return;
     }
-    ui.passive_overlay(Place::Exact(r.x + inset, r.y + 1.0))
+    let rad = (skin::layout().surface - 1.0).max(0.0);
+    let rows = TOP_FADE_H as usize;
+    let fade_span = (TOP_FADE_H - FADE_SOLID_CAP).max(1.0);
+    ui.passive_overlay(Place::Exact(r.x + 1.0, r.y))
         .children(|ui| {
             ui.canvas(w, TOP_FADE_H).passive().paint(move |p| {
-                let steps = 18usize;
-                let sh = TOP_FADE_H / steps as f32;
-                for i in 0..steps {
-                    let t = 1.0 - (i as f32 + 0.5) / steps as f32;
-                    p.rect(
-                        Rect::new(0.0, i as f32 * sh, w, sh + 0.5),
-                        bg.alpha(t * t * alpha),
-                    );
+                for i in 0..rows {
+                    let y = i as f32;
+                    let dx = if y < rad {
+                        let dy = rad - y;
+                        (rad - (rad * rad - dy * dy).max(0.0).sqrt()).ceil()
+                    } else {
+                        0.0
+                    };
+                    let strip_w = (w - dx * 2.0).max(0.0);
+                    if strip_w <= 0.0 {
+                        continue;
+                    }
+                    let curve = if y < FADE_SOLID_CAP {
+                        1.0
+                    } else {
+                        let u = 1.0 - (y - FADE_SOLID_CAP + 0.5) / fade_span;
+                        smoothstep(u)
+                    };
+                    p.rect(Rect::new(dx, y, strip_w, 1.0), bg.alpha(curve * alpha));
                 }
             });
         });
@@ -37,14 +58,19 @@ pub fn render_bottom_fade(ui: &mut Ui<'_>, r: Rect, bg: Color) {
     if w <= 0.0 {
         return;
     }
+    let rows = FADE_H as usize;
+    let fade_span = (FADE_H - FADE_SOLID_CAP).max(1.0);
     ui.passive_overlay(Place::Exact(r.x + 1.0, r.y + r.h - FADE_H))
         .children(|ui| {
             ui.canvas(w, FADE_H).passive().paint(move |p| {
-                let steps = 20usize;
-                let sh = FADE_H / steps as f32;
-                for i in 0..steps {
-                    let t = (i as f32 + 0.5) / steps as f32;
-                    p.rect(Rect::new(0.0, i as f32 * sh, w, sh + 0.5), bg.alpha(t * t));
+                for i in 0..rows {
+                    let y = i as f32;
+                    let curve = if y >= fade_span {
+                        1.0
+                    } else {
+                        smoothstep((y + 0.5) / fade_span)
+                    };
+                    p.rect(Rect::new(0.0, y, w, 1.0), bg.alpha(curve));
                 }
             });
         });
@@ -109,13 +135,11 @@ fn jump_glyph(ui: &mut Ui<'_>, working: bool, ink: Color) {
         if progress > 0.0 {
             for i in 0..3 {
                 let lift = if moving { dot_lift(phase, i) } else { 0.0 };
-                let x = 9.0 + (i as f32 - 1.0) * 5.4;
-                let y = 9.0 + if moving { 1.0 - 3.5 * lift } else { 0.0 };
-                p.rounded(
-                    Rect::new(x - 1.6, y - 1.6, 3.2, 3.2),
-                    1.6,
-                    ink.alpha(progress),
-                );
+                let x = 9.0 + (i as f32 - 1.0) * 5.0;
+                let y = if moving { 9.5 - 1.8 * lift } else { 9.0 };
+                let diameter = if moving { 2.6 + 0.5 * lift } else { 2.8 };
+                let alpha = progress * if moving { 0.34 + 0.66 * lift } else { 0.65 };
+                p.line((x, y), (x, y), diameter, ink.alpha(alpha));
             }
         }
     });

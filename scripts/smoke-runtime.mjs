@@ -11,7 +11,7 @@ import { existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
 // 一律用绝对路径：spawn 的 cwd 换掉之后，相对路径会按子进程的目录解析
-const runtime = resolve('src-tauri/resources/pi-runtime')
+const runtime = resolve('src-native/resources/pi-runtime')
 const node = join(runtime, 'bin', process.platform === 'win32' ? 'node.exe' : 'node')
 const worker = join(runtime, 'worker.mjs')
 

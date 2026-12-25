@@ -265,7 +265,7 @@ const png = Buffer.concat([
   chunk('IEND', Buffer.alloc(0)),
 ])
 
-const out = fileURLToPath(new URL('../src-tauri/icons/', import.meta.url))
+const out = fileURLToPath(new URL('../src-native/icons/', import.meta.url))
 mkdirSync(out, { recursive: true })
 writeFileSync(out + 'source.png', png)
-console.log('已生成 src-tauri/icons/source.png')
+console.log('已生成 src-native/icons/source.png')

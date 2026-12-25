@@ -19,7 +19,7 @@ export const VALID_CATEGORIES = [
   'general',
 ]
 
-/** 与 src-tauri/src/memory.rs 的 normalize_cwd 完全一致 */
+/** 与 src-native/src/memory.rs 的 normalize_cwd 完全一致 */
 export function normalizeCwd(cwd) {
   let s = String(cwd || '').trim().replaceAll('\\', '/')
   while (s.length > 1 && s.endsWith('/')) s = s.slice(0, -1)

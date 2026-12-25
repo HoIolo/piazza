@@ -5,7 +5,7 @@ use crate::{chat_ui::motion::ease, skin, skin_tokens::motion_factor};
 #[cfg(target_os = "macos")]
 pub const MIN_WIDTH: f32 = 280.0;
 #[cfg(not(target_os = "macos"))]
-pub const MIN_WIDTH: f32 = 380.0;
+pub const MIN_WIDTH: f32 = 420.0;
 pub const CHAT_MIN: f32 = 300.0;
 
 const KEYS: [Key; 4] = [Key::Left, Key::Right, Key::Home, Key::End];
@@ -45,7 +45,12 @@ impl Width {
         {
             self.set_preferred(Some(self.clamp(width + pointer - x)));
         }
+        #[cfg(target_os = "macos")]
         let default = skin::layout().right_panel.min(window * 0.36);
+        #[cfg(not(target_os = "macos"))]
+        let default = 460.0_f32
+            .max(skin::layout().right_panel)
+            .min(window * 0.40);
         self.current = self.clamp(self.preferred.unwrap_or(default));
         let shown = ui.animate_curve(
             "workspace-panel-width",

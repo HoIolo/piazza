@@ -112,55 +112,38 @@ mod worker;
 mod worker_process;
 mod workspace;
 
-#[path = "../../src-tauri/src/agent_resources.rs"]
 #[allow(dead_code)]
 mod agent_resources;
-#[path = "../../src-tauri/src/attachments.rs"]
 #[allow(dead_code)]
 mod attachments;
-#[path = "../../src-tauri/src/browser_preview.rs"]
 mod browser_preview;
 #[cfg(target_os = "windows")]
-#[path = "../../src-tauri/src/computer_use_win.rs"]
 #[allow(dead_code, unsafe_op_in_unsafe_fn)]
 mod computer_use_win;
 #[cfg(target_os = "windows")]
-#[path = "../../src-tauri/src/computer_use_win_gfx.rs"]
 #[allow(dead_code)]
 mod computer_use_win_gfx;
-#[path = "../../src-tauri/src/memory.rs"]
-#[allow(dead_code)]
-mod memory;
-
-#[path = "../../src-tauri/src/external.rs"]
-#[allow(dead_code, unused_imports)]
-mod external;
-#[path = "../../src-tauri/src/files.rs"]
-#[allow(dead_code)]
-mod files;
-#[path = "../../src-tauri/src/git.rs"]
-#[allow(dead_code)]
-mod git;
-#[path = "../../src-tauri/src/orchestration/mod.rs"]
-#[allow(dead_code)]
-mod orchestration;
-#[path = "../../src-tauri/src/terminal.rs"]
-mod terminal;
-
-#[path = "../../src-tauri/src/config.rs"]
 #[allow(dead_code)]
 mod config;
-#[path = "../../src-tauri/src/data_dir.rs"]
 #[allow(dead_code)]
 mod data_dir;
-#[path = "../../src-tauri/src/pi_runtime_command.rs"]
+#[allow(dead_code, unused_imports)]
+mod external;
+#[allow(dead_code)]
+mod files;
+#[allow(dead_code)]
+mod git;
+#[allow(dead_code)]
+mod memory;
+#[allow(dead_code)]
+mod orchestration;
 mod pi_runtime_command;
-#[path = "../../src-tauri/src/sessions.rs"]
 #[allow(dead_code)]
 mod sessions;
-#[path = "../../src-tauri/src/shells.rs"]
 mod shells;
-#[path = "../../src-tauri/src/win_console.rs"]
+mod terminal;
+#[allow(dead_code)]
+mod usage;
 #[allow(dead_code)]
 mod win_console;
 

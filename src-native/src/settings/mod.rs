@@ -45,9 +45,12 @@ mod system_controls;
 mod system_exec;
 mod system_pane;
 mod thinking;
+mod usage_charts;
+mod usage_pane;
+mod usage_tooltip;
 mod utilities;
 #[cfg(test)]
-mod visual;
+pub(crate) mod visual;
 
 use std::time::Duration;
 
@@ -85,6 +88,11 @@ impl Settings {
     #[cfg(test)]
     pub fn open_tab(&mut self, name: &str) {
         self.open_section(Section::from_name(name));
+    }
+
+    #[cfg(test)]
+    pub fn set_usage_preview(&mut self, report: crate::usage::UsageReport) {
+        self.panes.usage.set_preview_report(report);
     }
 
     fn open_section(&mut self, section: Section) {

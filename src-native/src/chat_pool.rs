@@ -120,6 +120,24 @@ impl BackgroundPool {
             .retain(|e| !matches_session_path(&e.chat, path));
     }
 
+    pub fn rename_matching(&mut self, path: &str, name: &str) -> bool {
+        if let Some(entry) = self
+            .entries
+            .iter_mut()
+            .find(|e| matches_session_path(&e.chat, path))
+            && entry.chat.connected
+            && entry.chat.send_command(serde_json::json!({
+                "type": "set_session_name",
+                "id": "rename",
+                "name": name,
+            }))
+        {
+            entry.chat.session_name = Some(name.to_owned());
+            return true;
+        }
+        false
+    }
+
     #[cfg(test)]
     pub fn len(&self) -> usize {
         self.entries.len()

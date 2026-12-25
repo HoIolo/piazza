@@ -1,3 +1,4 @@
+import { dirname } from 'node:path'
 import {
   containsSensitiveSecret,
   deleteMemoryEntry,
@@ -5,6 +6,7 @@ import {
   saveMemoryEntry,
   VALID_CATEGORIES,
 } from './memory-store.mjs'
+import { recordBackgroundUsage } from './usage-log.mjs'
 
 const MAX_TRANSCRIPT_CHARS = 3_200
 const MAX_INDEX_CHARS = 1_200
@@ -268,6 +270,12 @@ export async function runAutoExtract({
       signal: AbortSignal.timeout(18_000),
     },
   )
+  recordBackgroundUsage({
+    agentDir: process.env.PI_CODING_AGENT_DIR || (root ? dirname(root) : ''),
+    kind: 'memory_extract',
+    model,
+    response,
+  })
 
   const rawText = extractText(response?.content)
   const parsed = extractJsonPayload(rawText)

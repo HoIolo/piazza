@@ -96,13 +96,13 @@ impl ComputerUse {
         for update in items {
             match update {
                 CuUpdate::Windows(list) => self.apply_windows(list),
-                CuUpdate::Frame { window_id, png } => {
-                    if let Ok(bmp) = Bitmap::from_png(&png) {
+                CuUpdate::Frame { window_id, bytes } => {
+                    if let Some(bmp) = decode_bitmap(&bytes) {
                         self.frames.insert(window_id, bmp);
                     }
                 }
                 CuUpdate::Icon { window_id, png } => {
-                    if let Ok(bmp) = Bitmap::from_png(&png) {
+                    if let Some(bmp) = decode_bitmap(&png) {
                         self.icons.insert(window_id, bmp);
                     }
                 }
@@ -143,6 +143,18 @@ impl ComputerUse {
 
     pub fn overlay(&mut self, ui: &mut Ui<'_>) {
         preview::render(self, ui);
+    }
+}
+
+pub(crate) fn decode_bitmap(bytes: &[u8]) -> Option<Bitmap> {
+    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        Bitmap::from_png(bytes).ok()
+    } else if bytes.starts_with(&[0xff, 0xd8]) {
+        Bitmap::from_jpeg(bytes).ok()
+    } else {
+        Bitmap::from_png(bytes)
+            .or_else(|_| Bitmap::from_jpeg(bytes))
+            .ok()
     }
 }
 

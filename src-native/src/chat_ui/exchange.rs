@@ -30,11 +30,24 @@ pub fn history(messages: &[Message]) -> Vec<Exchange> {
 fn visible(messages: &[Message]) -> Vec<Message> {
     messages
         .iter()
-        .filter(|m| m.role != "toolResult" && m.role != "system")
-        // A saved thought (including an aborted one) never owns the live preview.
-        .map(|m| Message {
-            thinking: String::new(),
-            ..m.clone()
+        .filter(|m| m.role != "system")
+        // Keep toolResult timestamps so interrupted turns measure elapsed time accurately,
+        // without cloning toolResult text or image payloads.
+        .map(|m| {
+            if m.role == "toolResult" {
+                Message {
+                    role: m.role.clone(),
+                    timestamp: m.timestamp,
+                    completed_at: m.completed_at.clone(),
+                    ..Message::default()
+                }
+            } else {
+                // A saved thought (including an aborted one) never owns the live preview.
+                Message {
+                    thinking: String::new(),
+                    ..m.clone()
+                }
+            }
         })
         .collect()
 }
@@ -76,6 +89,9 @@ fn group(all: Vec<Message>, live_thinking: bool, mut ordinal: usize) -> Vec<Exch
             started = true;
             continue;
         }
+        if msg.role == "toolResult" && !started {
+            continue;
+        }
         buffer.push(msg);
         started = true;
     }
@@ -98,7 +114,12 @@ fn build_exchange(user: Option<Message>, buffer: Vec<Message>, live_thinking: bo
         .as_ref()
         .and_then(|u| u.timestamp)
         .or_else(|| assistants.first().and_then(|a| a.timestamp));
-    let ended_at = assistants.last().and_then(end_time_of);
+    let ended_at = buffer
+        .iter()
+        .filter(|m| m.role != "user")
+        .filter_map(end_time_of)
+        .max()
+        .or_else(|| assistants.last().and_then(end_time_of));
     let raw_final = assistants.pop();
     let (mut intermediate, final_msg) = split_tool_rounds(assistants, raw_final, live_thinking);
     // Keep interruption boundaries during merging, but never measure a hidden row.

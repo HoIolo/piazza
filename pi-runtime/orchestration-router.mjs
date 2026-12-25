@@ -1,3 +1,5 @@
+import { recordBackgroundUsage } from './usage-log.mjs'
+
 const VALID_THINKING_LEVELS = new Set(['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'])
 
 const systemPrompt = `You are the global conversation Router for Piazza Super Agent (DeepSeek Harness Router-Worker architecture).
@@ -576,6 +578,7 @@ export async function routeMessage(runtime, model, request, onDelta, onReset) {
       response = onDelta && !review && !watchdog
         ? await streamReply(runtime, model, context, options, onDelta)
         : await runtime.completeSimple(model, context, options)
+      recordBackgroundUsage({ kind: 'orchestration', model, response })
     } catch (err) {
       if (attempt + 1 < maxAttempts && isTransientFailure(null, err)) {
         logDiagnostic('router-retry-exception', {

@@ -104,7 +104,7 @@ impl View {
                 expanded_groups: ui.expanded_groups,
                 expanded_tools: ui.expanded_tools,
                 expanded_files: ui.expanded_files,
-                collapsed_images: ui.collapsed_images,
+                expanded_images: ui.expanded_images,
                 wrapped_code: ui.wrapped_code,
                 paused: ui.paused,
                 last_turn_duration_ms: ui.last_turn_duration_ms,

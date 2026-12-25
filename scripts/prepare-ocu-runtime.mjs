@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Keep the resource path stable for both native and Tauri hosts.
+// Stage the bundled Cua Driver runtime under src-native/resources/ocu-runtime.
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import {
@@ -12,14 +12,14 @@ import { fileURLToPath } from 'node:url'
 import { hostFiles, installWindowsHost } from './prepare-cua-host.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
-const output = join(root, 'src-tauri/resources/ocu-runtime')
-const helperSrc = join(root, 'src-tauri/macos/OcuOverlayHelper.swift')
+const output = join(root, 'src-native/resources/ocu-runtime')
+const helperSrc = join(root, 'src-native/macos/OcuOverlayHelper.swift')
 const source = join(root, 'ocu-runtime')
 const files = ['package.json', 'package-lock.json', 'proxy.mjs', 'tools.mjs', 'telemetry-tap.mjs',
   'batch.mjs', 'observe.mjs', 'script.mjs', 'cursor-host.mjs']
 
 function targetPlatform() {
-  const triple = process.env.TAURI_ENV_TARGET_TRIPLE
+  const triple = process.env.PIAZZA_TARGET_TRIPLE || process.env.TAURI_ENV_TARGET_TRIPLE
   if (triple === 'universal-apple-darwin') return { os: 'darwin', arch: 'universal', triple }
   if (triple) {
     const arch = triple.startsWith('aarch64') ? 'arm64' : 'x64'
@@ -112,8 +112,8 @@ function main() {
   if (existsSync(ready) && readFileSync(ready, 'utf8').trim() === fingerprint &&
       required.every(file => existsSync(join(output, file)))) return
 
-  mkdirSync(join(root, 'src-tauri/target'), { recursive: true })
-  const stage = mkdtempSync(join(root, 'src-tauri/target', 'cua-runtime-'))
+  mkdirSync(join(root, 'src-native/target'), { recursive: true })
+  const stage = mkdtempSync(join(root, 'src-native/target', 'cua-runtime-'))
   const runtime = join(stage, 'runtime')
   const previous = join(stage, 'previous-runtime')
   try {

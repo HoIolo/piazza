@@ -518,8 +518,16 @@ function summarizeToolArgs(name, args) {
     ? ['command']
     : name.startsWith('memory_')
       ? ['title', 'query', 'id', 'summary', 'scope']
-      : ['file_path', 'path', 'filePath', 'pattern', 'query', 'url']
-  const raw = keys.map((key) => args[key]).find((value) => typeof value === 'string' && value.trim())
+      : ['file_path', 'path', 'filePath', 'pattern', 'query', 'queries', 'url', 'urls']
+  const read = (value) => {
+    if (typeof value === 'string' && value.trim()) return value
+    if (Array.isArray(value)) {
+      const parts = value.filter((item) => typeof item === 'string' && item.trim()).map((item) => item.trim())
+      if (parts.length) return parts.join('、')
+    }
+    return null
+  }
+  const raw = keys.map((key) => read(args[key])).find(Boolean)
   return raw ? nativeTextHead(raw.replace(/\s+/g, ' '), 160) : Object.keys(args).join(', ')
 }
 
@@ -546,7 +554,7 @@ function nativeToolCall(block, id, index) {
   }
 }
 
-function projectNativeMessage({ entry: { id, message }, steered }) {
+function projectNativeMessage({ entry: { id, timestamp: entryTimestamp, message }, steered }) {
   const limit = message.role === 'toolResult' ? 1_600 : 32_000
   const thinkingParts = []
   const segments = []
@@ -601,6 +609,7 @@ function projectNativeMessage({ entry: { id, message }, steered }) {
       },
     }),
     ...(typeof message.timestamp === 'number' ? { timestamp: message.timestamp } : {}),
+    ...(typeof entryTimestamp === 'string' && entryTimestamp ? { completedAt: entryTimestamp } : {}),
   }
 }
 

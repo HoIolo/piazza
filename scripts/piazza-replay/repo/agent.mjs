@@ -1,4 +1,4 @@
-import { connectModel } from '../../../src-tauri/resources/pi-runtime/evolution-provider.mjs'
+import { connectModel } from '../../../src-native/resources/pi-runtime/evolution-provider.mjs'
 import { checkText, deepseekPayload } from '../provider.mjs'
 import { parse, apply, changes } from './tools.mjs'
 import { typeErrors } from './types.mjs'

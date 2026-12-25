@@ -55,6 +55,13 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                 keywords: "provider|api|key|模型|上下文|endpoint|baseurl",
             },
             Item {
+                section: Section::Usage,
+                label: "Token 消耗",
+                icon: icons::USAGE,
+                subtitle: "查看各模型、每日趋势与后台记忆整理等任务的 Token 消耗统计",
+                keywords: "token|消耗|用量|统计|usage|cost|模型|缓存|记忆|dream|图表|费用",
+            },
+            Item {
                 section: Section::Instructions,
                 label: "全局指令",
                 icon: icons::DOCUMENT,
@@ -132,6 +139,8 @@ mod tests {
             ("影子模式", Section::Utilities),
             ("tokyo", Section::Appearance),
             ("endpoint", Section::Models),
+            ("token", Section::Usage),
+            ("消耗", Section::Usage),
         ] {
             assert!(section_item(section).matches(query));
         }

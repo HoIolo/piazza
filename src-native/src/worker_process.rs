@@ -151,7 +151,7 @@ pub fn runtime_path() -> Result<PathBuf, String> {
     [
         package.join("resources/pi-runtime"),
         package.join("../Resources/pi-runtime"),
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../src-tauri/resources/pi-runtime"),
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/pi-runtime"),
     ]
     .into_iter()
     .find(|path| path.join("worker.mjs").is_file())

@@ -1,7 +1,11 @@
-use cpui::{IconName, Ui};
+use std::f32::consts::{FRAC_PI_2 as Q, PI};
+
+use cpui::{Color, CursorIcon, IconName, Stroke, Ui};
 
 use super::panel_tabs::{Kind, Tab};
 use crate::{skin, window_chrome};
+
+const HEADER_BTN_SIZE: f32 = 26.0;
 
 pub enum HeaderAction {
     Select(u64),
@@ -14,52 +18,97 @@ pub fn render(
     ui: &mut Ui<'_>,
     tabs: &[Tab],
     selected: Option<u64>,
+    header_w: f32,
     extra_reserve: f32,
 ) -> Option<HeaderAction> {
     let layout = skin::layout();
     let side_chat = tabs
         .iter()
         .any(|tab| Some(tab.id) == selected && tab.kind == Kind::SideChat);
-    let reserve = window_chrome::top_right_reserve() + extra_reserve + layout.tiny;
-    let width = (ui.available_width() - reserve - 2.0).max(0.0);
-    let controls = f32::from(!tabs.is_empty()) + f32::from(side_chat);
+    // Parent column already applies `pr(surface-gap)`, and the header row adds `gap(tiny)`
+    // before the reserve box, so `top_right_reserve() + extra_reserve` aligns right next to
+    // the pinned top-right workspace controls without double-counting padding.
+    let reserve = window_chrome::top_right_reserve() + extra_reserve;
+    let controls = usize::from(!tabs.is_empty()) + usize::from(side_chat);
+    let total_children = usize::from(!tabs.is_empty()) + controls + 2;
+    let gaps = total_children.saturating_sub(1) as f32 * layout.tiny;
+    let strip_w = (header_w - reserve - controls as f32 * HEADER_BTN_SIZE - gaps).max(0.0);
     let mut action = None;
     if !tabs.is_empty() {
-        action = render_strip(ui, tabs, selected, (width - controls * 28.0).max(0.0));
+        action = render_strip(ui, tabs, selected, strip_w);
     }
     if side_chat
-        && ui
-            .button("再开一个侧边聊天")
-            .icon(IconName::MessageCircle)
-            .icon_only()
-            .small()
-            .ghost()
-            .clicked()
+        && header_action_btn(ui, "再开一个侧边聊天", false, draw_side_chat_plus)
     {
         action = Some(HeaderAction::AnotherSideChat);
     }
-    if !tabs.is_empty() {
-        let colors = skin::palette(ui.theme().is_dark());
-        let on_new = selected.is_none();
-        let clicked = ui
-            .row()
-            .rounded(layout.tree_radius)
-            .when(on_new, |r| r.bg(colors.selected))
-            .children(|ui| {
-                ui.button("新标签页")
-                    .icon(IconName::Plus)
-                    .icon_only()
-                    .small()
-                    .ghost()
-                    .clicked()
-            });
-        if clicked {
-            action = Some(HeaderAction::NewTab);
-        }
+    if !tabs.is_empty()
+        && header_action_btn(ui, "新标签页", selected.is_none(), |ui, fg| {
+            ui.icon(IconName::Plus).size(14).text_color(fg).passive();
+        })
+    {
+        action = Some(HeaderAction::NewTab);
     }
     window_chrome::drag_spacer(ui);
     ui.row().w(reserve).children(|_| {});
     action
+}
+
+fn header_action_btn(
+    ui: &mut Ui<'_>,
+    label: &str,
+    active: bool,
+    glyph: impl FnOnce(&mut Ui<'_>, Color),
+) -> bool {
+    let layout = skin::layout();
+    let colors = skin::palette(ui.theme().is_dark());
+    let hovered = ui.local(("panel-hdr-hov", label), || false);
+    let fg = if active || hovered {
+        colors.primary
+    } else {
+        colors.secondary
+    };
+    let (_, resp) = ui
+        .row()
+        .w(HEADER_BTN_SIZE)
+        .h(HEADER_BTN_SIZE)
+        .center()
+        .rounded(layout.tree_radius)
+        .when(active, |r| r.bg(colors.selected))
+        .hover(|s| {
+            s.bg(if active {
+                colors.selected
+            } else {
+                colors.sidebar_hover
+            })
+        })
+        .as_button(label, None)
+        .children_with_response(|ui| glyph(ui, fg));
+    ui.local_mut(("panel-hdr-hov", label), || false, |h| *h = resp.hovered());
+    if resp.hovered() {
+        ui.set_cursor(CursorIcon::Pointer);
+    }
+    resp.clicked()
+}
+
+/// Distinct chat-bubble-with-plus glyph (`MessageSquarePlus`) for "open another side chat".
+fn draw_side_chat_plus(ui: &mut Ui<'_>, color: Color) {
+    ui.canvas(15.0, 15.0).passive().paint(move |p| {
+        let shapes = [
+            Stroke::Line(4.0, 2.5, 11.0, 2.5),
+            Stroke::Arc(11.0, 4.5, 2.0, -Q, 0.0),
+            Stroke::Line(13.0, 4.5, 13.0, 9.0),
+            Stroke::Arc(11.0, 9.0, 2.0, 0.0, Q),
+            Stroke::Line(11.0, 11.0, 5.5, 11.0),
+            Stroke::Line(5.5, 11.0, 2.5, 13.2),
+            Stroke::Line(2.5, 13.2, 2.5, 9.0),
+            Stroke::Line(2.5, 9.0, 2.5, 4.5),
+            Stroke::Arc(4.5, 4.5, 2.0, -PI, -Q),
+            Stroke::Line(7.75, 4.8, 7.75, 8.8),
+            Stroke::Line(5.75, 6.8, 9.75, 6.8),
+        ];
+        p.strokes(&shapes, 1.25, color);
+    });
 }
 
 fn render_strip(

@@ -50,7 +50,7 @@ fn focused_textarea_still_sees_raw_paste_shortcut() {
 #[test]
 fn pasted_png_user_message_images_and_lightbox_render_cleanly() {
     let mut app = fixture(false);
-    let png = include_bytes!("../../../src-tauri/icons/128x128.png").to_vec();
+    let png = include_bytes!("../../icons/128x128.png").to_vec();
     assert!(app.chat.images.can_add(true));
     assert!(
         app.chat
@@ -132,7 +132,7 @@ fn pasted_png_user_message_images_and_lightbox_render_cleanly() {
 #[test]
 fn composer_textarea_keeps_focus_when_image_tray_toggles() {
     let mut app = fixture(false);
-    let png = include_bytes!("../../../src-tauri/icons/128x128.png").to_vec();
+    let png = include_bytes!("../../icons/128x128.png").to_vec();
     app.chat.focus_draft_end = true;
     let mut pv = Preview(app);
     let mut ctx = Context::new(skin::theme(false));

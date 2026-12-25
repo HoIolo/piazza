@@ -26,27 +26,30 @@ pub fn ui(app: &mut Piazza, ui: &mut Ui<'_>) {
     } else {
         layout.small
     };
-    ui.row()
-        .w_fill()
-        .h(layout.titlebar)
-        .pl(pl)
-        .pr(pr)
-        .gap(layout.medium)
-        .items_center()
-        .children(|ui| {
-            if !app.sidebar.open && app.sidebar.width < 12.0 {
-                sidebar_expand_btn(app, ui);
-            }
-            if app.workbench.open {
-                workbench_header(app, ui);
-            } else if app.agent_mode {
-                agent_header(app, ui);
-            } else if !app.cwd.is_empty() {
-                title_area(app, ui);
-            }
-            window_chrome::drag_spacer(ui);
-            right_tools(app, ui, normal);
-        });
+    window_chrome::drag_titlebar(ui, layout.titlebar, |ui| {
+        ui.row()
+            .w_fill()
+            .h_fill()
+            .pl(pl)
+            .pr(pr)
+            .gap(layout.medium)
+            .items_center()
+            .children(|ui| {
+                if !app.sidebar.open && app.sidebar.width < 12.0 {
+                    sidebar_expand_btn(app, ui);
+                }
+                if app.workbench.open {
+                    workbench_header(app, ui);
+                } else if app.agent_mode {
+                    agent_header(app, ui);
+                } else if !app.cwd.is_empty() {
+                    title_area(app, ui);
+                }
+                // Guarantee visible blank drag room in the middle topbar even with long titles.
+                ui.row().fill().min_w(48.0).children(|_| {});
+                right_tools(app, ui, normal);
+            });
+    });
 }
 
 fn agent_header(app: &Piazza, ui: &mut Ui<'_>) {
@@ -121,12 +124,13 @@ fn title_area(app: &mut Piazza, ui: &mut Ui<'_>) {
             }
             return;
         }
+        let can_rename = app.chat.session_file.is_some();
         let (_, title_resp) = ui
             .row()
             .px(4.0)
             .py(2.0)
             .rounded(6.0)
-            .hover(|s| s.bg(colors.sidebar_hover))
+            .when(can_rename, |r| r.hover(|s| s.bg(colors.sidebar_hover)))
             .children_with_response(|ui| {
                 ui.text(&current_title)
                     .text_size(14.0)
@@ -134,8 +138,11 @@ fn title_area(app: &mut Piazza, ui: &mut Ui<'_>) {
                     .text_color(colors.primary)
                     .truncate();
             });
-        if title_resp.double_clicked() && app.chat.session_file.is_some() {
+        window_chrome::drag_on_move(ui, &title_resp, "topbar-title");
+        if title_resp.double_clicked() && can_rename {
             (app.rename_draft, app.renaming) = (current_title, true);
+        } else if title_resp.double_clicked() && !can_rename {
+            ui.toggle_maximize_window();
         }
         session::render(app, ui);
     });

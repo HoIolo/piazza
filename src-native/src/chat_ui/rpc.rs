@@ -119,17 +119,45 @@ fn parse_assistant_end(msg: &Value) -> Option<Event> {
             }
         }
     }
+    let stop_reason = msg["stopReason"].as_str().map(str::to_owned);
+    let is_error = msg["isError"].as_bool().unwrap_or(false);
+    let context_tokens = if !is_error && !matches!(stop_reason.as_deref(), Some("aborted" | "error")) {
+        parse_usage_tokens(&msg["usage"])
+    } else {
+        None
+    };
     Some(Event::AssistantEnd(Message {
         role: "assistant".into(),
         text: super::phase::joined_text(&segments),
         thinking: thinking_parts.join("\n\n"),
         segments,
         error_message: msg["errorMessage"].as_str().map(str::to_owned),
-        stop_reason: msg["stopReason"].as_str().map(str::to_owned),
-        is_error: msg["isError"].as_bool().unwrap_or(false),
+        stop_reason,
+        is_error,
         timestamp: msg["timestamp"].as_u64(),
+        context_tokens,
         ..Message::default()
     }))
+}
+
+fn parse_usage_tokens(usage: &Value) -> Option<u64> {
+    let obj = usage.as_object()?;
+    let pick = |keys: &[&str]| -> u64 {
+        keys.iter()
+            .find_map(|k| obj.get(*k).and_then(Value::as_u64))
+            .unwrap_or(0)
+    };
+    let input = pick(&["input", "inputTokens", "promptTokens"]);
+    let output = pick(&["output", "outputTokens", "completionTokens"]);
+    let cache_read = pick(&["cacheRead", "cacheReadInputTokens"]);
+    let cache_write = pick(&["cacheWrite", "cacheCreationInputTokens"]);
+    let sum = input + cache_read + cache_write + output;
+    let total = if sum > 0 {
+        sum
+    } else {
+        pick(&["totalTokens", "total"])
+    };
+    (total > 0).then_some(total)
 }
 
 fn parse_tool_start(frame: &Value) -> Option<Event> {

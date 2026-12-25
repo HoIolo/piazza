@@ -71,6 +71,16 @@ impl Projects {
             .filter(|t| !t.is_empty())
     }
 
+    pub fn update_session_title(&mut self, path: &str, title: &str) {
+        for group in &mut self.groups {
+            for session in &mut group.sessions {
+                if same_path(&session.path, path) {
+                    session.title = title.to_owned();
+                }
+            }
+        }
+    }
+
     pub fn ensure_session_visible(
         &mut self,
         session_file: Option<&str>,

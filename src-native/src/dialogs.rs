@@ -29,6 +29,8 @@ pub fn covered(ui: &Ui<'_>) -> bool {
         "preferences",
         "task-patch",
         "close-side-chat",
+        "file-pane-modal",
+        "rename-session",
         "settings-provider",
         "settings-model",
         "settings-memory",

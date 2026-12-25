@@ -1,3 +1,5 @@
+import { recordBackgroundUsage } from './usage-log.mjs'
+
 const MAX_INPUT = 2_000
 
 /*
@@ -42,6 +44,7 @@ async function generateTitle(session, models, model, text, isCurrent) {
       maxTokens: 64,
       signal: AbortSignal.timeout(12_000),
     })
+    recordBackgroundUsage({ kind: 'title', model, response })
     if (response.stopReason !== 'stop') return
     const title = response.content.find((part) => part.type === 'text')?.text.trim()
       .split('\n')[0]?.replace(/^[\s\"'“‘#]+|[\s\"'”’。.!！]+$/g, '')

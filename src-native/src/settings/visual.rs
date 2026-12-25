@@ -89,7 +89,7 @@ fn button_center(ctx: &mut Context, label: &str) -> (f32, f32) {
     (((b.x0 + b.x1) / 2.0) as f32, ((b.y0 + b.y1) / 2.0) as f32)
 }
 
-pub(super) fn save(target: &Offscreen, name: &str) {
+pub(crate) fn save(target: &Offscreen, name: &str) {
     let dir = PathBuf::from(std::env::var_os("PIAZZA_NATIVE_PREVIEW").unwrap());
     let frame = target.snapshot();
     let file = std::fs::File::create(dir.join(format!("{name}.png"))).unwrap();

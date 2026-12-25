@@ -1,4 +1,6 @@
+import { dirname } from 'node:path'
 import { extractJsonPayload, pickBackgroundModel } from './memory-auto.mjs'
+import { recordBackgroundUsage } from './usage-log.mjs'
 import {
   containsSensitiveSecret,
   deleteMemoryEntry,
@@ -157,6 +159,12 @@ export async function runDreamConsolidation({
         signal: AbortSignal.timeout(25_000),
       },
     )
+    recordBackgroundUsage({
+      agentDir: process.env.PI_CODING_AGENT_DIR || (root ? dirname(root) : ''),
+      kind: 'memory_dream',
+      model,
+      response,
+    })
 
     const parsed = extractJsonPayload(extractText(response?.content))
     const ops = Array.isArray(parsed?.ops) ? parsed.ops : []

@@ -11,7 +11,7 @@ use crate::{
 #[test]
 fn clicking_composer_and_message_thumbnails_opens_lightbox() {
     let mut app = fixture(false);
-    let png = include_bytes!("../../../src-tauri/icons/128x128.png").to_vec();
+    let png = include_bytes!("../../icons/128x128.png").to_vec();
     let b64 = base64::engine::general_purpose::STANDARD.encode(&png);
     assert!(app.chat.images.add_png_bytes("image.png".into(), png));
     app.chat.messages = vec![Message {

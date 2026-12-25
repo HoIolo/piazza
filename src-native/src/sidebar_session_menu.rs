@@ -16,6 +16,7 @@ pub fn session_menu(
     trigger: &cpui::Response,
     key: &str,
     path: &str,
+    title: &str,
     pinned: bool,
 ) -> Option<TreeAction> {
     let layout = skin::layout();
@@ -46,6 +47,10 @@ pub fn session_menu(
             };
             if menu_item(ui, IconName::Pin, pin_label, None, false).clicked() {
                 action = Some(TreeAction::PinSession(path.to_owned()));
+                ui.close_popover();
+            }
+            if menu_item(ui, IconName::Edit, "重命名", None, false).clicked() {
+                action = Some(TreeAction::RenameSession(path.to_owned(), title.to_owned()));
                 ui.close_popover();
             }
             if menu_item(ui, IconName::FolderOpen, reveal, None, false).clicked() {

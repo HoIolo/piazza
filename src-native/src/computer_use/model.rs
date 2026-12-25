@@ -20,7 +20,7 @@ pub struct ControlledWindow {
 
 pub enum CuUpdate {
     Windows(Vec<ControlledWindow>),
-    Frame { window_id: u32, png: Vec<u8> },
+    Frame { window_id: u32, bytes: Vec<u8> },
     Icon { window_id: u32, png: Vec<u8> },
     StopRequested,
 }
@@ -50,7 +50,7 @@ pub fn runtime_dir() -> Option<PathBuf> {
     [
         pkg.join("resources/ocu-runtime"),
         pkg.join("../Resources/ocu-runtime"),
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../src-tauri/resources/ocu-runtime"),
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/ocu-runtime"),
     ]
     .into_iter()
     .find(|dir| dir.join("proxy.mjs").is_file())

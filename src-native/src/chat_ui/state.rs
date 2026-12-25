@@ -34,7 +34,7 @@ pub struct UiState {
     pub last_turn_duration_ms: Option<u64>,
     pub expanded_exchanges: HashSet<usize>,
     pub expanded_groups: HashSet<String>,
-    pub collapsed_images: HashSet<String>,
+    pub expanded_images: HashSet<String>,
     pub expanded_tools: HashSet<String>,
     pub expanded_files: HashSet<usize>,
     pub editing_user: Option<usize>,

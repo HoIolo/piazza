@@ -4,6 +4,9 @@ mod browser;
 mod browser_address;
 #[cfg(any(windows, target_os = "macos"))]
 mod browser_host;
+mod file_dialogs;
+mod file_icons;
+mod file_menu;
 mod file_pane;
 mod file_view;
 mod panel_header;

@@ -29,7 +29,7 @@ pub fn render_tool_icon(ui: &mut Ui<'_>, tool_name: &str, size: f32, color: Colo
                 .text_color(color)
                 .passive();
         }
-        ToolKind::Web => {
+        ToolKind::WebSearch | ToolKind::Web => {
             ui.icon(IconName::Globe)
                 .size(size)
                 .text_color(color)

@@ -32,6 +32,13 @@ pub fn apply_stream_event(chat: &mut Chat, event: Event) -> Option<Event> {
             } else {
                 chat.thinking_stream.clear();
             }
+            if let Some(tokens) = msg.context_tokens.filter(|&t| t > 0) {
+                let window = chat
+                    .current_context_window()
+                    .or_else(|| chat.context_usage.map(|(_, w)| w))
+                    .unwrap_or(0);
+                chat.context_usage = Some((tokens, window));
+            }
             chat.ui.live_thinking_active = false;
             chat.ui.live_rounds.push(msg);
         }
@@ -54,6 +61,8 @@ pub fn apply_stream_event(chat: &mut Chat, event: Event) -> Option<Event> {
             chat.ui.compacting = false;
             if let Some(error) = err {
                 chat.error = Some(error);
+            } else {
+                chat.context_usage = None;
             }
         }
         Event::Text(delta) => {

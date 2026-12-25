@@ -150,10 +150,10 @@ async fn on_action_end(ctx: &ServiceCtx, msg: Value) {
             .last_stream_frame_ms
             .get(&wid)
             .is_some_and(|&t| now_ms().saturating_sub(t) <= STREAM_GAP_MS);
-        if !recent && let Ok(png) = base64::engine::general_purpose::STANDARD.decode(raw) {
+        if !recent && let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(raw) {
             (ctx.publish)(CuUpdate::Frame {
                 window_id: wid,
-                png,
+                bytes,
             });
         }
     }

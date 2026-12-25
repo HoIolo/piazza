@@ -15,10 +15,19 @@ pub fn context_ring(chat: &Chat, ui: &mut Ui<'_>) {
     let used = chat
         .context_usage
         .map(|(t, _)| t)
+        .filter(|&t| t > 0 || !chat.busy())
         .unwrap_or_else(|| {
-            let chars: usize =
-                chat.messages.iter().map(|m| m.text.len()).sum::<usize>() + chat.draft.len();
-            chars as u64 / 3
+            let msg_chars: usize = chat
+                .messages
+                .iter()
+                .chain(chat.ui.live_rounds.iter())
+                .map(|m| m.text.len() + m.thinking.len())
+                .sum();
+            let live_chars = chat.prompt.as_deref().map_or(0, str::len)
+                + chat.stream.len()
+                + chat.thinking_stream.len()
+                + chat.draft.len();
+            (msg_chars + live_chars) as u64 / 3
         })
         .min(total);
     let ratio = (used as f32 / total as f32).clamp(0.0, 1.0);

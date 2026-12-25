@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-const runtime = resolve(process.argv[2] || 'src-tauri/resources/pi-runtime')
+const runtime = resolve(process.argv[2] || 'src-native/resources/pi-runtime')
 const legacy = process.argv[3] && resolve(process.argv[3])
 const load = (dir, name) => import(pathToFileURL(join(dir, name + '.mjs')).href)
 const { writeProjectHandoff, saveMemoryEntry } = await load(runtime, 'memory-store')

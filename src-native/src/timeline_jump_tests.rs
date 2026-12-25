@@ -83,6 +83,100 @@ fn dots_animate_only_when_busy_and_visible_and_click_still_jumps() {
         assert!(hidden == frame(&mut ctx, &mut pane, 3070));
     }
 }
+
+#[test]
+fn top_fade_is_opaque_at_edge_and_monotonic_without_banding() {
+    struct FadePane;
+    impl App for FadePane {
+        fn ui(&mut self, ui: &mut Ui<'_>) {
+            let (_, scroll) = ui
+                .scroll()
+                .w(240.0)
+                .h(180.0)
+                .children_with_response(|ui| {
+                    ui.column()
+                        .w_fill()
+                        .h(600.0)
+                        .bg(Color::hex(0x111111))
+                        .children(|_| {});
+                });
+            ui.scroll_to_offset(&scroll, 80.0);
+            let rect = ui.scroll_rect(&scroll);
+            render_top_fade(ui, rect, Color::hex(0xffffff), &scroll);
+        }
+    }
+    let mut app = FadePane;
+    let mut ctx = Context::new(cpui::Theme {
+        motion: 0.0,
+        ..skin::theme(false)
+    });
+    let mut target = Offscreen::new(240.0, 180.0, 1.5).unwrap();
+    for _ in 0..3 {
+        ctx.frame(&mut target, &mut app);
+    }
+    let snap = target.snapshot();
+    let x = snap.width as usize / 2;
+    let luma = |row: usize| -> u32 {
+        let px = snap.pixels[row * snap.width as usize + x];
+        (px >> 16) & 0xff
+    };
+    // Top cap (first 4 logical px = 6 physical px at 1.5x) must be fully opaque white.
+    for row in 0..6 {
+        assert_eq!(luma(row), 0xff, "top cap row {row} must be opaque canvas");
+    }
+    // Brightness across the entire fade (0..60 physical px) must be monotonically non-increasing
+    // (no brighter scanline stripes caused by overlapping translucent bands).
+    let mut prev = luma(0);
+    for row in 1..60 {
+        let cur = luma(row);
+        assert!(
+            cur <= prev,
+            "banding detected at physical row {row}: luma increased from {prev} to {cur}"
+        );
+        prev = cur;
+    }
+    assert!(luma(62) < 0x20, "content below fade must remain clear");
+}
+
+#[test]
+fn resting_jump_dots_have_uniform_mass_at_1x_scale() {
+    struct DotsOnly;
+    impl App for DotsOnly {
+        fn ui(&mut self, ui: &mut Ui<'_>) {
+            ui.row()
+                .w(18.0)
+                .h(18.0)
+                .bg(Color::hex(0xffffff))
+                .children(|ui| jump_glyph(ui, true, Color::hex(0x1a1c1f)));
+        }
+    }
+    let mut app = DotsOnly;
+    let mut ctx = Context::new(cpui::Theme {
+        motion: 0.0,
+        ..skin::theme(false)
+    });
+    let mut target = Offscreen::new(18.0, 18.0, 1.0).unwrap();
+    for _ in 0..2 {
+        ctx.frame(&mut target, &mut app);
+    }
+    let snap = target.snapshot();
+    let band_ink = |x0: usize, x1: usize| -> u32 {
+        let mut total = 0u32;
+        for y in 0..snap.height as usize {
+            for x in x0..x1 {
+                let r = (snap.pixels[y * snap.width as usize + x] >> 16) & 0xff;
+                total += 255 - r;
+            }
+        }
+        total
+    };
+    let d0 = band_ink(1, 7);
+    let d1 = band_ink(6, 12);
+    let d2 = band_ink(11, 17);
+    assert!(d0 > 200, "dots must actually paint ink, got {d0}");
+    assert_eq!(d0, d1, "left and center dot ink must match: {d0} vs {d1}");
+    assert_eq!(d1, d2, "center and right dot ink must match: {d1} vs {d2}");
+}
 #[test]
 #[ignore = "renders jump button animation frames in PIAZZA_NATIVE_PREVIEW"]
 fn capture_jump_button() {

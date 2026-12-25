@@ -43,7 +43,7 @@ pub(super) fn append(path: &Path, id: &str, indices: Range<usize>, image: Option
 }
 
 pub(super) fn image_switch(root: &Path, sessions: &Path) {
-    let icons = Path::new(env!("CARGO_MANIFEST_DIR")).join("../src-tauri/icons");
+    let icons = Path::new(env!("CARGO_MANIFEST_DIR")).join("icons");
     let mut images = ["128x128@2x.png", "icon.png", "source.png"]
         .map(|name| STANDARD.encode(fs::read(icons.join(name)).unwrap()));
     images.sort_by_key(String::len);

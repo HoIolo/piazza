@@ -27,7 +27,7 @@ export function deepseekPayload(data) {
 }
 
 export async function connect(options, replay = false) {
-  const { connectModel } = await import('../../src-tauri/resources/pi-runtime/evolution-provider.mjs')
+  const { connectModel } = await import('../../src-native/resources/pi-runtime/evolution-provider.mjs')
   const send = await connectModel(options)
   return async ({ systemPrompt, messages }, maxTokens) => {
     if (containsSensitiveSecret(systemPrompt)) throw new Error('Sensitive memory blocked')

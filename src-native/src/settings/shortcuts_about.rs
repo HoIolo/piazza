@@ -56,7 +56,7 @@ pub(super) fn about(ui: &mut Ui<'_>) {
         primitives::row(
             ui,
             "当前版本",
-            Some("Piazza Native · CPUI + Pi Runtime"),
+            Some("Piazza · CPUI + Pi Runtime"),
             |ui| {
                 primitives::pill(
                     ui,

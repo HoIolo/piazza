@@ -1,5 +1,5 @@
 // Rebuild with Node and @resvg/resvg-js 2.6.2, pngjs 7.0.0 installed beside this script.
-// The strips are shared by CPUI and React. No rasterizer ships with Piazza.
+// The strips are embedded directly by CPUI. No rasterizer ships with Piazza.
 const fs = require('node:fs')
 const path = require('node:path')
 const { Resvg } = require('@resvg/resvg-js')
@@ -7,7 +7,7 @@ const { PNG } = require('pngjs')
 const panda = require('./panda.cjs')
 const perch = require('./perch.cjs')
 
-const out = path.resolve(__dirname, '../../src/assets/mascot')
+const out = path.resolve(__dirname, '../../src-native/assets/mascot')
 fs.mkdirSync(out, { recursive: true })
 function build(draw, prefix, width, height, name, count) {
   const strip = new PNG({ width: count * width, height })

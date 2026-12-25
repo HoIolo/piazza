@@ -1,6 +1,6 @@
 # Super Agent 编排架构规范（对齐 DeepSeek Harness 论文）
 
-本规范描述 Piazza 当前落地在 `src-tauri/src/orchestration/`、`pi-runtime/orchestration-*.mjs` 与 `src-native/src/workbench/` 的 Super Agent 编排系统（已取代早期前端内存状态机草稿）。
+本规范描述 Piazza 当前落地在 `src-native/src/orchestration/`、`pi-runtime/orchestration-*.mjs` 与 `src-native/src/workbench/` 的 Super Agent 编排系统。
 
 ## 1. 核心目标（`000-Philosophy`）
 
@@ -35,8 +35,7 @@
 ## 4. 校验命令
 
 ```sh
-cargo test --manifest-path src-tauri/Cargo.toml -- orchestration
+cargo test --manifest-path src-native/Cargo.toml -- orchestration
 cargo test --manifest-path src-native/Cargo.toml
 node --test pi-runtime/orchestration-*.test.mjs
-npm run typecheck && npm run lint
 ```

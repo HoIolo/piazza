@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { resolve, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-const root = resolve(process.argv[2] || 'src-tauri/resources', 'ocu-runtime')
+const root = resolve(process.argv[2] || 'src-native/resources', 'ocu-runtime')
 const dir = mkdtempSync(join(tmpdir(), 'piazza-cursor-'))
 const settings = join(dir, 'settings.json')
 process.env.PIAZZA_CUA_CURSOR_SETTINGS = settings
