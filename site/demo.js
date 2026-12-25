@@ -10,12 +10,18 @@ const SCENARIOS = {
     ctxPct: 24,
     ctxUsed: '120k',
     tools: [
-      { tag: 'read', text: '读取 src/auth/jwt_guard.rs 与 revocation.rs（2 个文件）' },
-      { tag: 'edit', text: '更新 src/auth/jwt_guard.rs (+31 -8) 与 jwt_guard_tests.rs (+17 -4)' },
-      { tag: 'bash', text: 'cargo test auth::jwt_guard — 14 passed, 0 failed (0.42s)' },
+      { kind: 'read', verb: '已读取', arg: 'src/auth/jwt_guard.rs、revocation.rs' },
+      { kind: 'edit', verb: '已编辑', arg: 'src/auth/jwt_guard.rs (+31 -8)' },
+      { kind: 'bash', verb: '已运行', arg: 'cargo test auth::jwt_guard' },
     ],
     reply: '已完成 EdDSA 强算法约束与 <code>jti</code> 重放拦截，并补充了令牌轮换后的回归测试。全部 14 项鉴权测试已通过，右侧「审阅」标签可直接检查逐行 Diff。',
-    diff: { files: 2, add: 48, del: 12, wsTab: 'diff' },
+    diff: {
+      files: 2, add: 48, del: 12, wsTab: 'diff',
+      rows: [
+        { dir: 'src/auth/', name: 'jwt_guard.rs', add: 31, del: 8 },
+        { dir: 'src/auth/', name: 'jwt_guard_tests.rs', add: 17, del: 4 },
+      ],
+    },
     cuaFloat: false,
   },
   audit: {
@@ -26,44 +32,55 @@ const SCENARIOS = {
     ctxPct: 38,
     ctxUsed: '190k',
     tools: [
-      { tag: 'search', text: '定位 6 处支付状态机写入点与回调处理逻辑' },
-      { tag: 'read', text: '检查 checkout_webhook.rs 与 order_store.rs' },
-      { tag: 'check', text: '构造并发重入用例复现双扣风险，确认加唯一幂等键可根治' },
+      { kind: 'search', verb: '已搜索', arg: '6 处支付状态机写入点与回调处理逻辑' },
+      { kind: 'read', verb: '已读取', arg: 'checkout_webhook.rs、order_store.rs' },
+      { kind: 'bash', verb: '已运行', arg: 'cargo test checkout::idempotency' },
     ],
     reply: '发现 1 处高危竞态：<code>webhook_confirm</code> 在状态读取与更新之间缺少条件版本号（CAS）。已改为单条 <code>UPDATE ... WHERE version = ?</code> 并补齐唯一幂等键，右侧终端已输出复现校验日志。',
-    diff: { files: 1, add: 26, del: 6, wsTab: 'term' },
+    diff: {
+      files: 1, add: 26, del: 6, wsTab: 'term',
+      rows: [
+        { dir: 'src/checkout/', name: 'webhook_confirm.rs', add: 26, del: 6 },
+      ],
+    },
     cuaFloat: false,
   },
   cua: {
     title: '操控桌面浏览器验证响应布局',
     user: '用电脑操控打开预览窗口，依次点击主题切换与命令面板，确认无溢出和遮挡。',
     duration: '耗时 11秒',
-    activity: '已使用 computer_use 集成运行 3 步操作，查看 2 张图像',
+    activity: '已使用 computer_use 运行 3 步操作，查看 2 张图像',
     ctxPct: 31,
     ctxUsed: '155k',
     tools: [
-      { tag: 'cua', text: 'Cua Driver 锁定目标窗口 · ScreenCaptureKit 实时推流已连接' },
-      { tag: 'click', text: '切换主题 Tokyo Night → 校验色板对比度 ≥ 7.2:1' },
-      { tag: 'verify', text: '触发 ⌘K 命令面板并截图归档（默认折叠，点击可灯箱放大）' },
+      { kind: 'cua', verb: '已连接电脑操控', arg: 'Chrome · localhost:4173' },
+      { kind: 'cua', verb: '已点击主题切换', arg: 'Tokyo Night 对比度校验' },
+      { kind: 'read', verb: '已查看 2 张图像', arg: '默认折叠，点击灯箱放大' },
     ],
-    reply: '已完成 3 轮界面实操巡检：右上角「操作预览」实时捕获受控画面，所有浮层均严格约束在可视区内且无裁剪。右侧「桌面预览」已同步最新控制轨迹。',
-    diff: { files: 0, add: 0, del: 0, wsTab: 'cua' },
+    reply: '已完成 3 轮界面实操巡检：右上角「操作预览」实时捕获受控画面，所有浮层均严格约束在可视区内且无裁剪。',
+    diff: { files: 0, add: 0, del: 0, wsTab: 'browser', rows: [] },
     cuaFloat: true,
   },
   usage: {
     title: '修复设置中 Token 图悬浮明细',
     user: '设置里的 Token 消耗柱状图悬浮时看不到明细，帮我补上单日输入、输出、缓存命中和成本提示。',
     duration: '耗时 16秒',
-    activity: '已运行 2 条命令，编辑 2 个文件，通过 200 项离屏回归测试',
+    activity: '已运行 2 条命令，编辑 2 个文件，通过 200 项回归测试',
     ctxPct: 18,
     ctxUsed: '90k',
     tools: [
-      { tag: 'read', text: '定位 settings/usage_chart.rs 中的柱条 hit-test 逻辑' },
-      { tag: 'edit', text: '新增 .passive() 悬浮明细浮层，自动约束在窗口边界内' },
-      { tag: 'bash', text: 'cargo test --locked usage — 200 passed, 0 failed' },
+      { kind: 'read', verb: '已读取', arg: 'src/settings/usage_chart.rs' },
+      { kind: 'edit', verb: '已编辑', arg: 'src/settings/usage_chart.rs (+64 -9)' },
+      { kind: 'bash', verb: '已运行', arg: 'cargo test --locked usage' },
     ],
-    reply: '已为 14 日堆叠柱状图补齐实时悬浮明细（含输入 / 输出 / 缓存命中率与估算费用），并标记 <code>.passive()</code> 确保不阻塞滚轮与点击。',
-    diff: { files: 2, add: 64, del: 9, wsTab: 'diff' },
+    reply: '已为 14 日堆叠柱状图补齐实时悬浮明细（含输入 / 输出 / 缓存命中率与估算费用），并确保悬浮层不阻塞滚轮与点击。',
+    diff: {
+      files: 2, add: 64, del: 9, wsTab: 'diff',
+      rows: [
+        { dir: 'src/settings/', name: 'usage_chart.rs', add: 48, del: 6 },
+        { dir: 'src/settings/', name: 'usage_tooltip.rs', add: 16, del: 3 },
+      ],
+    },
     cuaFloat: false,
   },
 };
@@ -283,10 +300,30 @@ export function initDesktopSimulator(mascot) {
     userEl.textContent = customPrompt || sc.user;
     scrollEl.appendChild(userEl);
 
+    const CHEV_SVG = `<svg class="turn-chev" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 3L7.5 6L4.5 9"/></svg>`;
+    const TOOL_ICONS = {
+      read: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></svg>`,
+      edit: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z"/></svg>`,
+      bash: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><rect width="18" height="16" x="3" y="4" rx="2.5"/><path d="m7 9 3 3-3 3"/><path d="M12 15h5"/></svg>`,
+      search: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="11" cy="11" r="7.5"/><path d="m20.5 20.5-4.2-4.2"/></svg>`,
+      cua: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><rect width="18" height="13" x="3" y="3" rx="2"/><path d="M8 21h8"/><path d="M12 16v5"/></svg>`,
+    };
+    const buildActivityRow = (t) => {
+      const row = document.createElement('div');
+      row.className = 'activity-row';
+      row.innerHTML = `
+        <span class="act-ic">${TOOL_ICONS[t.kind] || TOOL_ICONS.read}</span>
+        <span class="act-verb">${t.verb}</span>
+        <span class="act-arg">${t.arg}</span>
+        <span class="act-chev">›</span>
+      `;
+      return row;
+    };
+
     const statusBtn = document.createElement('button');
     statusBtn.type = 'button';
-    statusBtn.className = 'turn-status-btn';
-    statusBtn.textContent = instant ? `${sc.duration} ⌄` : '正在思考 · 1秒 ⌃';
+    statusBtn.className = `turn-status-btn${instant ? '' : ' open'}`;
+    statusBtn.innerHTML = `<span class="ts-txt">${instant ? sc.duration : '处理中 1秒'}</span>${CHEV_SVG}`;
     scrollEl.appendChild(statusBtn);
 
     const processEl = document.createElement('div');
@@ -295,15 +332,17 @@ export function initDesktopSimulator(mascot) {
 
     const toggleProcess = () => {
       const collapsed = processEl.classList.toggle('collapsed');
-      statusBtn.textContent = `${sc.duration} ${collapsed ? '⌄' : '⌃'}`;
+      statusBtn.classList.toggle('open', !collapsed);
+      const txt = statusBtn.querySelector('.ts-txt');
+      if (txt) txt.textContent = sc.duration;
     };
     statusBtn.addEventListener('click', toggleProcess);
 
     const tools = customPrompt
       ? [
-          { tag: 'read', text: '检索当前项目文件与历史记忆（3 条相关上下文）' },
-          { tag: 'edit', text: '生成清晰修改并自动执行本地校验' },
-          { tag: 'check', text: 'cargo test --locked — 全部测试通过' },
+          { kind: 'search', verb: '已检索', arg: '当前项目文件与历史记忆（3 条相关上下文）' },
+          { kind: 'edit', verb: '已编辑', arg: '生成清晰修改并完成本地校验' },
+          { kind: 'bash', verb: '已运行', arg: 'cargo test --locked' },
         ]
       : sc.tools;
 
@@ -335,16 +374,34 @@ export function initDesktopSimulator(mascot) {
 
       if (sc.diff.files > 0) {
         const card = document.createElement('div');
-        card.className = 'diff-summary-card';
+        card.className = 'fc-card';
+        const rowsHtml = (sc.diff.rows || []).map((r) => `
+          <button class="fc-row" type="button">
+            <span class="fc-path"><em class="fc-dir">${r.dir}</em><strong>${r.name}</strong></span>
+            <span class="fc-stats"><em class="diff-plus">+${r.add}</em> <em class="diff-minus">-${r.del}</em></span>
+          </button>
+        `).join('');
         card.innerHTML = `
-          <div>已编辑 <strong>${sc.diff.files}</strong> 个文件 <em class="diff-plus">+${sc.diff.add}</em> <em class="diff-minus">-${sc.diff.del}</em></div>
-          <button class="diff-open-btn" type="button">审阅变更 →</button>
+          <div class="fc-head">
+            <span class="fc-ic"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 5v14"/><path d="M5 12h14"/></svg></span>
+            <div class="fc-meta">
+              <strong>已编辑 ${sc.diff.files} 个文件</strong>
+              <span><em class="diff-plus">+${sc.diff.add}</em> <em class="diff-minus">-${sc.diff.del}</em></span>
+            </div>
+            <div class="fc-btns">
+              <button class="fc-undo" type="button"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>撤销</button>
+              <button class="fc-review" type="button">审核</button>
+            </div>
+          </div>
+          ${rowsHtml ? `<div class="fc-list">${rowsHtml}</div>` : ''}
         `;
-        card.querySelector('.diff-open-btn')?.addEventListener('click', () => {
+        const openDiff = () => {
           appBody?.classList.remove('ws-hidden');
           toggleRight?.classList.add('active');
           selectWorkspaceTab(sc.diff.wsTab || 'diff');
-        });
+        };
+        card.querySelector('.fc-review')?.addEventListener('click', openDiff);
+        card.querySelectorAll('.fc-row').forEach((r) => r.addEventListener('click', openDiff));
         ansEl.appendChild(card);
       }
       scrollEl.appendChild(ansEl);
@@ -354,12 +411,7 @@ export function initDesktopSimulator(mascot) {
     };
 
     if (instant) {
-      for (const t of tools) {
-        const row = document.createElement('div');
-        row.className = 'tool-line';
-        row.innerHTML = `<span class="tool-pill">${t.tag}</span><span>${t.text}</span>`;
-        processEl.appendChild(row);
-      }
+      for (const t of tools) processEl.appendChild(buildActivityRow(t));
       appendAnswer();
       return;
     }
@@ -369,11 +421,9 @@ export function initDesktopSimulator(mascot) {
     tools.forEach((t, idx) => {
       setTimeout(() => {
         if (runId !== activeRunId) return;
-        const row = document.createElement('div');
-        row.className = 'tool-line';
-        row.innerHTML = `<span class="tool-pill">${t.tag}</span><span>${t.text}</span>`;
-        processEl.appendChild(row);
-        statusBtn.textContent = `正在思考 · ${(idx + 1) * 4}秒 ⌃`;
+        processEl.appendChild(buildActivityRow(t));
+        const txt = statusBtn.querySelector('.ts-txt');
+        if (txt) txt.textContent = `处理中 ${(idx + 1) * 4}秒`;
         setContextPct(sc.ctxPct - (tools.length - idx - 1) * 4);
         scrollEl.scrollTop = scrollEl.scrollHeight;
       }, 240 + idx * 380);
@@ -381,7 +431,9 @@ export function initDesktopSimulator(mascot) {
 
     setTimeout(() => {
       if (runId !== activeRunId) return;
-      statusBtn.textContent = `${sc.duration} ⌄`;
+      const txt = statusBtn.querySelector('.ts-txt');
+      if (txt) txt.textContent = sc.duration;
+      statusBtn.classList.remove('open');
       processEl.classList.add('collapsed');
       appendAnswer();
     }, 240 + tools.length * 380 + 200);
@@ -439,6 +491,7 @@ export function initDesktopSimulator(mascot) {
     toggleRight.classList.toggle('active', !hidden);
   });
   document.querySelectorAll('.ws-tab').forEach((b) => b.addEventListener('click', () => selectWorkspaceTab(b.dataset.ws)));
+  document.querySelector('[data-ws-plus]')?.addEventListener('click', () => selectWorkspaceTab('side'));
 
   const treeEl = document.getElementById('sim-file-tree');
   const FOLDER_SVG = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#d98a1c" stroke-width="1.8" style="flex-shrink:0"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>`;
@@ -451,8 +504,8 @@ export function initDesktopSimulator(mascot) {
         const row = document.createElement('button');
         row.type = 'button';
         row.className = 'tree-row';
-        row.style.paddingLeft = `${6 + depth * 14}px`;
-        row.innerHTML = `<span style="opacity:.45;width:10px;font-size:10px">${n.dir ? (n.open ? '▾' : '▸') : ''}</span>${n.dir ? FOLDER_SVG : FILE_SVG}<span>${n.name}</span>${n.ext ? `<span class="t-ext">${n.ext}</span>` : ''}`;
+        row.style.paddingLeft = `${8 + depth * 14}px`;
+        row.innerHTML = `${n.dir ? FOLDER_SVG : FILE_SVG}<span class="t-name">${n.name}</span>${n.dir ? `<span class="t-chev">${n.open ? '⌄' : '›'}</span>` : (n.ext ? `<span class="t-ext">${n.ext}</span>` : '')}`;
         row.addEventListener('click', () => {
           if (n.dir) { n.open = !n.open; renderTree(); }
           else selectWorkspaceTab('diff');

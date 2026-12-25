@@ -48,8 +48,8 @@
           <span id="lang-label">EN</span>
         </button>
 
-        <!-- Day / Night Piazza Atmosphere Switcher -->
-        <button class="h-icon" id="site-theme-toggle" type="button" title="切换晨光广场 / 星夜广场" aria-label="Toggle Dawn or Night Atmosphere">
+        <!-- Light / Dark Theme Switcher -->
+        <button class="h-icon" id="site-theme-toggle" type="button" title="切换浅色 / 深色模式" aria-label="Toggle Light or Dark Theme">
           <svg class="ic-moon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
           <svg class="ic-sun" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
         </button>
@@ -82,7 +82,7 @@
         </a>
 
         <h1 class="hero-h1">
-          <span data-i18n="hero.l1">欢迎来到你的编码</span> <em class="serif-accent">Piazza</em>
+          <span data-i18n="hero.l1">与</span> <em class="serif-accent">Piazza</em> <span data-i18n="hero.l1b">一起写代码</span>
           <span class="hero-l2" data-i18n="hero.l2">原生极速、自带工作区、还能帮你操作电脑的 AI 编程伙伴</span>
         </h1>
 
@@ -122,8 +122,8 @@
       <div class="container stage-wrap" id="playground">
         <div class="glass-plinth sheen-surface" id="glass-plinth">
           <figure class="app-frame" id="app-window" data-mode="light" data-theme="default">
-            <div class="app-shell">
-              <!-- Full-Height Authentic Piazza Sidebar -->
+            <div class="app-shell" id="app-body">
+              <!-- Column 1: Full-Height Authentic Piazza Sidebar -->
               <aside class="app-sidebar">
                 <div class="sb-top-block">
                   <div class="sb-head">
@@ -192,8 +192,8 @@
                 </div>
               </aside>
 
-              <!-- Right Main Column: Transparent Topbar + Inset Rounded Elevated Surfaces -->
-              <div class="app-main">
+              <!-- Column 2: Center Topbar + Floating Rounded Chat Surface -->
+              <div class="app-center-col">
                 <div class="app-topbar">
                   <div class="tb-title-group">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>
@@ -215,190 +215,216 @@
                     <button class="tb-ic-btn active" id="sim-toggle-right" type="button" title="开关右侧工作区">
                       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><rect width="18" height="16" x="3" y="4" rx="2.5"/><path d="M14 4v16"/></svg>
                     </button>
+                  </div>
+                </div>
+
+                <div class="app-center">
+                  <div class="sim-pane active" id="sim-chat-view">
+                    <!-- Floating Cua Operation Preview Overlay (Visible in Cua Scenario) -->
+                    <div class="cua-float-card" id="sim-cua-float" hidden>
+                      <div class="cua-float-head">
+                        <span>
+                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect width="18" height="13" x="3" y="3" rx="2"/><path d="M8 21h8"/><path d="M12 16v5"/></svg>
+                          操作预览
+                        </span>
+                        <button type="button" class="cua-float-x" id="sim-cua-close" aria-label="Close">×</button>
+                      </div>
+                      <div class="cua-float-sub">
+                        <span><i class="live-red"></i> Chrome · localhost:4173</span>
+                      </div>
+                      <canvas id="sim-cua-float-canvas" width="236" height="132"></canvas>
+                      <div class="cua-float-foot">
+                        <span id="sim-cua-float-status">2/3 · 正在点击</span>
+                        <span class="cua-ctrl-pill">控制中</span>
+                      </div>
+                    </div>
+
+                    <!-- Authentic Left Conversation Timeline Ruler -->
+                    <div class="chat-ruler" aria-hidden="true" title="会话刻度尺：悬停预览每轮摘要，点击瞬时跳转">
+                      <span></span><span></span><span class="active"></span><span></span><span></span><span></span><span></span>
+                    </div>
+
+                    <div class="chat-stream" id="sim-chat-scroll"></div>
+
+                    <div class="sim-composer-area">
+                      <button class="mini-pet-btn" id="mascot-perch" type="button" title="点击撸一下 Piazza 红熊猫桌宠">
+                        <canvas id="mascot-canvas" width="192" height="96"></canvas>
+                      </button>
+                      <div class="sim-composer">
+                        <input id="sim-input" class="sim-input" type="text" placeholder="和 Piazza 说点什么" autocomplete="off" />
+                        <div class="sim-composer-bar">
+                          <div class="sim-bar-l">
+                            <button class="comp-plus" type="button" title="添加附件或上下文">
+                              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+                            </button>
+                            <button class="comp-trust" id="sim-trust-btn" type="button" title="点击切换项目自治权限">
+                              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9.5"/><path d="M12 8v4.5"/><circle cx="12" cy="16.5" r="0.6" fill="currentColor"/></svg>
+                              <span id="sim-trust-label">始终信任</span>
+                            </button>
+                          </div>
+                          <div class="sim-bar-r">
+                            <div class="sim-ctx-wrap">
+                              <span class="sim-ctx" aria-label="Context Window">
+                                <svg width="16" height="16" viewBox="0 0 20 20">
+                                  <circle cx="10" cy="10" r="7.2" fill="none" stroke="currentColor" stroke-opacity="0.18" stroke-width="2.2"/>
+                                  <circle id="sim-ctx-arc" cx="10" cy="10" r="7.2" fill="none" stroke="currentColor" stroke-opacity="0.65" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="45.24" stroke-dashoffset="34.4" transform="rotate(-90 10 10)"/>
+                                </svg>
+                              </span>
+                              <div class="ctx-popover" id="sim-ctx-tip">
+                                <div class="ctx-pop-t">上下文窗口</div>
+                                <div class="ctx-pop-v"><strong id="sim-ctx-pct">24%</strong> 已用</div>
+                                <div class="ctx-pop-s" id="sim-ctx-tokens">已用 120k 标记，共 500k</div>
+                              </div>
+                            </div>
+                            <button class="comp-model" id="sim-model-btn" type="button" title="点击切换模型">
+                              <span id="sim-model-name">Claude Sonnet</span>
+                              <em id="sim-model-effort">最高</em>
+                              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+                            </button>
+                            <button class="sim-send" id="sim-send-btn" type="button" aria-label="Send">
+                              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg>
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Column 3: Authentic Piazza Right Workspace (Titlebar Pill Tabs ABOVE Floating White Card) -->
+              <aside class="app-ws-col">
+                <div class="ws-topbar">
+                  <div class="ws-tabs" role="tablist">
+                    <button class="ws-tab active" data-ws="diff" type="button" role="tab">
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="6" x2="6" y1="3" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>
+                      <span>审阅</span>
+                      <i class="ws-x" aria-hidden="true">×</i>
+                    </button>
+                    <button class="ws-tab" data-ws="files" type="button" role="tab">
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></svg>
+                      <span>文件</span>
+                      <i class="ws-x" aria-hidden="true">×</i>
+                    </button>
+                    <button class="ws-tab" data-ws="browser" type="button" role="tab">
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9.5"/><path d="M2.5 12h19"/><path d="M12 2.5a14.5 14.5 0 0 1 0 19 14.5 14.5 0 0 1 0-19Z"/></svg>
+                      <span>浏览器</span>
+                      <i class="ws-x" aria-hidden="true">×</i>
+                    </button>
+                    <button class="ws-tab" data-ws="term" type="button" role="tab">
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/></svg>
+                      <span>终端</span>
+                      <i class="ws-x" aria-hidden="true">×</i>
+                    </button>
+                  </div>
+                  <div class="ws-top-right">
+                    <button class="ws-plus-btn" type="button" title="新标签页" data-ws-plus="side">+</button>
                     <div class="tb-win-ctrls" aria-hidden="true">
                       <span>—</span><span>□</span><span>×</span>
                     </div>
                   </div>
                 </div>
 
-                <div class="app-deck" id="app-body">
-                  <!-- Main Rounded Chat Surface Card -->
-                  <div class="app-center">
-                    <div class="sim-pane active" id="sim-chat-view">
-                      <!-- Floating Cua Operation Preview Overlay (Visible in Cua Scenario) -->
-                      <div class="cua-float-card" id="sim-cua-float" hidden>
-                        <div class="cua-float-head">
-                          <span>
-                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect width="18" height="13" x="3" y="3" rx="2"/><path d="M8 21h8"/><path d="M12 16v5"/></svg>
-                            操作预览
-                          </span>
-                          <button type="button" class="cua-float-x" id="sim-cua-close" aria-label="Close">×</button>
-                        </div>
-                        <div class="cua-float-sub">
-                          <span><i class="live-red"></i> Chrome · localhost:4173</span>
-                        </div>
-                        <canvas id="sim-cua-float-canvas" width="236" height="132"></canvas>
-                        <div class="cua-float-foot">
-                          <span id="sim-cua-float-status">2/3 · 正在点击</span>
-                          <span class="cua-ctrl-pill">控制中</span>
+                <div class="app-ws">
+                  <!-- Authentic review_pane.rs Unified Diff List -->
+                  <div class="ws-pane active" data-ws-pane="diff">
+                    <div class="rev-head">
+                      <span class="rev-title">工作区变更</span>
+                      <em class="diff-plus">+48</em>
+                      <em class="diff-minus">-12</em>
+                      <button class="rev-refresh" type="button" title="刷新改动">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+                      </button>
+                    </div>
+                    <div class="rev-diff">
+                      <div class="rd-row meta">diff --git a/src/auth/jwt_guard.rs b/src/auth/jwt_guard.rs</div>
+                      <div class="rd-row hunk">@@ -41,4 +41,7 @@ pub fn verify(&amp;self, tok: &amp;str)</div>
+                      <div class="rd-row ctx">  pub fn verify(&amp;self, tok: &amp;str) -&gt; Result {</div>
+                      <div class="rd-row del">-     let c = decode(tok, &amp;self.key)?;</div>
+                      <div class="rd-row del">-     Ok(c)</div>
+                      <div class="rd-row add">+     let mut v = Validation::new(EdDSA);</div>
+                      <div class="rd-row add">+     v.leeway = 5;</div>
+                      <div class="rd-row add">+     let c = decode(tok, &amp;self.key, &amp;v)?;</div>
+                      <div class="rd-row add">+     self.revoked.assert_fresh(&amp;c.jti)?;</div>
+                      <div class="rd-row add">+     Ok(c)</div>
+                      <div class="rd-row ctx">  }</div>
+                      <div class="rd-row meta mt6">diff --git a/src/auth/jwt_guard_tests.rs b/src/auth/jwt_guard_tests.rs</div>
+                      <div class="rd-row hunk">@@ -18,0 +18,4 @@ mod tests</div>
+                      <div class="rd-row add">+ #[test]</div>
+                      <div class="rd-row add">+ fn rejects_replayed_jti() {</div>
+                      <div class="rd-row add">+     assert!(guard.verify(old).is_err());</div>
+                      <div class="rd-row add">+ }</div>
+                    </div>
+                  </div>
+
+                  <!-- Authentic file_pane.rs Header + Search + Tree -->
+                  <div class="ws-pane" data-ws-pane="files">
+                    <div class="ws-files-head">
+                      <div class="ws-files-top">
+                        <span>piazza</span>
+                        <div class="ws-files-acts" aria-hidden="true">
+                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></svg>
+                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M12 10v6"/><path d="M9 13h6"/><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>
+                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
                         </div>
                       </div>
-
-                      <!-- Authentic Left Conversation Timeline Ruler -->
-                      <div class="chat-ruler" aria-hidden="true" title="会话刻度尺：悬停预览每轮摘要，点击瞬时跳转">
-                        <span></span><span></span><span class="active"></span><span></span><span></span><span></span><span></span>
+                      <div class="ws-files-search">
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7.5"/><path d="m20.5 20.5-4.2-4.2"/></svg>
+                        <span>搜索当前目录</span>
                       </div>
+                    </div>
+                    <div class="ws-tree" id="sim-file-tree"></div>
+                  </div>
 
-                      <div class="chat-stream" id="sim-chat-scroll"></div>
-
-                      <div class="sim-composer-area">
-                        <button class="mini-pet-btn" id="mascot-perch" type="button" title="点击撸一下 Piazza 红熊猫桌宠">
-                          <canvas id="mascot-canvas" width="192" height="96"></canvas>
-                        </button>
-                        <div class="sim-composer">
-                          <input id="sim-input" class="sim-input" type="text" placeholder="和 Piazza 说点什么" autocomplete="off" />
-                          <div class="sim-composer-bar">
-                            <div class="sim-bar-l">
-                              <button class="comp-plus" type="button" title="添加附件或上下文">
-                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
-                              </button>
-                              <button class="comp-trust" id="sim-trust-btn" type="button" title="点击切换项目自治权限">
-                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9.5"/><path d="M12 8v4.5"/><circle cx="12" cy="16.5" r="0.6" fill="currentColor"/></svg>
-                                <span id="sim-trust-label">始终信任</span>
-                              </button>
-                            </div>
-                            <div class="sim-bar-r">
-                              <div class="sim-ctx-wrap">
-                                <span class="sim-ctx" aria-label="Context Window">
-                                  <svg width="16" height="16" viewBox="0 0 20 20">
-                                    <circle cx="10" cy="10" r="7.2" fill="none" stroke="currentColor" stroke-opacity="0.18" stroke-width="2.2"/>
-                                    <circle id="sim-ctx-arc" cx="10" cy="10" r="7.2" fill="none" stroke="currentColor" stroke-opacity="0.65" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="45.24" stroke-dashoffset="34.4" transform="rotate(-90 10 10)"/>
-                                  </svg>
-                                </span>
-                                <div class="ctx-popover" id="sim-ctx-tip">
-                                  <div class="ctx-pop-t">上下文窗口</div>
-                                  <div class="ctx-pop-v"><strong id="sim-ctx-pct">24%</strong> 已用</div>
-                                  <div class="ctx-pop-s" id="sim-ctx-tokens">已用 120k 标记，共 500k</div>
-                                </div>
-                              </div>
-                              <button class="comp-model" id="sim-model-btn" type="button" title="点击切换模型">
-                                <span id="sim-model-name">Claude Sonnet</span>
-                                <em id="sim-model-effort">最高</em>
-                                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
-                              </button>
-                              <button class="sim-send" id="sim-send-btn" type="button" aria-label="Send">
-                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg>
-                              </button>
-                            </div>
-                          </div>
+                  <!-- Authentic wry Native Browser Pane -->
+                  <div class="ws-pane" data-ws-pane="browser">
+                    <div class="ws-mini-browser">
+                      <div class="ws-mb-url">
+                        <span class="ws-mb-dot"></span>
+                        <span>https://localhost:4173/</span>
+                        <em>wry 原生内核</em>
+                      </div>
+                      <div class="ws-mb-body">
+                        <div class="ws-mb-mock">
+                          <div class="ws-mb-mbar"><span></span><span></span><span></span></div>
+                          <div class="ws-mb-mline w70"></div>
+                          <div class="ws-mb-mline w45"></div>
+                          <div class="ws-mb-mgrid"><div></div><div></div></div>
                         </div>
+                        <div class="ws-mb-badge">WKWebView / WebView2</div>
+                        <strong>同屏直接预览任意网页</strong>
+                        <p>直接调用系统原生浏览器内核，打开本地开发服、后台页面与文档站点，告别来回切窗。</p>
+                        <div class="ws-mb-chips"><span>实时热重载</span><span>独立登录态</span><span>不惧防嵌入</span></div>
                       </div>
                     </div>
                   </div>
 
-                  <!-- Right Inspector Rounded Surface Card (Authentic 5-in-1 + Cua Preview) -->
-                  <aside class="app-ws">
-                    <div class="ws-tabs" role="tablist">
-                      <button class="ws-tab active" data-ws="diff" type="button" role="tab">审阅</button>
-                      <button class="ws-tab" data-ws="files" type="button" role="tab">文件</button>
-                      <button class="ws-tab" data-ws="browser" type="button" role="tab">浏览器</button>
-                      <button class="ws-tab" data-ws="side" type="button" role="tab">侧聊</button>
-                      <button class="ws-tab" data-ws="term" type="button" role="tab">终端</button>
-                      <button class="ws-tab" data-ws="cua" type="button" role="tab">预览</button>
+                  <!-- Side Chat Pane (accessible via + button) -->
+                  <div class="ws-pane" data-ws-pane="side">
+                    <div class="ws-side-chat">
+                      <div class="ws-sc-note">侧边独立问答 · 不污染主对话上下文</div>
+                      <div class="ws-sc-q">EdDSA 和 RS256 验签性能差多少？</div>
+                      <div class="ws-sc-a">Ed25519 验签仅需 ~0.04ms（比 RS256 快约 6 倍），公钥只有 32 字节，非常适合网关鉴权。</div>
                     </div>
+                  </div>
 
-                    <div class="ws-pane active" data-ws-pane="diff">
-                      <div class="ws-filebar"><span>src/auth/jwt_guard.rs</span><span><em class="diff-plus">+31</em> <em class="diff-minus">-8</em></span></div>
-                      <div class="ws-diff">
-                        <div class="diff-row ctx"><span class="ln">41</span><span class="dc">  pub fn verify(&amp;self, tok: &amp;str) -&gt; Result {</span></div>
-                        <div class="diff-row del"><span class="ln">42</span><span class="dc">-     let c = decode(tok, &amp;self.key)?;</span></div>
-                        <div class="diff-row del"><span class="ln">43</span><span class="dc">-     Ok(c)</span></div>
-                        <div class="diff-row add"><span class="ln">44</span><span class="dc">+     let mut v = Validation::new(EdDSA);</span></div>
-                        <div class="diff-row add"><span class="ln">45</span><span class="dc">+     v.leeway = 5;</span></div>
-                        <div class="diff-row add"><span class="ln">46</span><span class="dc">+     let c = decode(tok, &amp;self.key, &amp;v)?;</span></div>
-                        <div class="diff-row add"><span class="ln">47</span><span class="dc">+     self.revoked.assert_fresh(&amp;c.jti)?;</span></div>
-                        <div class="diff-row add"><span class="ln">48</span><span class="dc">+     Ok(c)</span></div>
-                        <div class="diff-row ctx"><span class="ln">49</span><span class="dc">  }</span></div>
-                      </div>
-                      <div class="ws-filebar mt8"><span>src/auth/jwt_guard_tests.rs</span><span><em class="diff-plus">+17</em> <em class="diff-minus">-4</em></span></div>
-                      <div class="ws-diff">
-                        <div class="diff-row add"><span class="ln">18</span><span class="dc">+ #[test]</span></div>
-                        <div class="diff-row add"><span class="ln">19</span><span class="dc">+ fn rejects_replayed_jti() {</span></div>
-                        <div class="diff-row add"><span class="ln">20</span><span class="dc">+     assert!(guard.verify(old).is_err());</span></div>
-                        <div class="diff-row add"><span class="ln">21</span><span class="dc">+ }</span></div>
-                      </div>
+                  <!-- Full-Bleed Real PTY Terminal -->
+                  <div class="ws-pane ws-pane-flush" data-ws-pane="term">
+                    <div class="ws-term" id="sim-term-out">
+                      <div><span class="tp">~/piazza</span> $ cargo test --locked</div>
+                      <div class="tm">   Compiling piazza-native v0.4.0</div>
+                      <div class="tok">   test result: ok. 200 passed; 0 failed</div>
+                      <div><span class="tp">~/piazza</span> $ npm run smoke:runtime</div>
+                      <div class="tok">   Cua Driver MCP OK · ✓ 内置运行时可用</div>
                     </div>
-
-                    <div class="ws-pane" data-ws-pane="files">
-                      <div class="ws-files-head">
-                        <span>piazza</span>
-                        <div class="ws-files-search">
-                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7.5"/><path d="m20.5 20.5-4.2-4.2"/></svg>
-                          <span>搜索当前目录</span>
-                        </div>
-                      </div>
-                      <div class="ws-tree" id="sim-file-tree"></div>
+                    <div class="ws-term-btns">
+                      <button type="button" data-tcmd="git status -s">git status</button>
+                      <button type="button" data-tcmd="cargo test">cargo test</button>
+                      <button type="button" data-tcmd="pi --version">pi --version</button>
                     </div>
-
-                    <div class="ws-pane" data-ws-pane="browser">
-                      <div class="ws-mini-browser">
-                        <div class="ws-mb-url">
-                          <span class="ws-mb-dot"></span>
-                          <span>https://localhost:4173/</span>
-                          <em>wry 原生内核</em>
-                        </div>
-                        <div class="ws-mb-body">
-                          <div class="ws-mb-mock">
-                            <div class="ws-mb-mbar"><span></span><span></span><span></span></div>
-                            <div class="ws-mb-mline w70"></div>
-                            <div class="ws-mb-mline w45"></div>
-                            <div class="ws-mb-mgrid"><div></div><div></div></div>
-                          </div>
-                          <div class="ws-mb-badge">WKWebView / WebView2</div>
-                          <strong>绕开 frame-ancestors 限制</strong>
-                          <p>通过 Rust <code>wry</code> 挂载原生子浏览器，同屏预览本地开发服、OAuth 登录页与任意文档站点，无需来回切窗。</p>
-                          <div class="ws-mb-chips"><span>实时热重载</span><span>独立 Cookie</span><span>零 iframe 拦截</span></div>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div class="ws-pane" data-ws-pane="side">
-                      <div class="ws-side-chat">
-                        <div class="ws-sc-note">独立临时会话 · 不污染左侧主对话上下文</div>
-                        <div class="ws-sc-q">EdDSA 和 RS256 在令牌轮换上有什么性能差异？</div>
-                        <div class="ws-sc-a">Ed25519 验签耗时仅 ~0.04ms（比 RS256 快约 6 倍），公钥仅 32 字节，非常适合高频网关中间件鉴权。</div>
-                      </div>
-                    </div>
-
-                    <div class="ws-pane" data-ws-pane="term">
-                      <div class="ws-term" id="sim-term-out">
-                        <div><span class="tp">~/piazza</span> $ cargo test --locked</div>
-                        <div class="tm">   Compiling piazza-native v0.4.0</div>
-                        <div class="tok">   test result: ok. 200 passed; 0 failed</div>
-                        <div><span class="tp">~/piazza</span> $ npm run smoke:runtime</div>
-                        <div class="tok">   Cua Driver MCP OK · ✓ 内置运行时可用</div>
-                      </div>
-                      <div class="ws-term-btns">
-                        <button type="button" data-tcmd="git status -s">git status</button>
-                        <button type="button" data-tcmd="cargo test">cargo test</button>
-                        <button type="button" data-tcmd="pi --version">pi --version</button>
-                      </div>
-                    </div>
-
-                    <div class="ws-pane" data-ws-pane="cua">
-                      <div class="ws-cua-top">
-                        <span><i class="live-red"></i> ScreenCaptureKit</span>
-                        <span class="ws-cua-pill">控制中</span>
-                      </div>
-                      <canvas id="sim-cua-canvas" class="ws-cua-cv" width="320" height="215"></canvas>
-                      <div class="ws-cua-foot">
-                        <span id="sim-cua-status">2/3 · 点击校验按钮</span>
-                        <span>Esc ×2 接管</span>
-                      </div>
-                    </div>
-                  </aside>
+                  </div>
                 </div>
-              </div>
+              </aside>
             </div>
           </figure>
         </div>
@@ -417,7 +443,7 @@
       </div>
     </section>
 
-    <!-- ==================== CHAPTER 1: 6-PLATE CORE CAPABILITIES GALLERY ==================== -->
+    <!-- ==================== CHAPTER 1: FIXED-HEIGHT ZERO-JUMP CORE CAPABILITIES SHOWCASE ==================== -->
     <section class="gallery-section" id="gallery">
       <div class="container">
         <div class="centered-head reveal">
@@ -426,39 +452,66 @@
           <p class="section-lead" data-i18n="gal.lead">
             不用在聊天软件、编辑器、终端和浏览器之间来回切屏。从随说随改、操作电脑到记住你的习惯与自由选模型，全部趁手好用。
           </p>
-
-          <!-- Sculpted 6-Tab Gallery Pill Switcher with Morphing Pill -->
-          <div class="gal-switcher" id="gal-switcher" role="tablist">
-            <span class="morph-pill" aria-hidden="true"></span>
-            <button class="gal-tab active" data-plate="diff" type="button" role="tab" aria-selected="true" data-i18n="gal.t1">丝滑对话</button>
-            <button class="gal-tab" data-plate="workspace" type="button" role="tab" aria-selected="false" data-i18n="gal.t5">全能工作区</button>
-            <button class="gal-tab" data-plate="usage" type="button" role="tab" aria-selected="false" data-i18n="gal.t2">懂你的记忆</button>
-            <button class="gal-tab" data-plate="cua" type="button" role="tab" aria-selected="false" data-i18n="gal.t3">帮你操作电脑</button>
-            <button class="gal-tab" data-plate="settings" type="button" role="tab" aria-selected="false" data-i18n="gal.t6">模型与扩展</button>
-            <button class="gal-tab" data-plate="local" type="button" role="tab" aria-selected="false" data-i18n="gal.t4">数据完全归你</button>
-          </div>
         </div>
 
-        <div class="gallery-frame sheen-surface reveal">
-          <!-- PLATE 1: FLUID CONVERSATION -->
-          <div class="gal-panel active" data-spec-panel="diff">
-            <div class="gal-split">
-              <div class="gal-story">
-                <span class="story-num">01 / FLUID CONVERSATION</span>
-                <h3>写到一半随时插话，绝不用推倒重来</h3>
-                <p>繁琐的思考和工具步骤会自动收起，只给你清爽的结论和改动卡片。AI 正在干活时你直接打字就能中途纠偏，按 <code>⌘Enter</code> 顺手排队下一句，连按两下 <code>Esc</code> 才停止防止手滑。</p>
-                <div class="story-checklist">
-                  <div><strong>打 @ 什么都能挂进来</strong><span>随时引用项目文件、常用指令或过往对话，直接拖入或粘贴截图就能让 AI 看图改页面</span></div>
-                  <div><strong>长对话不迷路</strong><span>左侧竖向刻度条悬停就能预览每一轮要点，点一下立刻跳回去；截图默认折叠，点开放大看细节</span></div>
-                </div>
-                <div class="story-pills">
-                  <span>运行中随时纠偏</span>
-                  <span>⌘Enter 排队下一句</span>
-                  <span>Esc ×2 防误停</span>
-                  <span>左侧对话刻度条</span>
+        <div class="showcase-grid reveal">
+          <!-- Left: Always-Visible 6-Feature Vertical Selector Rail -->
+          <div class="showcase-rail" id="gal-switcher" role="tablist" aria-orientation="vertical">
+            <button class="gal-tab active" data-plate="diff" type="button" role="tab" aria-selected="true">
+              <span class="gt-num">01</span>
+              <span class="gt-copy">
+                <strong data-i18n="gal.t1">丝滑对话</strong>
+                <em data-i18n="gal.s1">随时插话纠偏，长对话不迷路</em>
+              </span>
+            </button>
+            <button class="gal-tab" data-plate="workspace" type="button" role="tab" aria-selected="false">
+              <span class="gt-num">02</span>
+              <span class="gt-copy">
+                <strong data-i18n="gal.t5">全能工作区</strong>
+                <em data-i18n="gal.s5">对比、文件、真浏览器、终端一屏搞定</em>
+              </span>
+            </button>
+            <button class="gal-tab" data-plate="usage" type="button" role="tab" aria-selected="false">
+              <span class="gt-num">03</span>
+              <span class="gt-copy">
+                <strong data-i18n="gal.t2">懂你的记忆</strong>
+                <em data-i18n="gal.s2">记住习惯偏好，Token 花费一目了然</em>
+              </span>
+            </button>
+            <button class="gal-tab" data-plate="cua" type="button" role="tab" aria-selected="false">
+              <span class="gt-num">04</span>
+              <span class="gt-copy">
+                <strong data-i18n="gal.t3">帮你操作电脑</strong>
+                <em data-i18n="gal.s3">直接上手点屏幕，角落小窗全程直播</em>
+              </span>
+            </button>
+            <button class="gal-tab" data-plate="settings" type="button" role="tab" aria-selected="false">
+              <span class="gt-num">05</span>
+              <span class="gt-copy">
+                <strong data-i18n="gal.t6">模型与扩展</strong>
+                <em data-i18n="gal.s6">任意主流模型点选接入，告别手改配置</em>
+              </span>
+            </button>
+            <button class="gal-tab" data-plate="local" type="button" role="tab" aria-selected="false">
+              <span class="gt-num">06</span>
+              <span class="gt-copy">
+                <strong data-i18n="gal.t4">数据完全归你</strong>
+                <em data-i18n="gal.s4">纯本地明文保存，随时无缝带走</em>
+              </span>
+            </button>
+          </div>
+
+          <!-- Right: Locked Fixed-Height Crossfade Stage (ZERO Height Jump!) -->
+          <div class="showcase-stage sheen-surface">
+            <!-- PLATE 1: FLUID CONVERSATION -->
+            <div class="gal-panel active" data-spec-panel="diff">
+              <div class="stage-cap-head">
+                <div>
+                  <h3>写到一半随时插话，绝不用推倒重来</h3>
+                  <p>运行中直接打字纠偏、<code>⌘Enter</code> 顺手排队、<code>Esc ×2</code> 防误停；打 <code>@</code> 引用文件与历史，左侧刻度条一键跳回任意一轮。</p>
                 </div>
               </div>
-              <div class="gal-stage dark-card">
+              <div class="stage-visual dark-card">
                 <div class="gc-bar">
                   <span class="gc-file"><i class="gc-file-dot"></i> src/auth/jwt_guard.rs</span>
                   <span><em class="c-add">+34</em> <em class="c-del">-9</em></span>
@@ -471,45 +524,45 @@
 <span class="iln">46</span><span class="ictx">  }</span></code></pre>
                 <div class="gc-note">
                   <span class="gc-dot"></span>
-                  <span>每轮改动自动汇总成一张审阅卡 · 14 项单元测试已自动跑通</span>
+                  <span>每轮改动自动汇总成一张审阅卡 · 截图默认折叠不刷屏，点击可灯箱放大</span>
                 </div>
               </div>
             </div>
-          </div>
 
-          <!-- PLATE 2: ALL-IN-ONE WORKSPACE -->
-          <div class="gal-panel" data-spec-panel="workspace">
-            <div class="gal-split">
-              <div class="gal-story">
-                <span class="story-num">02 / ALL-IN-ONE WORKSPACE</span>
-                <h3>改代码、看网页、敲终端，一屏全部搞定</h3>
-                <p>按下 <code>⌘\</code> 展开右侧工作区，按下 <code>⌘T</code> 呼出底部终端。代码逐行对比、搜文件、同屏预览网页、另开小窗临时提问、跑命令行——再也不用满屏幕找窗口。</p>
+            <!-- PLATE 2: ALL-IN-ONE WORKSPACE -->
+            <div class="gal-panel" data-spec-panel="workspace">
+              <div class="stage-cap-head">
+                <div>
+                  <h3>改代码、看网页、敲终端，一屏全部搞定</h3>
+                  <p>按下 <code>⌘\</code> 展开右侧工作区，按下 <code>⌘T</code> 呼出底部终端，点击下方标签查看每项能力：</p>
+                </div>
                 <div class="ws-showcase-tabs" id="ws-showcase-tabs">
                   <button type="button" class="wss-btn active" data-wss="review">逐行看改动</button>
                   <button type="button" class="wss-btn" data-wss="tree">目录文件树</button>
                   <button type="button" class="wss-btn" data-wss="wry">内置真浏览器</button>
-                  <button type="button" class="wss-btn" data-wss="sidechat">侧边独立问答</button>
+                  <button type="button" class="wss-btn" data-wss="sidechat">侧边问答</button>
                   <button type="button" class="wss-btn" data-wss="pty">自带真终端</button>
                 </div>
               </div>
-              <div class="gal-stage dark-card wss-preview-stage" id="wss-preview-stage"></div>
+              <div class="stage-visual dark-card wss-preview-stage" id="wss-preview-stage"></div>
             </div>
-          </div>
 
-          <!-- PLATE 3: MEMORY & TRANSPARENT TOKEN TELEMETRY -->
-          <div class="gal-panel" data-spec-panel="usage">
-            <div class="gal-split">
-              <div class="gal-story">
-                <span class="story-num">03 / MEMORY &amp; COST CLARITY</span>
-                <h3>越用越懂你的习惯，花费每一分都清清楚楚</h3>
-                <p>Piazza 会默默记住你的编码风格、技术决策和踩过的坑，定期整理淘汰旧信息，下次开工不用从头叮嘱；同时自动省去重复读文件的开销，每天用了多少 Token、缓存省了多少钱，柱状图一目了然。</p>
-                <div class="usage-readout" id="usage-readout"></div>
+            <!-- PLATE 3: MEMORY & TRANSPARENT TOKEN TELEMETRY -->
+            <div class="gal-panel" data-spec-panel="usage">
+              <div class="stage-cap-head">
+                <div>
+                  <h3>越用越懂你的习惯，花费每一分都清清楚楚</h3>
+                  <p>自动记住你的编码风格与踩坑经验，定期整理去重；悬浮任意日期柱条实时看 Token 与缓存节省。</p>
+                </div>
               </div>
-              <div class="gal-stage usage-card">
-                <div class="usage-summary-strip">
-                  <div><span>14 日总计</span><strong>10.62M</strong></div>
-                  <div><span>平均缓存命中</span><strong class="u-accent">79.4%</strong></div>
-                  <div><span>缓存帮你省下</span><strong class="u-mint">$42.80</strong></div>
+              <div class="stage-visual usage-card stage-usage-flex">
+                <div class="usage-top-row">
+                  <div class="usage-summary-strip">
+                    <div><span>14 日总计</span><strong>10.62M</strong></div>
+                    <div><span>平均缓存命中</span><strong class="u-accent">79.4%</strong></div>
+                    <div><span>缓存帮你省下</span><strong class="u-mint">$42.80</strong></div>
+                  </div>
+                  <div class="usage-readout" id="usage-readout"></div>
                 </div>
                 <div class="usage-bars" id="usage-bars"></div>
                 <div class="usage-legend">
@@ -519,33 +572,27 @@
                 </div>
               </div>
             </div>
-          </div>
 
-          <!-- PLATE 4: COMPUTER USE -->
-          <div class="gal-panel" data-spec-panel="cua">
-            <div class="gal-split">
-              <div class="gal-story">
-                <span class="story-num">04 / COMPUTER USE</span>
-                <h3>不止会写代码，还能直接帮你操作电脑</h3>
-                <p>想让 AI 顺手打开网页点点看、核对界面排版，或者帮你操作其他桌面软件？Piazza 开箱就能看懂屏幕并控制键鼠；操作时角落小窗实时直播，随时连按两下 <code>Esc</code> 立刻收回控制权。</p>
-                <div class="cua-mini-log">
-                  <div><span>[实时画面]</span> 角落画中画全程直播，AI 点的每一下都看得见</div>
-                  <div><span>[随时接管]</span> 连按两下 Esc 秒停，安全可控不失控</div>
+            <!-- PLATE 4: COMPUTER USE -->
+            <div class="gal-panel" data-spec-panel="cua">
+              <div class="stage-cap-head">
+                <div>
+                  <h3>不止会写代码，还能直接帮你操作电脑</h3>
+                  <p>测网页、点桌面软件、核对布局——角落小窗全程直播 AI 的每一步操作，连按两下 <code>Esc</code> 立刻收回控制权。</p>
                 </div>
               </div>
-              <div class="gal-stage dark-card cua-pad">
-                <canvas id="specimen-cua-canvas" width="520" height="256"></canvas>
+              <div class="stage-visual dark-card cua-pad">
+                <canvas id="specimen-cua-canvas" width="640" height="290"></canvas>
               </div>
             </div>
-          </div>
 
-          <!-- PLATE 5: MODELS & VISUAL EXTENSIONS -->
-          <div class="gal-panel" data-spec-panel="settings">
-            <div class="gal-split">
-              <div class="gal-story">
-                <span class="story-num">05 / MODELS &amp; EXTENSIONS</span>
-                <h3>任何主流模型都能接，全程点鼠标就能配好</h3>
-                <p>不绑死某一家厂商，Claude、GPT、DeepSeek、本地模型或你已有的订阅账号都能直接接；技能包、常用提示词、MCP 工具与项目规则全在界面里点选开关，彻底告别手写配置报错。</p>
+            <!-- PLATE 5: MODELS & VISUAL EXTENSIONS -->
+            <div class="gal-panel" data-spec-panel="settings">
+              <div class="stage-cap-head">
+                <div>
+                  <h3>任何主流模型都能接，全程点鼠标就能配好</h3>
+                  <p>不绑死某一家厂商，Claude、GPT、DeepSeek、本地模型、技能包与 MCP 全在设置界面里点选管理：</p>
+                </div>
                 <div class="set-showcase-tabs" id="set-showcase-tabs">
                   <button type="button" class="sets-btn active" data-sets="models">自由接模型</button>
                   <button type="button" class="sets-btn" data-sets="skills">技能与提示词</button>
@@ -553,17 +600,16 @@
                   <button type="button" class="sets-btn" data-sets="agents">规则与护眼主题</button>
                 </div>
               </div>
-              <div class="gal-stage dark-card sets-preview-stage" id="sets-preview-stage"></div>
+              <div class="stage-visual dark-card sets-preview-stage" id="sets-preview-stage"></div>
             </div>
-          </div>
 
-          <!-- PLATE 6: LOCAL DATA OWNERSHIP -->
-          <div class="gal-panel" data-spec-panel="local">
-            <div class="gal-split">
-              <div class="gal-story">
-                <span class="story-num">06 / YOUR DATA, YOUR MACHINE</span>
-                <h3>全部明文存在你电脑里，随时带走不锁死</h3>
-                <p>不需要注册强制云账号，所有聊天记录、记忆、模型配置和规则都以开放格式存在 <code>~/.piazza/agent</code>，自动备份防误删；想切回终端命令行继续聊，一行命令无缝接续。</p>
+            <!-- PLATE 6: LOCAL DATA OWNERSHIP -->
+            <div class="gal-panel" data-spec-panel="local">
+              <div class="stage-cap-head">
+                <div>
+                  <h3>全部明文存在你电脑里，随时带走不锁死</h3>
+                  <p>不强制云登录，所有记录、记忆与配置都开放存在 <code>~/.piazza/agent</code>，随时可切回命令行续聊：</p>
+                </div>
                 <div class="local-files" id="local-files">
                   <button type="button" class="lf-btn active" data-lf="models">模型配置</button>
                   <button type="button" class="lf-btn" data-lf="settings">偏好设置</button>
@@ -572,7 +618,7 @@
                   <button type="button" class="lf-btn" data-lf="agents">全局规范</button>
                 </div>
               </div>
-              <div class="gal-stage dark-card">
+              <div class="stage-visual dark-card stage-code-scroll">
                 <pre class="local-preview" id="local-preview"></pre>
               </div>
             </div>
@@ -737,7 +783,7 @@
           <img src="assets/icon.png" alt="Piazza" width="68" height="68" class="finale-icon" />
         </div>
         <span class="kicker-mint">MACOS &amp; WINDOWS · 开源免费</span>
-        <h2 class="finale-h2" data-i18n="dl.h2">现在就试试你的编码广场</h2>
+        <h2 class="finale-h2" data-i18n="dl.h2">立即下载 Piazza</h2>
         <p class="finale-lead" data-i18n="dl.lead">
           安装包已内置全部运行环境，下载打开就能直接开始。macOS 覆盖安装自动保留你的所有对话与配置。
         </p>
@@ -813,7 +859,7 @@
     <div class="cmd-modal" role="dialog" aria-modal="true" aria-label="Command Palette">
       <div class="cmd-head">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-        <input id="cmd-input" type="text" placeholder="搜索命令、切换晨光/星夜广场、试用 10 套主题或下载…" autocomplete="off" />
+        <input id="cmd-input" type="text" placeholder="搜索命令、切换浅色/深色模式、试用 10 套主题或下载…" autocomplete="off" />
         <kbd>ESC</kbd>
       </div>
       <div class="cmd-list" id="cmd-list" role="listbox"></div>

@@ -38,13 +38,8 @@ function syncMorphPill(containerSel, activeSel) {
 }
 
 const syncAllPills = () => {
-  syncMorphPill('#gal-switcher', '.gal-tab.active');
   syncMorphPill('#perf-switch', '.ps-btn.active');
 };
-
-document.querySelectorAll('#gal-switcher .gal-tab').forEach((btn) => {
-  btn.addEventListener('click', () => requestAnimationFrame(syncAllPills));
-});
 
 initPerfContrast(() => requestAnimationFrame(syncAllPills));
 initCuaCanvases();
@@ -314,7 +309,7 @@ function jump(sel) {
 
 function getCommands() {
   const cmds = [
-    { label: `切换氛围（当前：${siteTheme === 'light' ? '晨光广场' : '星夜广场'}）`, sub: 'Dawn / Night', run: () => setSiteTheme(siteTheme === 'light' ? 'dark' : 'light') },
+    { label: `切换界面模式（当前：${siteTheme === 'light' ? '浅色' : '深色'}）`, sub: 'Light / Dark', run: () => setSiteTheme(siteTheme === 'light' ? 'dark' : 'light') },
     { label: '体验界面：运行实时对话与逐行审阅', sub: 'Workbench', run: () => { jump('#playground'); sim.renderScenario('refactor'); } },
     { label: '核心能力：全能工作区（内置浏览器 / 侧聊 / 真终端）', sub: 'Workspace', run: () => { jump('#gallery'); gallery.selectPlate('workspace'); requestAnimationFrame(syncAllPills); } },
     { label: '核心能力：懂你的记忆与 14 日花费透视', sub: 'Memory', run: () => { jump('#gallery'); gallery.selectPlate('usage'); requestAnimationFrame(syncAllPills); } },
