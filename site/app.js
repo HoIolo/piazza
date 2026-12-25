@@ -1,11 +1,12 @@
-import { initCpuiScope, initSealMascot } from './shader.js';
+import { initHeroAtmosphere, initCausticsShader } from './shader.js';
 import { PIAZZA_THEMES, applyAppTheme } from './themes.js';
 import { applyLang } from './i18n.js';
 import {
   initMascot,
   initDesktopSimulator,
   initWorktreeMultiplexer,
-  initSpecimenDeck,
+  initGalleryShowcase,
+  initPerfContrast,
   initCuaCanvases,
 } from './demo.js';
 
@@ -17,18 +18,19 @@ let siteTheme = 'light';
 let desktopTheme = 'default';
 let desktopMode = 'light';
 
-// 1. Interactive 60fps CPUI Oscilloscope & Hero Red Panda Seal
-initCpuiScope(document.getElementById('cpui-scope'));
-initSealMascot();
+// 1. Painterly Atmosphere Motes & WebGL2 Velvet-Sapphire Water Caustics
+initHeroAtmosphere(document.getElementById('hero-atmosphere'));
+initCausticsShader(document.getElementById('caustics-shader'));
 
-// 2. Interactive Workbench, Playable Worktree Multiplexer & 4-Plate Specimen Deck
+// 2. Interactive Workbench, Obsidian Multiplexer, Gallery & Performance Contrast
 const mascot = initMascot();
 const sim = initDesktopSimulator(mascot);
 const mux = initWorktreeMultiplexer();
-const deck = initSpecimenDeck();
+const gallery = initGalleryShowcase();
+initPerfContrast();
 initCuaCanvases();
 
-// 3. 10 Real Piazza Desktop Themes Faceplate Switcher
+// 3. 10-Theme Floating Capsule Dock
 const appWindow = document.getElementById('app-window');
 const themePillsEl = document.getElementById('theme-pills');
 const appearToggle = document.getElementById('appearance-toggle');
@@ -67,12 +69,12 @@ appearToggle?.querySelectorAll('button').forEach((btn) => {
   });
 });
 
-// 4. Full-Site Travertine Light / Blueprint Dark Toggle
+// 4. Full-Site Dawn / Night Colonnade Atmosphere Toggle
 const metaTheme = document.getElementById('meta-theme-color');
 function setSiteTheme(next) {
   siteTheme = next === 'dark' ? 'dark' : 'light';
   document.documentElement.dataset.siteTheme = siteTheme;
-  if (metaTheme) metaTheme.setAttribute('content', siteTheme === 'dark' ? '#090e1c' : '#f6f4ee');
+  if (metaTheme) metaTheme.setAttribute('content', siteTheme === 'dark' ? '#070910' : '#faf8f4');
   setDesktopTheme(desktopTheme, siteTheme);
   buildThemeChips();
   try { localStorage.setItem('piazza-site-theme', siteTheme); } catch {}
@@ -89,7 +91,7 @@ try {
 } catch {}
 setSiteTheme(initialTheme);
 
-// 5. Language Toggle (ZH / EN)
+// 5. Language Switcher (ZH / EN)
 const langLabel = document.getElementById('lang-label');
 function toggleLanguage(nextLang) {
   currentLang = nextLang || (currentLang === 'zh' ? 'en' : 'zh');
@@ -100,9 +102,12 @@ function toggleLanguage(nextLang) {
 }
 document.getElementById('lang-toggle')?.addEventListener('click', () => toggleLanguage());
 
-// 6. Instant Viewport & Anchor-Jump Scroll Reveal
+// 6. Header Scroll Glass & Instant Viewport/Anchor Reveal
+const siteHeader = document.getElementById('site-header');
 const revealNodes = [...document.querySelectorAll('.reveal')];
+
 const revealInViewport = () => {
+  siteHeader?.classList.toggle('scrolled', (window.scrollY || 0) > 24);
   const vh = window.innerHeight || 900;
   for (const el of revealNodes) {
     if (el.classList.contains('in-view')) continue;
@@ -110,6 +115,7 @@ const revealInViewport = () => {
     if (r.top <= vh + 100 && r.bottom >= -100) el.classList.add('in-view');
   }
 };
+
 const revealObs = new IntersectionObserver((entries) => {
   for (const e of entries) {
     if (e.isIntersecting) {
@@ -170,13 +176,13 @@ function updateSmartOSButtons(rel) {
   const pVer = document.getElementById('hero-primary-ver');
   const sBtn = document.getElementById('hero-secondary-dl');
   const sLabel = document.getElementById('hero-secondary-label');
-  const headerVer = document.getElementById('header-ver');
+  const heroPill = document.getElementById('hero-release-pill');
   const macBtn = document.getElementById('dl-mac-btn');
   const winBtn = document.getElementById('dl-win-btn');
   const macSizeEl = document.getElementById('dl-mac-size');
   const winSizeEl = document.getElementById('dl-win-size');
 
-  if (headerVer) headerVer.textContent = rel.tag;
+  if (heroPill) heroPill.textContent = `${rel.tag} · Native Rust + CPUI · macOS Universal & Windows`;
   if (pVer) pVer.textContent = rel.tag;
   if (macBtn) macBtn.href = rel.macUrl;
   if (winBtn) winBtn.href = rel.winUrl;
@@ -246,13 +252,13 @@ function jump(sel) {
 
 function getCommands() {
   const cmds = [
-    { label: `切换配色模式（当前：${siteTheme === 'light' ? '洞石浅色' : '工程蓝图深色'}）`, sub: 'Site Theme', run: () => setSiteTheme(siteTheme === 'light' ? 'dark' : 'light') },
-    { label: '立即派发：3 条隔离 git worktree 并行演练', sub: '02 // Multiplexer', run: () => { jump('#multiplexer'); mux.dispatch('auth', false); } },
-    { label: '工作台：运行「重构 JWT 中间件」流式对话', sub: '01 // Workbench', run: () => { jump('#workbench'); sim.renderScenario('refactor'); } },
-    { label: '工作台：切换至 Super Agent 任务台', sub: '01 // Agent Mode', run: () => { jump('#workbench'); sim.switchMode('agent'); } },
-    { label: '标本 01：查看 14 日 Token 用量与缓存明细', sub: '03 // Specimen', run: () => { jump('#specimens'); deck.selectPlate('usage'); } },
-    { label: '标本 02：查看 Cua Driver 桌面操控实况', sub: '03 // Specimen', run: () => { jump('#specimens'); deck.selectPlate('cua'); } },
-    { label: '标本 04：浏览 ~/.piazza/agent 本地目录结构', sub: '03 // Specimen', run: () => { jump('#specimens'); deck.selectPlate('local'); } },
+    { label: `切换氛围（当前：${siteTheme === 'light' ? '晨光广场' : '星夜广场'}）`, sub: 'Dawn / Night', run: () => setSiteTheme(siteTheme === 'light' ? 'dark' : 'light') },
+    { label: '并行剧场：立即派发 3 条隔离 git worktree', sub: 'Multiplexer', run: () => { jump('#theater'); mux.dispatch('auth', false); } },
+    { label: '交互预览：运行「重构 JWT 中间件」流式对话', sub: 'Workbench', run: () => { jump('#playground'); sim.renderScenario('refactor'); } },
+    { label: '交互预览：切换至 Super Agent 任务台', sub: 'Super Agent', run: () => { jump('#playground'); sim.switchMode('agent'); } },
+    { label: '画廊：查看 14 日 Token 消耗与缓存透视', sub: 'Telemetry', run: () => { jump('#gallery'); gallery.selectPlate('usage'); } },
+    { label: '画廊：查看 Cua Driver 桌面操控实况', sub: 'Computer Use', run: () => { jump('#gallery'); gallery.selectPlate('cua'); } },
+    { label: '画廊：浏览 ~/.piazza/agent 本地目录结构', sub: 'Pi JSONL', run: () => { jump('#gallery'); gallery.selectPlate('local'); } },
     { label: '切换页面语言（中文 / English）', sub: currentLang.toUpperCase(), run: () => toggleLanguage() },
     { label: `下载 macOS Universal DMG (${latestReleaseData.tag})`, sub: 'Download', run: () => { window.location.href = latestReleaseData.macUrl; } },
     { label: `下载 Windows x64 ZIP (${latestReleaseData.tag})`, sub: 'Download', run: () => { window.location.href = latestReleaseData.winUrl; } },
@@ -261,7 +267,7 @@ function getCommands() {
     cmds.push({
       label: `工作台试色：${t.name}`,
       sub: `Theme · ${t.id}`,
-      run: () => { jump('#workbench'); setDesktopTheme(t.id, desktopMode); buildThemeChips(); },
+      run: () => { jump('#playground'); setDesktopTheme(t.id, desktopMode); buildThemeChips(); },
     });
   }
   return cmds;

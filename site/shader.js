@@ -1,214 +1,205 @@
-// 1. Interactive 60fps CPUI Frame-Time Oscilloscope (Hero Right Hardware Probe)
-// Hover/move mouse across the oscilloscope to inject simulated scroll/streaming stress!
-export function initCpuiScope(canvas) {
+// 1. Painterly Golden-Hour Sunbeam Motes (Light) & Soft Starlight (Dark)
+export function initHeroAtmosphere(canvas) {
   if (!canvas) return;
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
-
-  const piazzaMsEl = document.getElementById('scope-piazza-ms');
-  const electronMsEl = document.getElementById('scope-electron-ms');
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  const SAMPLES = 96;
-  const piazzaBuf = new Array(SAMPLES).fill(1.4);
-  const electronBuf = new Array(SAMPLES).fill(15.2);
+  const motes = Array.from({ length: 38 }, (_, i) => ({
+    x: (i * 83.7 + 11) % 100,
+    y: (i * 47.3 + 5) % 82,
+    r: 1.2 + (i % 4) * 0.65,
+    vy: -0.008 - (i % 5) * 0.003,
+    vx: ((i % 7) - 3) * 0.003,
+    phase: i * 1.13,
+  }));
 
-  let stress = 0;
-  let targetStress = 0;
-  let pointerX = -1;
   let visible = true;
   let raf = 0;
-  let tickCount = 0;
 
-  canvas.addEventListener('pointermove', (e) => {
+  const resize = () => {
     const r = canvas.getBoundingClientRect();
-    pointerX = (e.clientX - r.left) / Math.max(1, r.width);
-    targetStress = 1;
-  });
-  canvas.addEventListener('pointerleave', () => {
-    pointerX = -1;
-    targetStress = 0;
-  });
+    const w = Math.max(1, Math.floor(r.width));
+    const h = Math.max(1, Math.floor(r.height));
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+  };
 
   const obs = new IntersectionObserver((entries) => {
     visible = entries[0]?.isIntersecting ?? true;
-    if (visible && !raf && !reduced) raf = requestAnimationFrame(render);
+    if (visible && !raf && !reduced) raf = requestAnimationFrame(draw);
   });
   obs.observe(canvas);
+  window.addEventListener('resize', resize, { passive: true });
 
-  const render = (now) => {
+  let start = null;
+  const draw = (now) => {
     raf = 0;
-    const t = now * 0.001;
-    stress += (targetStress - stress) * 0.08;
-
-    tickCount += 1;
-    if (tickCount % 2 === 0 || reduced) {
-      const pVal = 1.35 + Math.sin(t * 4.2) * 0.14 + stress * (0.55 + Math.sin(t * 11) * 0.18);
-      const gcSpike = (Math.sin(t * 2.1) > 0.88 ? 6.5 : 0) + (stress > 0.2 ? Math.abs(Math.sin(t * 8.3)) * 12.5 * stress : 0);
-      const eVal = 14.2 + Math.sin(t * 3.1) * 2.4 + gcSpike;
-
-      piazzaBuf.push(pVal);
-      piazzaBuf.shift();
-      electronBuf.push(eVal);
-      electronBuf.shift();
-
-      if (tickCount % 8 === 0) {
-        if (piazzaMsEl) piazzaMsEl.textContent = `${pVal.toFixed(1)} ms`;
-        if (electronMsEl) electronMsEl.textContent = `${eVal.toFixed(1)} ms`;
-      }
-    }
-
+    if (start === null) start = now;
+    resize();
     const w = canvas.width;
     const h = canvas.height;
-    const padL = 36, padR = 12, padT = 16, padB = 20;
-    const plotW = w - padL - padR;
-    const plotH = h - padT - padB;
-    const maxMs = 34;
-
-    const yFor = (ms) => padT + plotH * (1 - Math.min(maxMs, Math.max(0, ms)) / maxMs);
+    const dark = document.documentElement.dataset.siteTheme === 'dark';
+    const t = Math.max(0, now - start) * 0.001;
 
     ctx.clearRect(0, 0, w, h);
-    ctx.fillStyle = '#0b1224';
-    ctx.fillRect(0, 0, w, h);
-
-    // Subtle oscilloscope grid
-    ctx.strokeStyle = 'rgba(160, 188, 255, 0.09)';
-    ctx.lineWidth = 1;
-    for (let i = 0; i <= 4; i++) {
-      const y = padT + (plotH * i) / 4;
-      ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w - padR, y); ctx.stroke();
-    }
-    for (let i = 0; i <= 8; i++) {
-      const x = padL + (plotW * i) / 8;
-      ctx.beginPath(); ctx.moveTo(x, padT); ctx.lineTo(x, h - padB); ctx.stroke();
-    }
-
-    // 16.6ms 60fps budget threshold dashed line
-    const y60 = yFor(16.6);
-    ctx.save();
-    ctx.strokeStyle = 'rgba(248, 113, 113, 0.48)';
-    ctx.setLineDash([4, 4]);
-    ctx.beginPath(); ctx.moveTo(padL, y60); ctx.lineTo(w - padR, y60); ctx.stroke();
-    ctx.restore();
-
-    // Axis labels
-    ctx.fillStyle = '#6c7c9e';
-    ctx.font = '500 9.5px "JetBrains Mono", monospace';
-    ctx.fillText('32ms', 4, padT + 4);
-    ctx.fillStyle = '#f87171';
-    ctx.fillText('16.6', 4, y60 + 3);
-    ctx.fillStyle = '#5ef2ba';
-    ctx.fillText('0ms', 10, padT + plotH + 3);
-    ctx.fillStyle = '#6c7c9e';
-    ctx.fillText(stress > 0.25 ? 'STRESS LOAD ACTIVE (1000-LINE STREAM)' : 'IDLE / STREAMING · 60 FPS BUDGET', padL, h - 5);
-
-    // Draw Electron trace (jittery slate)
-    ctx.beginPath();
-    electronBuf.forEach((v, i) => {
-      const x = padL + (plotW * i) / (SAMPLES - 1);
-      const y = yFor(v);
-      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-    });
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.72)';
-    ctx.lineWidth = 1.6;
-    ctx.stroke();
-
-    // Draw Piazza Native CPUI trace (luminous mint with soft cobalt fill)
-    ctx.beginPath();
-    piazzaBuf.forEach((v, i) => {
-      const x = padL + (plotW * i) / (SAMPLES - 1);
-      const y = yFor(v);
-      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-    });
-    ctx.strokeStyle = '#5ef2ba';
-    ctx.lineWidth = 2.2;
-    ctx.shadowColor = 'rgba(94, 242, 186, 0.65)';
-    ctx.shadowBlur = 8;
-    ctx.stroke();
-    ctx.shadowBlur = 0;
-
-    // Area fill under Piazza trace
-    ctx.lineTo(padL + plotW, padT + plotH);
-    ctx.lineTo(padL, padT + plotH);
-    ctx.closePath();
-    const grad = ctx.createLinearGradient(0, yFor(6), 0, padT + plotH);
-    grad.addColorStop(0, 'rgba(94, 242, 186, 0.24)');
-    grad.addColorStop(1, 'rgba(20, 59, 214, 0.02)');
-    ctx.fillStyle = grad;
-    ctx.fill();
-
-    // Interactive vertical crosshair when user hovers oscilloscope
-    if (pointerX >= 0) {
-      const cx = padL + pointerX * plotW;
-      ctx.strokeStyle = 'rgba(94, 242, 186, 0.35)';
-      ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.moveTo(cx, padT); ctx.lineTo(cx, padT + plotH); ctx.stroke();
+    for (const m of motes) {
+      if (!reduced) {
+        m.y = m.y + m.vy;
+        if (m.y < 2) m.y = 78;
+        m.x = (m.x + m.vx + 100) % 100;
+      }
+      const px = (m.x / 100) * w;
+      const py = (m.y / 100) * h;
+      const twinkle = 0.38 + 0.62 * (0.5 + 0.5 * Math.sin(t * 1.5 + m.phase));
+      const grad = ctx.createRadialGradient(px, py, 0, px, py, m.r * 3.2);
+      if (dark) {
+        grad.addColorStop(0, `rgba(215, 232, 255, ${(0.72 * twinkle).toFixed(3)})`);
+        grad.addColorStop(1, 'rgba(215, 232, 255, 0)');
+      } else {
+        grad.addColorStop(0, `rgba(255, 248, 228, ${(0.85 * twinkle).toFixed(3)})`);
+        grad.addColorStop(1, 'rgba(255, 240, 200, 0)');
+      }
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(px, py, m.r * 3.2, 0, Math.PI * 2);
+      ctx.fill();
     }
 
+    if (visible && !reduced) raf = requestAnimationFrame(draw);
+  };
+  resize();
+  raf = requestAnimationFrame(draw);
+}
+
+// 2. WebGL2 Velvet-Sapphire Water Caustics & Prism Refraction Shader
+const VERT = `#version 300 es
+in vec2 a_pos;
+out vec2 v_uv;
+void main() {
+  v_uv = a_pos * 0.5 + 0.5;
+  gl_Position = vec4(a_pos, 0.0, 1.0);
+}`;
+
+const FRAG = `#version 300 es
+precision highp float;
+in vec2 v_uv;
+out vec4 outColor;
+
+uniform vec2 u_res;
+uniform float u_time;
+
+float causticLayer(vec2 p, float t) {
+  vec2 i = p;
+  float c = 0.0;
+  float inten = 0.0055;
+  for (int n = 0; n < 4; n++) {
+    float tn = t * (1.0 - (2.4 / float(n + 1)));
+    i = p + vec2(cos(tn - i.x) + sin(tn + i.y), sin(tn - i.y) + cos(tn + i.x));
+    c += 1.0 / length(vec2(p.x / (sin(i.x + tn) / inten), p.y / (cos(i.y + tn) / inten)));
+  }
+  c /= 4.0;
+  c = 1.15 - pow(c, 1.38);
+  return clamp(pow(abs(c), 7.5), 0.0, 1.0);
+}
+
+void main() {
+  vec2 uv = v_uv;
+  vec2 aspect = vec2(u_res.x / max(u_res.y, 1.0), 1.0);
+  vec2 p = (uv - 0.5) * aspect * 3.2;
+
+  float t = u_time * 0.34;
+  float c1 = causticLayer(p, t);
+  float c2 = causticLayer(p * 1.18 + vec2(1.4, -0.8), t * 0.85 + 2.1);
+  float caust = clamp(c1 * 0.65 + c2 * 0.5, 0.0, 1.0);
+
+  // Base Piazza Royal Sapphire velvet gradient
+  vec3 deep = vec3(0.028, 0.075, 0.28);
+  vec3 mid = vec3(0.078, 0.215, 0.72);
+  vec3 col = mix(deep, mid, smoothstep(0.0, 1.0, uv.y * 0.75 + 0.15));
+
+  // Luminous prism sapphire + mint caustic highlights
+  vec3 lightSapphire = vec3(0.36, 0.64, 1.0);
+  vec3 mintGleam = vec3(0.37, 0.95, 0.73);
+  col += lightSapphire * caust * 0.36;
+  col += mintGleam * pow(caust, 2.2) * 0.32;
+
+  outColor = vec4(col, 1.0);
+}`;
+
+export function initCausticsShader(canvas) {
+  if (!canvas) return;
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, powerPreference: 'low-power' });
+  if (!gl) {
+    canvas.style.background = 'radial-gradient(circle at 50% 25%, #1945de, #071654 75%)';
+    return;
+  }
+
+  const compile = (type, src) => {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) { gl.deleteShader(s); return null; }
+    return s;
+  };
+  const vs = compile(gl.VERTEX_SHADER, VERT);
+  const fs = compile(gl.FRAGMENT_SHADER, FRAG);
+  if (!vs || !fs) return;
+
+  const prog = gl.createProgram();
+  gl.attachShader(prog, vs);
+  gl.attachShader(prog, fs);
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return;
+
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+
+  const locPos = gl.getAttribLocation(prog, 'a_pos');
+  const locRes = gl.getUniformLocation(prog, 'u_res');
+  const locTime = gl.getUniformLocation(prog, 'u_time');
+
+  let visible = false;
+  let raf = 0;
+
+  const resize = () => {
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    const r = canvas.getBoundingClientRect();
+    const w = Math.max(1, Math.floor(r.width * dpr));
+    const h = Math.max(1, Math.floor(r.height * dpr));
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+      gl.viewport(0, 0, w, h);
+    }
+  };
+
+  const obs = new IntersectionObserver((entries) => {
+    visible = entries[0]?.isIntersecting ?? false;
+    if (visible && !raf) raf = requestAnimationFrame(render);
+  }, { rootMargin: '150px 0px' });
+  obs.observe(canvas);
+  window.addEventListener('resize', resize, { passive: true });
+
+  let start = null;
+  const render = (now) => {
+    raf = 0;
+    if (start === null) start = now;
+    resize();
+    gl.useProgram(prog);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.enableVertexAttribArray(locPos);
+    gl.vertexAttribPointer(locPos, 2, gl.FLOAT, false, 0, 0);
+    gl.uniform2f(locRes, canvas.width, canvas.height);
+    gl.uniform1f(locTime, reduced ? 4.2 : Math.max(0, now - start) * 0.001);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     if (visible && !reduced) raf = requestAnimationFrame(render);
   };
 
-  // Pre-seed realistic waveform for crisp first frame
-  for (let i = 0; i < SAMPLES; i++) {
-    piazzaBuf[i] = 1.35 + Math.sin(i * 0.22) * 0.14;
-    electronBuf[i] = 14.5 + Math.sin(i * 0.3) * 2.5 + (i % 23 === 0 ? 6.2 : 0);
-  }
+  resize();
   raf = requestAnimationFrame(render);
-}
-
-// 2. Hero Circular Mascot Medallion Animator (Real 200x200 Piazza Red Panda Sprites)
-export function initSealMascot() {
-  const canvas = document.getElementById('seal-mascot-canvas');
-  const btn = document.getElementById('hero-mascot-seal');
-  if (!canvas || !btn) return;
-  const ctx = canvas.getContext('2d');
-  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-  const clips = {
-    rest: { src: 'assets/rest.png', count: 1, fps: 1, img: null },
-    idle: { src: 'assets/idle.png', count: 20, fps: 12, img: null },
-    wave: { src: 'assets/wave.png', count: 30, fps: 16, img: null },
-  };
-  for (const k of Object.keys(clips)) {
-    const img = new Image();
-    img.src = clips[k].src;
-    clips[k].img = img;
-  }
-
-  let state = 'wave';
-  let frame = 0;
-  let last = 0;
-  let waveUntil = performance.now() + 2000;
-
-  btn.addEventListener('click', () => {
-    waveUntil = performance.now() + 2200;
-    state = 'wave';
-    frame = 0;
-  });
-
-  const draw = (now) => {
-    if (reduced) {
-      const img = clips.rest.img;
-      if (img?.complete && img.naturalWidth) {
-        ctx.clearRect(0, 0, 200, 200);
-        ctx.drawImage(img, 0, 0, 200, 200);
-      }
-      return;
-    }
-    if (now > waveUntil && state === 'wave' && frame >= clips.wave.count - 1) {
-      state = 'idle';
-      frame = 0;
-    }
-    const c = clips[state];
-    if (now - last >= 1000 / c.fps) {
-      last = now;
-      if (c.img?.complete && c.img.naturalWidth) {
-        ctx.clearRect(0, 0, 200, 200);
-        ctx.drawImage(c.img, (frame % c.count) * 200, 0, 200, 200, 0, 0, 200, 200);
-      }
-      frame = (frame + 1) % c.count;
-    }
-    requestAnimationFrame(draw);
-  };
-  requestAnimationFrame(draw);
 }

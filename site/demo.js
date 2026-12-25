@@ -1,13 +1,14 @@
-// Piazza Interactive Workbench Simulator, Playable Git Worktree Multiplexer,
-// 4-Plate Architectural Specimen Deck, Real Composer Mascot & Cua Studio Canvases.
+// Piazza Interactive Workbench, Playable Obsidian Multiplexer,
+// Museum Gallery Switcher (Diff / Token / Cua / Local JSONL), and Live Performance Contrast.
 
 const SCENARIOS = {
   refactor: {
     title: '重构 JWT 鉴权中间件并补齐隔离测试',
     user: '帮我把 JWT 校验切到 EdDSA 并加上 jti 防重放检测，顺便跑完回归测试。',
     duration: '耗时 14秒',
-    telemetry: '218 tok/s · 首字 0.4s · 输出 1,240 token · 3 次工具调用 · Claude Sonnet',
+    activity: '已运行 1 条命令，编辑 2 个文件，调用 3 次工具',
     ctxPct: 24,
+    ctxUsed: '120k',
     tools: [
       { tag: 'read', text: '读取 src/auth/jwt_guard.rs 与 revocation.rs（2 个文件）' },
       { tag: 'edit', text: '更新 src/auth/jwt_guard.rs (+31 -8) 与 jwt_guard_tests.rs (+17 -4)' },
@@ -15,13 +16,15 @@ const SCENARIOS = {
     ],
     reply: '已完成 EdDSA 强算法约束与 <code>jti</code> 重放拦截，并补充了令牌轮换后的回归测试。全部 14 项鉴权测试已通过，右侧「审阅」标签可直接检查逐行 Diff。',
     diff: { files: 2, add: 48, del: 12, wsTab: 'diff' },
+    cuaFloat: false,
   },
   audit: {
     title: '并行审计支付回调并发竞态',
     user: '深度扫描 checkout 支付回调链路，检查幂等锁和事务隔离是否存在竞态隐患。',
     duration: '耗时 19秒',
-    telemetry: '194 tok/s · 首字 0.5s · 输出 1,580 token · 4 次工具调用 · DeepSeek Reasoner',
+    activity: '已搜索 6 个文件，运行 2 条命令，调用 4 次工具',
     ctxPct: 38,
+    ctxUsed: '190k',
     tools: [
       { tag: 'search', text: '定位 6 处支付状态机写入点与 Outbox 投递逻辑' },
       { tag: 'read', text: '检查 orchestration/outbox.rs 与 checkout_webhook.rs' },
@@ -29,20 +32,39 @@ const SCENARIOS = {
     ],
     reply: '发现 1 处高危竞态：<code>webhook_confirm</code> 在状态读取与更新之间缺少条件版本号（CAS）。已改为单条 <code>UPDATE ... WHERE version = ?</code> 并复用 Outbox 幂等键，右侧终端已输出复现校验日志。',
     diff: { files: 1, add: 26, del: 6, wsTab: 'term' },
+    cuaFloat: false,
   },
   cua: {
     title: '操控桌面浏览器验证响应布局',
     user: '用电脑操控打开预览窗口，依次点击主题切换与命令面板，确认无溢出和遮挡。',
     duration: '耗时 11秒',
-    telemetry: '242 tok/s · 首字 0.3s · 输出 890 token · Cua Driver 实操 · Claude Sonnet',
+    activity: '已使用 computer_use 集成运行 3 步操作，查看 2 张图像',
     ctxPct: 31,
+    ctxUsed: '155k',
     tools: [
       { tag: 'cua', text: 'Cua Driver 锁定目标窗口 · ScreenCaptureKit 实时推流已连接' },
       { tag: 'click', text: '切换主题 Tokyo Night → 校验色板对比度 ≥ 7.2:1' },
       { tag: 'verify', text: '触发 ⌘K 命令面板并截图归档（默认折叠，点击可灯箱放大）' },
     ],
-    reply: '已完成 3 轮界面实操巡检：桌面浮窗实时捕获受控画面，所有浮层均严格约束在可视区内且无裁剪。右侧「桌面预览」已同步最新控制轨迹。',
+    reply: '已完成 3 轮界面实操巡检：右上角「操作预览」实时捕获受控画面，所有浮层均严格约束在可视区内且无裁剪。右侧「桌面预览」已同步最新控制轨迹。',
     diff: { files: 0, add: 0, del: 0, wsTab: 'cua' },
+    cuaFloat: true,
+  },
+  usage: {
+    title: '修复设置中 Token 图悬浮明细',
+    user: '设置里的 Token 消耗柱状图悬浮时看不到明细，帮我补上单日输入、输出、缓存命中和成本提示。',
+    duration: '耗时 16秒',
+    activity: '已运行 2 条命令，编辑 2 个文件，通过 200 项离屏回归测试',
+    ctxPct: 18,
+    ctxUsed: '90k',
+    tools: [
+      { tag: 'read', text: '定位 settings/usage_chart.rs 中的柱条 hit-test 逻辑' },
+      { tag: 'edit', text: '新增 .passive() 悬浮明细浮层，自动约束在窗口边界内' },
+      { tag: 'bash', text: 'cargo test --locked usage — 200 passed, 0 failed' },
+    ],
+    reply: '已为 14 日堆叠柱状图补齐实时悬浮明细（含输入 / 输出 / 缓存命中率与估算费用），并标记 <code>.passive()</code> 确保不阻塞滚轮与点击。',
+    diff: { files: 2, add: 64, del: 9, wsTab: 'diff' },
+    cuaFloat: false,
   },
 };
 
@@ -171,7 +193,7 @@ const MUX_MISSIONS = {
     ],
   },
   perf: {
-    router: '识别长会话性能诊断任务 → 并行派发「时间线复用分析」「离屏像素测试」「内存基线回归」',
+    router: '识别长会话性能诊断任务 → 并行派发「时间线复用」「离屏像素测试」「内存基线回归」',
     mergeCmd: 'git apply --check --3way .worktrees/ticket-312.patch',
     branch: 'piazza/ticket-312',
     lanes: [
@@ -245,10 +267,7 @@ const LOCAL_FILES = {
     "contrast": 50
   },
   "projectTrust": "balanced",
-  "computerUse": {
-    "enabled": true,
-    "visualCursor": true
-  },
+  "computerUse": { "enabled": true, "visualCursor": true },
   "autoCompact": true
 }`,
   session: `// ~/.piazza/agent/sessions/<cwd-bucket>/2026-12-25.jsonl
@@ -261,12 +280,11 @@ const LOCAL_FILES = {
 ---
 category: decision
 confidence: high
-updatedAt: 2026-12-25
 ---
 
-- macOS 与 Windows 统一使用 src-native 原生客户端（Rust + CPUI）作为唯一标准实现。
-- 修改类编排工单对干净 Git 仓库优先使用 git worktree --detach，严禁污染主分支。
-- 所有写入配置文件操作必须保留原有键顺序并先生成 .bak 原子落盘。`,
+- macOS 与 Windows 统一使用 src-native 原生客户端（Rust + CPUI）。
+- 修改类编排工单对干净 Git 仓库优先使用 git worktree --detach。
+- 写配置保留原键顺序并先生成 .bak 备份后原子落盘。`,
   agents: `# ~/.piazza/agent/AGENTS.md（全局指令，可在设置中可视化编辑）
 
 ## 工程规范
@@ -274,8 +292,7 @@ updatedAt: 2026-12-25
 2. 颜色、圆角与动效时长统一复用 tokens.css 设计令牌。
 3. 每次代码修改后按影响范围运行：
    - cargo test --manifest-path src-native/Cargo.toml
-   - npm run build:native
-   - npm run smoke:runtime`,
+   - npm run build:native && npm run smoke:runtime`,
 };
 
 // =========================================================================
@@ -346,24 +363,28 @@ export function initMascot() {
 }
 
 // =========================================================================
-// 01 // INTERACTIVE 3-PANE DESKTOP SIMULATOR
+// INTERACTIVE 3-PANE DESKTOP WORKBENCH
 // =========================================================================
 export function initDesktopSimulator(mascot) {
   const scrollEl = document.getElementById('sim-chat-scroll');
   const titleEl = document.getElementById('sim-session-title');
   const ctxArc = document.getElementById('sim-ctx-arc');
   const ctxPctEl = document.getElementById('sim-ctx-pct');
+  const ctxTokensEl = document.getElementById('sim-ctx-tokens');
+  const cuaFloat = document.getElementById('sim-cua-float');
+  const cuaClose = document.getElementById('sim-cua-close');
   const inputEl = document.getElementById('sim-input');
   const sendBtn = document.getElementById('sim-send-btn');
   const appBody = document.getElementById('app-body');
   const toggleRight = document.getElementById('sim-toggle-right');
   let activeRunId = 0;
 
-  const setContextPct = (pct) => {
-    const circ = 47.12;
+  const setContextPct = (pct, usedText) => {
+    const circ = 45.24;
     const clamped = Math.max(4, Math.min(96, pct));
     if (ctxArc) ctxArc.style.strokeDashoffset = String((circ * (1 - clamped / 100)).toFixed(2));
     if (ctxPctEl) ctxPctEl.textContent = `${clamped}%`;
+    if (ctxTokensEl) ctxTokensEl.textContent = `已用 ${usedText || `${Math.round(clamped * 5)}k`} 标记，共 500k`;
   };
 
   const selectWorkspaceTab = (name) => {
@@ -382,13 +403,21 @@ export function initDesktopSimulator(mascot) {
     if (mode === 'agent') replayTickets();
   };
 
+  const setCuaFloat = (show) => {
+    if (cuaFloat) cuaFloat.hidden = !show;
+    scrollEl?.classList.toggle('has-cua-float', !!show);
+  };
+  cuaClose?.addEventListener('click', () => setCuaFloat(false));
+
   const renderScenario = (key, customPrompt = null, instant = false) => {
     const runId = ++activeRunId;
     const sc = SCENARIOS[key] || SCENARIOS.refactor;
     switchMode('chat');
     if (titleEl) titleEl.textContent = customPrompt ? customPrompt.slice(0, 28) : sc.title;
-    document.querySelectorAll('.sb-thread').forEach((el) => {
-      el.classList.toggle('active', el.dataset.scenario === key && !customPrompt);
+    setCuaFloat(Boolean(sc.cuaFloat && !customPrompt));
+    document.querySelectorAll('.sb-thread').forEach((el, idx) => {
+      const match = el.dataset.scenario === key && !customPrompt && !(key === 'audit' && idx > 3);
+      el.classList.toggle('active', match);
     });
     if (!scrollEl) return;
     scrollEl.innerHTML = '';
@@ -401,17 +430,18 @@ export function initDesktopSimulator(mascot) {
     const statusBtn = document.createElement('button');
     statusBtn.type = 'button';
     statusBtn.className = 'turn-status-btn';
-    statusBtn.textContent = instant ? `${sc.duration} ▸` : '处理中 1秒 ▾';
+    statusBtn.textContent = instant ? `${sc.duration} ⌄` : '正在思考 · 1秒 ⌃';
     scrollEl.appendChild(statusBtn);
 
     const processEl = document.createElement('div');
     processEl.className = instant ? 'process-panel collapsed' : 'process-panel';
     scrollEl.appendChild(processEl);
 
-    statusBtn.addEventListener('click', () => {
+    const toggleProcess = () => {
       const collapsed = processEl.classList.toggle('collapsed');
-      statusBtn.textContent = `${sc.duration} ${collapsed ? '▸' : '▾'}`;
-    });
+      statusBtn.textContent = `${sc.duration} ${collapsed ? '⌄' : '⌃'}`;
+    };
+    statusBtn.addEventListener('click', toggleProcess);
 
     const tools = customPrompt
       ? [
@@ -431,10 +461,21 @@ export function initDesktopSimulator(mascot) {
       const p = document.createElement('p');
       p.innerHTML = replyText;
       ansEl.appendChild(p);
-      const tel = document.createElement('div');
-      tel.className = 'msg-telemetry';
-      tel.textContent = sc.telemetry;
-      ansEl.appendChild(tel);
+
+      const actBtn = document.createElement('button');
+      actBtn.type = 'button';
+      actBtn.className = 'msg-activity-btn';
+      actBtn.innerHTML = `<span>&lt;/&gt;</span><span>${sc.activity}</span>`;
+      actBtn.addEventListener('click', toggleProcess);
+      ansEl.appendChild(actBtn);
+
+      const acts = document.createElement('div');
+      acts.className = 'msg-actions';
+      acts.innerHTML = `
+        <span title="复制"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect width="13" height="13" x="9" y="9" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></span>
+        <span title="从此分叉"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><path d="M6 8.5v7"/><path d="M18 8.5a6 6 0 0 1-6 6H6"/></svg></span>
+      `;
+      ansEl.appendChild(acts);
 
       if (sc.diff.files > 0) {
         const card = document.createElement('div');
@@ -445,13 +486,14 @@ export function initDesktopSimulator(mascot) {
         `;
         card.querySelector('.diff-open-btn')?.addEventListener('click', () => {
           appBody?.classList.remove('ws-hidden');
+          toggleRight?.classList.add('active');
           selectWorkspaceTab(sc.diff.wsTab || 'diff');
         });
         ansEl.appendChild(card);
       }
       scrollEl.appendChild(ansEl);
       selectWorkspaceTab(sc.diff.wsTab || 'diff');
-      setContextPct(sc.ctxPct);
+      setContextPct(sc.ctxPct, sc.ctxUsed);
       scrollEl.scrollTop = scrollEl.scrollHeight;
     };
 
@@ -475,7 +517,7 @@ export function initDesktopSimulator(mascot) {
         row.className = 'tool-line';
         row.innerHTML = `<span class="tool-pill">${t.tag}</span><span>${t.text}</span>`;
         processEl.appendChild(row);
-        statusBtn.textContent = `处理中 ${(idx + 1) * 4}秒 ▾`;
+        statusBtn.textContent = `正在思考 · ${(idx + 1) * 4}秒 ⌃`;
         setContextPct(sc.ctxPct - (tools.length - idx - 1) * 4);
         scrollEl.scrollTop = scrollEl.scrollHeight;
       }, 240 + idx * 380);
@@ -483,7 +525,7 @@ export function initDesktopSimulator(mascot) {
 
     setTimeout(() => {
       if (runId !== activeRunId) return;
-      statusBtn.textContent = `${sc.duration} ▸`;
+      statusBtn.textContent = `${sc.duration} ⌄`;
       processEl.classList.add('collapsed');
       appendAnswer();
     }, 240 + tools.length * 380 + 200);
@@ -491,7 +533,44 @@ export function initDesktopSimulator(mascot) {
 
   document.querySelectorAll('.mode-seg-btn').forEach((b) => b.addEventListener('click', () => switchMode(b.dataset.simMode)));
   document.querySelectorAll('.sb-thread').forEach((el) => el.addEventListener('click', () => renderScenario(el.dataset.scenario)));
-  document.querySelectorAll('.sim-chip').forEach((el) => el.addEventListener('click', () => renderScenario(el.dataset.run)));
+  document.getElementById('sim-open-board')?.addEventListener('click', () => switchMode('agent'));
+  document.getElementById('sim-new-chat')?.addEventListener('click', () => {
+    switchMode('chat');
+    inputEl?.focus();
+  });
+  document.getElementById('sim-jump-diff')?.addEventListener('click', () => {
+    appBody?.classList.remove('ws-hidden');
+    toggleRight?.classList.add('active');
+    selectWorkspaceTab('diff');
+  });
+  document.getElementById('sim-jump-term')?.addEventListener('click', () => {
+    appBody?.classList.remove('ws-hidden');
+    toggleRight?.classList.add('active');
+    selectWorkspaceTab('term');
+  });
+
+  // Authentic Trust Picker & Model Picker Cycling
+  const trustStates = ['始终信任', '平衡自治', '严格确认'];
+  let trustIdx = 0;
+  const trustLabel = document.getElementById('sim-trust-label');
+  document.getElementById('sim-trust-btn')?.addEventListener('click', () => {
+    trustIdx = (trustIdx + 1) % trustStates.length;
+    if (trustLabel) trustLabel.textContent = trustStates[trustIdx];
+  });
+
+  const modelStates = [
+    ['Claude Sonnet', '最高'],
+    ['DeepSeek Flash', '最高'],
+    ['GPT-5.4', '高'],
+  ];
+  let modelIdx = 0;
+  const modelName = document.getElementById('sim-model-name');
+  const modelEffort = document.getElementById('sim-model-effort');
+  document.getElementById('sim-model-btn')?.addEventListener('click', () => {
+    modelIdx = (modelIdx + 1) % modelStates.length;
+    if (modelName) modelName.textContent = modelStates[modelIdx][0];
+    if (modelEffort) modelEffort.textContent = modelStates[modelIdx][1];
+  });
 
   const submitCustom = () => {
     const val = inputEl?.value.trim();
@@ -509,6 +588,8 @@ export function initDesktopSimulator(mascot) {
   document.querySelectorAll('.ws-tab').forEach((b) => b.addEventListener('click', () => selectWorkspaceTab(b.dataset.ws)));
 
   const treeEl = document.getElementById('sim-file-tree');
+  const FOLDER_SVG = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#d98a1c" stroke-width="1.8" style="flex-shrink:0"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>`;
+  const FILE_SVG = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" style="flex-shrink:0;opacity:.6"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></svg>`;
   const renderTree = () => {
     if (!treeEl) return;
     treeEl.innerHTML = '';
@@ -517,8 +598,8 @@ export function initDesktopSimulator(mascot) {
         const row = document.createElement('button');
         row.type = 'button';
         row.className = 'tree-row';
-        row.style.paddingLeft = `${8 + depth * 14}px`;
-        row.innerHTML = `<span style="opacity:.5;width:10px">${n.dir ? (n.open ? '▾' : '▸') : '·'}</span><span>${n.dir ? '📁' : '📄'}</span><span>${n.name}</span>${n.ext ? `<span class="t-ext">${n.ext}</span>` : ''}`;
+        row.style.paddingLeft = `${6 + depth * 14}px`;
+        row.innerHTML = `<span style="opacity:.45;width:10px;font-size:10px">${n.dir ? (n.open ? '▾' : '▸') : ''}</span>${n.dir ? FOLDER_SVG : FILE_SVG}<span>${n.name}</span>${n.ext ? `<span class="t-ext">${n.ext}</span>` : ''}`;
         row.addEventListener('click', () => {
           if (n.dir) { n.open = !n.open; renderTree(); }
           else selectWorkspaceTab('diff');
@@ -606,7 +687,7 @@ export function initDesktopSimulator(mascot) {
 }
 
 // =========================================================================
-// 02 // PLAYABLE GIT WORKTREE MULTIPLEXER CONSOLE
+// CHAPTER 1: PLAYABLE OBSIDIAN MULTIPLEXER
 // =========================================================================
 export function initWorktreeMultiplexer() {
   const lanesEl = document.getElementById('mux-lanes');
@@ -631,7 +712,7 @@ export function initWorktreeMultiplexer() {
     });
     if (routerMsg) routerMsg.textContent = m.router;
     if (mergeCmd) mergeCmd.textContent = m.mergeCmd;
-    if (wdState) wdState.textContent = instant ? '全部通道已通过 · SQLite v6' : '实时巡检 3 条并行通道…';
+    if (wdState) wdState.textContent = instant ? '全部通道已通过 · SQLite v6' : 'Watchdog 实时巡检 3 条并行通道…';
     if (mergeTag) mergeTag.textContent = instant ? '3-WAY PRECHECK PASSED ✓' : 'RUNNING WORKTREES…';
 
     const state = m.lanes.map((lane) => ({
@@ -682,17 +763,16 @@ export function initWorktreeMultiplexer() {
         if (wdState) wdState.textContent = '全部通道已通过 · SQLite v6';
         if (mergeTag) mergeTag.textContent = '3-WAY PRECHECK PASSED ✓';
       }
-    }, 520);
+    }, 480);
   };
 
   document.querySelectorAll('#mux-missions .mux-m-btn').forEach((b) => {
     b.addEventListener('click', () => dispatch(b.dataset.mission, false));
   });
   document.getElementById('mux-dispatch-btn')?.addEventListener('click', () => dispatch(currentMission, false));
-
   applyBtn?.addEventListener('click', () => {
     applyBtn.textContent = '✓ 已通过 3-way 预检并应用';
-    setTimeout(() => { applyBtn.textContent = '一键应用到工作区'; }, 2400);
+    setTimeout(() => { applyBtn.textContent = '一键应用补丁'; }, 2400);
   });
   branchBtn?.addEventListener('click', () => {
     const br = (MUX_MISSIONS[currentMission] || MUX_MISSIONS.auth).branch;
@@ -705,24 +785,24 @@ export function initWorktreeMultiplexer() {
 }
 
 // =========================================================================
-// 03 // 4-PLATE ARCHITECTURAL SPECIMEN DECK
+// CHAPTER 2: MUSEUM GALLERY SWITCHER (DIFF / TOKEN / CUA / LOCAL)
 // =========================================================================
-export function initSpecimenDeck() {
-  const btns = [...document.querySelectorAll('#plate-list .plate-btn')];
+export function initGalleryShowcase() {
+  const tabs = [...document.querySelectorAll('#gal-switcher .gal-tab')];
   const panels = [...document.querySelectorAll('[data-spec-panel]')];
 
   const selectPlate = (key) => {
-    btns.forEach((b) => {
+    tabs.forEach((b) => {
       const on = b.dataset.plate === key;
       b.classList.toggle('active', on);
       b.setAttribute('aria-selected', String(on));
     });
     panels.forEach((p) => p.classList.toggle('active', p.dataset.specPanel === key));
   };
-  btns.forEach((b) => b.addEventListener('click', () => selectPlate(b.dataset.plate)));
-  selectPlate('usage');
+  tabs.forEach((b) => b.addEventListener('click', () => selectPlate(b.dataset.plate)));
+  selectPlate('diff');
 
-  // Plate 01: 14-day Token Usage Chart
+  // Interactive 14-day Token Usage Chart
   const barsEl = document.getElementById('usage-bars');
   const readoutEl = document.getElementById('usage-readout');
   if (barsEl && readoutEl) {
@@ -749,8 +829,8 @@ export function initSpecimenDeck() {
       const hitRate = Math.round((item.cache / (item.cache + item.inp)) * 100);
       const cost = ((item.inp * 3 + item.out * 15 + item.cache * 0.3) / 1000).toFixed(2);
       readoutEl.innerHTML = `
-        <strong style="color:var(--cobalt)">12/${item.d} · ${(total / 1000).toFixed(2)}M tokens</strong>
-        · 缓存 <strong>${item.cache}k (${hitRate}%)</strong> · 输入 ${item.inp}k · 输出 ${item.out}k · $${cost}
+        <strong style="color:var(--sapphire)">12月${item.d}日 · 总计 ${(total / 1000).toFixed(2)}M tokens</strong><br />
+        缓存命中 <strong>${item.cache}k (${hitRate}%)</strong> · 输入 ${item.inp}k · 输出 ${item.out}k · 估算 $${cost}
       `;
       barsEl.querySelectorAll('.u-col').forEach((c, i) => c.classList.toggle('active', i === idx));
     };
@@ -775,7 +855,7 @@ export function initSpecimenDeck() {
     showDay(data[data.length - 2], data.length - 2);
   }
 
-  // Plate 04: ~/.piazza/agent Interactive File Inspector
+  // ~/.piazza/agent File Inspector
   const fileBtns = [...document.querySelectorAll('#local-files .lf-btn')];
   const previewEl = document.getElementById('local-preview');
   if (fileBtns.length && previewEl) {
@@ -791,11 +871,50 @@ export function initSpecimenDeck() {
 }
 
 // =========================================================================
-// ANIMATED CUA DRIVER CANVASES (WORKBENCH + SPECIMEN 02)
+// CHAPTER 3: INTERACTIVE PIAZZA VS ELECTRON PERFORMANCE CONTRAST
+// =========================================================================
+export function initPerfContrast() {
+  const btns = [...document.querySelectorAll('#perf-switch .ps-btn')];
+  const grid = document.getElementById('sculpt-metrics');
+  const mRam = document.getElementById('m-ram');
+  const mBoot = document.getElementById('m-boot');
+  const mFrame = document.getElementById('m-frame');
+  const mProc = document.getElementById('m-proc');
+  const bRam = document.getElementById('b-ram');
+  const bBoot = document.getElementById('b-boot');
+  const bFrame = document.getElementById('b-frame');
+  const bProc = document.getElementById('b-proc');
+  if (!btns.length || !grid) return;
+
+  const MODES = {
+    piazza: { ram: '35 MB', boot: '0.28 s', frame: '1.4 ms', proc: '0 个', bars: ['8%', '11%', '9%', '4%'], electron: false },
+    electron: { ram: '680 MB', boot: '2.90 s', frame: '16.8 ms', proc: '7 个', bars: ['88%', '86%', '92%', '84%'], electron: true },
+  };
+
+  const apply = (key) => {
+    const v = MODES[key] || MODES.piazza;
+    btns.forEach((b) => b.classList.toggle('active', b.dataset.perf === key));
+    grid.classList.toggle('electron', v.electron);
+    if (mRam) mRam.textContent = v.ram;
+    if (mBoot) mBoot.textContent = v.boot;
+    if (mFrame) mFrame.textContent = v.frame;
+    if (mProc) mProc.textContent = v.proc;
+    if (bRam) bRam.style.width = v.bars[0];
+    if (bBoot) bBoot.style.width = v.bars[1];
+    if (bFrame) bFrame.style.width = v.bars[2];
+    if (bProc) bProc.style.width = v.bars[3];
+  };
+
+  btns.forEach((b) => b.addEventListener('click', () => apply(b.dataset.perf)));
+}
+
+// =========================================================================
+// ANIMATED CUA DRIVER CANVASES
 // =========================================================================
 export function initCuaCanvases() {
   const canvases = [
     { el: document.getElementById('sim-cua-canvas'), statusEl: document.getElementById('sim-cua-status') },
+    { el: document.getElementById('sim-cua-float-canvas'), statusEl: document.getElementById('sim-cua-float-status') },
     { el: document.getElementById('specimen-cua-canvas'), statusEl: null },
   ].filter((c) => c.el);
   if (!canvases.length) return;
