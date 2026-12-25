@@ -11,12 +11,15 @@
   <meta property="og:type" content="website" />
   <meta name="theme-color" content="#faf8f4" id="meta-theme-color" />
   <link rel="icon" type="image/png" href="assets/favicon.png" />
+  <link rel="preload" as="image" href="assets/hero-dawn.jpg" />
+  <link rel="preload" as="image" href="assets/hero-night.jpg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Noto+Serif+SC:wght@500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
+  <div class="scroll-progress" id="scroll-progress" aria-hidden="true"></div>
   <!-- ==================== FLOATING CRYSTAL HEADER ==================== -->
   <header class="site-header" id="site-header">
     <div class="container header-inner">
@@ -115,7 +118,7 @@
 
       <!-- ==================== SCULPTED FLOATING GLASS WORKBENCH (1:1 NATIVE PIAZZA UI) ==================== -->
       <div class="container stage-wrap" id="playground">
-        <div class="glass-plinth" id="glass-plinth">
+        <div class="glass-plinth sheen-surface" id="glass-plinth">
           <figure class="app-frame" id="app-window" data-mode="light" data-theme="default">
             <div class="app-shell">
               <!-- Full-Height Authentic Piazza Sidebar -->
@@ -425,7 +428,7 @@
         </div>
 
         <!-- Museum-Lit Isometric Architectural Diorama + Live Floating Telemetry Pins -->
-        <div class="diorama-stage reveal">
+        <div class="diorama-stage sheen-surface reveal" id="diorama-stage">
           <img src="assets/art-worktree.jpg" alt="Piazza 并行 git worktree 悬浮建筑微缩模型" class="diorama-img" width="1344" height="756" loading="lazy" />
           <div class="diorama-vignette" aria-hidden="true"></div>
 
@@ -489,8 +492,9 @@
             把审阅 Diff、Token 消耗透视、Cua 桌面实况与本地透明配置，融进同一套克制而趁手的原生界面。
           </p>
 
-          <!-- Sculpted Gallery Pill Switcher -->
+          <!-- Sculpted Gallery Pill Switcher with Morphing Pill -->
           <div class="gal-switcher" id="gal-switcher" role="tablist">
+            <span class="morph-pill" aria-hidden="true"></span>
             <button class="gal-tab active" data-plate="diff" type="button" role="tab" aria-selected="true" data-i18n="gal.t1">Diff 审阅</button>
             <button class="gal-tab" data-plate="usage" type="button" role="tab" aria-selected="false" data-i18n="gal.t2">Token 透视</button>
             <button class="gal-tab" data-plate="cua" type="button" role="tab" aria-selected="false" data-i18n="gal.t3">桌面实操 Cua</button>
@@ -498,7 +502,7 @@
           </div>
         </div>
 
-        <div class="gallery-frame reveal">
+        <div class="gallery-frame sheen-surface reveal">
           <!-- PLATE 1: DIFF REVIEW -->
           <div class="gal-panel active" data-spec-panel="diff">
             <div class="gal-split">
@@ -514,13 +518,13 @@
               </div>
               <div class="gal-stage dark-card">
                 <div class="gc-bar">
-                  <span>src-native/src/chat_ui/exchange.rs</span>
+                  <span class="gc-file"><i class="gc-file-dot"></i> src-native/src/chat_ui/exchange.rs</span>
                   <span><em class="c-add">+34</em> <em class="c-del">-9</em></span>
                 </div>
-                <pre class="gc-code"><code><span class="iln">142</span><span class="ictx">  pub fn finish_duration_ms(&amp;self, end_ts: u64) -&gt; u64 {</span>
-<span class="iln">143</span><span class="idel">-     end_ts.saturating_sub(self.started_at)</span>
-<span class="iln">144</span><span class="iadd">+     let latest = self.latest_step_timestamp().max(end_ts);</span>
-<span class="iln">145</span><span class="iadd">+     latest.saturating_sub(self.started_at)</span>
+                <pre class="gc-code"><code><span class="iln">142</span><span class="ictx">  <span class="sk">pub fn</span> <span class="sf">finish_duration_ms</span>(&amp;<span class="sk">self</span>, end_ts: <span class="st">u64</span>) -&gt; <span class="st">u64</span> {</span>
+<span class="iln">143</span><span class="idel">-     end_ts.<span class="sf">saturating_sub</span>(<span class="sk">self</span>.started_at)</span>
+<span class="iln">144</span><span class="iadd">+     <span class="sk">let</span> latest = <span class="sk">self</span>.<span class="sf">latest_step_timestamp</span>().<span class="sf">max</span>(end_ts);</span>
+<span class="iln">145</span><span class="iadd">+     latest.<span class="sf">saturating_sub</span>(<span class="sk">self</span>.started_at)</span>
 <span class="iln">146</span><span class="ictx">  }</span></code></pre>
                 <div class="gc-note">
                   <span class="gc-dot"></span>
@@ -540,6 +544,11 @@
                 <div class="usage-readout" id="usage-readout"></div>
               </div>
               <div class="gal-stage usage-card">
+                <div class="usage-summary-strip">
+                  <div><span>14 日总计</span><strong>10.62M</strong></div>
+                  <div><span>平均缓存命中</span><strong class="u-accent">79.4%</strong></div>
+                  <div><span>Prompt 缓存节省</span><strong class="u-mint">$42.80</strong></div>
+                </div>
                 <div class="usage-bars" id="usage-bars"></div>
                 <div class="usage-legend">
                   <span><i style="background:#143bd6"></i> 缓存命中</span>
@@ -606,29 +615,30 @@
           不用 Chromium 渲染一整个浏览器来画聊天框。CPUI 直接在原生窗口中逐帧绘制，开十个后台会话依然安静清凉。
         </p>
 
-        <!-- Interactive Live Mode Contrast Toggle -->
+        <!-- Interactive Live Mode Contrast Toggle with Morphing Pill -->
         <div class="perf-switch" id="perf-switch">
+          <span class="morph-pill" aria-hidden="true"></span>
           <button type="button" class="ps-btn active" data-perf="piazza">Piazza · Rust + CPUI 原生</button>
           <button type="button" class="ps-btn" data-perf="electron">传统 Electron 网页套壳</button>
         </div>
 
         <div class="sculpt-metrics" id="sculpt-metrics">
-          <div class="sm-card">
+          <div class="sm-card sheen-surface">
             <strong id="m-ram">35 MB</strong>
             <span data-i18n="spd.m1">主界面常驻内存</span>
             <div class="sm-bar"><i id="b-ram" style="width: 8%"></i></div>
           </div>
-          <div class="sm-card">
+          <div class="sm-card sheen-surface">
             <strong id="m-boot">0.28 s</strong>
             <span data-i18n="spd.m2">冷启动直达对话</span>
             <div class="sm-bar"><i id="b-boot" style="width: 11%"></i></div>
           </div>
-          <div class="sm-card">
+          <div class="sm-card sheen-surface">
             <strong id="m-frame">1.4 ms</strong>
             <span data-i18n="spd.m3">千行长会话帧耗时</span>
             <div class="sm-bar"><i id="b-frame" style="width: 9%"></i></div>
           </div>
-          <div class="sm-card">
+          <div class="sm-card sheen-surface">
             <strong id="m-proc">0 个</strong>
             <span data-i18n="spd.m4">Chromium 主壳层进程</span>
             <div class="sm-bar"><i id="b-proc" style="width: 4%"></i></div>
@@ -673,19 +683,26 @@
       </div>
     </section>
 
-    <!-- ==================== CHAPTER 5: FINALE DOWNLOAD & MINIMAL COLOPHON ==================== -->
+    <!-- ==================== CHAPTER 5: CINEMATIC TWILIGHT ARCHITECTURAL FINALE ==================== -->
     <section class="finale-section" id="download">
+      <div class="finale-backdrop" aria-hidden="true">
+        <div class="finale-arch"></div>
+        <div class="finale-glow"></div>
+        <div class="finale-wordmark">PIAZZA</div>
+      </div>
+
       <div class="container finale-inner reveal">
         <div class="finale-icon-halo">
           <img src="assets/icon.png" alt="Piazza" width="68" height="68" class="finale-icon" />
         </div>
+        <span class="kicker-mint">NATIVE DESKTOP · READY ON DOUBLE-CLICK</span>
         <h2 class="finale-h2" data-i18n="dl.h2">开启你的原生编码广场</h2>
         <p class="finale-lead" data-i18n="dl.lead">
           双端安装包已内置全部运行时并通过 CI 冒烟验证。macOS 直接拖入 Applications 即可无缝保留数据与权限。
         </p>
 
         <div class="dl-grid">
-          <div class="dl-card">
+          <div class="dl-card sheen-surface">
             <div class="dl-card-top">
               <span class="dl-os">macOS · Universal</span>
               <span class="dl-size" id="dl-mac-size">Apple Silicon + Intel</span>
@@ -699,14 +716,14 @@
             </div>
           </div>
 
-          <div class="dl-card">
+          <div class="dl-card sheen-surface">
             <div class="dl-card-top">
               <span class="dl-os">Windows · x64</span>
               <span class="dl-size" id="dl-win-size">便携原生包</span>
             </div>
             <h3>Piazza Windows (.zip)</h3>
             <p data-i18n="dl.winDesc">解压即跑 <code>piazza.exe</code>，支持 DirectWrite 清晰字体、Git Bash / WSL 终端与 WebView2。</p>
-            <a class="btn-glass dark-border full" id="dl-win-btn" href="https://github.com/HoIolo/piazza/releases/latest" data-i18n="dl.winBtn">下载 Windows x64 ZIP</a>
+            <a class="btn-finale-ghost full" id="dl-win-btn" href="https://github.com/HoIolo/piazza/releases/latest" data-i18n="dl.winBtn">下载 Windows x64 ZIP</a>
             <div class="cmd-copy">
               <code>PI_CODING_AGENT_DIR=~/.piazza/agent pi</code>
               <button class="copy-btn" type="button" data-copy="PI_CODING_AGENT_DIR=~/.piazza/agent pi">复制</button>
@@ -727,7 +744,7 @@
     </section>
   </main>
 
-  <!-- ==================== SERENE LUXURY FOOTER ==================== -->
+  <!-- ==================== TWILIGHT COLOPHON FOOTER ==================== -->
   <footer class="site-footer">
     <div class="container footer-inner">
       <div class="footer-left">

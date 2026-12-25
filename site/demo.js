@@ -871,9 +871,9 @@ export function initGalleryShowcase() {
 }
 
 // =========================================================================
-// CHAPTER 3: INTERACTIVE PIAZZA VS ELECTRON PERFORMANCE CONTRAST
+// CHAPTER 3: SPRING-ANIMATED PIAZZA VS ELECTRON PERFORMANCE CONTRAST
 // =========================================================================
-export function initPerfContrast() {
+export function initPerfContrast(onSwitch) {
   const btns = [...document.querySelectorAll('#perf-switch .ps-btn')];
   const grid = document.getElementById('sculpt-metrics');
   const mRam = document.getElementById('m-ram');
@@ -886,108 +886,246 @@ export function initPerfContrast() {
   const bProc = document.getElementById('b-proc');
   if (!btns.length || !grid) return;
 
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const MODES = {
-    piazza: { ram: '35 MB', boot: '0.28 s', frame: '1.4 ms', proc: '0 个', bars: ['8%', '11%', '9%', '4%'], electron: false },
-    electron: { ram: '680 MB', boot: '2.90 s', frame: '16.8 ms', proc: '7 个', bars: ['88%', '86%', '92%', '84%'], electron: true },
+    piazza: { ram: 35, boot: 0.28, frame: 1.4, proc: 0, bars: ['8%', '11%', '9%', '4%'], electron: false },
+    electron: { ram: 680, boot: 2.9, frame: 16.8, proc: 7, bars: ['88%', '86%', '92%', '84%'], electron: true },
+  };
+  let cur = { ram: 35, boot: 0.28, frame: 1.4, proc: 0 };
+  let animId = 0;
+
+  const paintVals = (v) => {
+    if (mRam) mRam.textContent = `${Math.round(v.ram)} MB`;
+    if (mBoot) mBoot.textContent = `${v.boot.toFixed(2)} s`;
+    if (mFrame) mFrame.textContent = `${v.frame.toFixed(1)} ms`;
+    if (mProc) mProc.textContent = `${Math.round(v.proc)} 个`;
   };
 
-  const apply = (key) => {
+  const animateTo = (target, duration = 520) => {
+    const id = ++animId;
+    if (reduced || duration <= 0) {
+      cur = { ...target };
+      paintVals(cur);
+      return;
+    }
+    const from = { ...cur };
+    let t0 = null;
+    const step = (now) => {
+      if (id !== animId) return;
+      if (t0 === null) t0 = now;
+      const p = Math.min(1, Math.max(0, now - t0) / duration);
+      const e = 1 - Math.pow(1 - p, 3);
+      cur = {
+        ram: from.ram + (target.ram - from.ram) * e,
+        boot: from.boot + (target.boot - from.boot) * e,
+        frame: from.frame + (target.frame - from.frame) * e,
+        proc: from.proc + (target.proc - from.proc) * e,
+      };
+      paintVals(cur);
+      if (p < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  };
+
+  const apply = (key, instant = false) => {
     const v = MODES[key] || MODES.piazza;
     btns.forEach((b) => b.classList.toggle('active', b.dataset.perf === key));
     grid.classList.toggle('electron', v.electron);
-    if (mRam) mRam.textContent = v.ram;
-    if (mBoot) mBoot.textContent = v.boot;
-    if (mFrame) mFrame.textContent = v.frame;
-    if (mProc) mProc.textContent = v.proc;
     if (bRam) bRam.style.width = v.bars[0];
     if (bBoot) bBoot.style.width = v.bars[1];
     if (bFrame) bFrame.style.width = v.bars[2];
     if (bProc) bProc.style.width = v.bars[3];
+    animateTo(v, instant ? 0 : 540);
+    onSwitch?.();
   };
 
   btns.forEach((b) => b.addEventListener('click', () => apply(b.dataset.perf)));
+
+  // First-time roll-up reveal when scrolling into the Caustics stage
+  let revealed = false;
+  const obs = new IntersectionObserver((entries) => {
+    if (!revealed && entries[0]?.isIntersecting) {
+      revealed = true;
+      cur = { ram: 0, boot: 0, frame: 0, proc: 0 };
+      animateTo(MODES.piazza, 680);
+      obs.disconnect();
+    }
+  }, { threshold: 0.2 });
+  obs.observe(grid);
 }
 
 // =========================================================================
-// ANIMATED CUA DRIVER CANVASES
+// HIGH-CRAFT HIDPI CUA COMPUTER-USE LIVE STUDIO CANVASES
 // =========================================================================
 export function initCuaCanvases() {
   const canvases = [
-    { el: document.getElementById('sim-cua-canvas'), statusEl: document.getElementById('sim-cua-status') },
-    { el: document.getElementById('sim-cua-float-canvas'), statusEl: document.getElementById('sim-cua-float-status') },
-    { el: document.getElementById('specimen-cua-canvas'), statusEl: null },
+    { el: document.getElementById('sim-cua-canvas'), statusEl: document.getElementById('sim-cua-status'), compact: false },
+    { el: document.getElementById('sim-cua-float-canvas'), statusEl: document.getElementById('sim-cua-float-status'), compact: true },
+    { el: document.getElementById('specimen-cua-canvas'), statusEl: null, compact: false },
   ].filter((c) => c.el);
   if (!canvases.length) return;
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+  // Upgrade backing buffer resolution for razor-sharp Retina rendering
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  for (const c of canvases) {
+    const baseW = Number(c.el.getAttribute('width')) || 320;
+    const baseH = Number(c.el.getAttribute('height')) || 200;
+    c.w = baseW;
+    c.h = baseH;
+    c.el.width = Math.round(baseW * dpr);
+    c.el.height = Math.round(baseH * dpr);
+  }
+
   const stops = [
-    { x: 0.25, y: 0.36, label: '1/3 · 定位菜单按钮' },
-    { x: 0.72, y: 0.42, label: '2/3 · 点击校验构建' },
-    { x: 0.56, y: 0.74, label: '3/3 · 截图归档验证' },
+    { x: 0.34, y: 0.39, box: [0.23, 0.30, 0.28, 0.20], tag: 'THEME · Tokyo Night', label: '1/3 · 切换护眼主题' },
+    { x: 0.74, y: 0.39, box: [0.55, 0.30, 0.33, 0.20], tag: 'TEST · cargo test', label: '2/3 · 点击校验构建' },
+    { x: 0.56, y: 0.69, box: [0.23, 0.58, 0.65, 0.19], tag: 'VERIFY · 200/200 OK', label: '3/3 · 截图归档验证' },
   ];
 
-  const drawScene = (ctx, w, h, t) => {
+  const drawScene = (ctx, w, h, t, compact) => {
+    ctx.save();
+    ctx.scale(dpr, dpr);
     ctx.clearRect(0, 0, w, h);
-    ctx.fillStyle = '#090f1f';
+
+    // Rich midnight studio canvas with subtle radial depth
+    const bg = ctx.createRadialGradient(w * 0.52, h * 0.36, 8, w * 0.5, h * 0.5, w * 0.75);
+    bg.addColorStop(0, '#101d42');
+    bg.addColorStop(1, '#070b18');
+    ctx.fillStyle = bg;
     ctx.fillRect(0, 0, w, h);
 
-    ctx.strokeStyle = 'rgba(160, 190, 255, 0.06)';
-    ctx.lineWidth = 1;
-    for (let x = 24; x < w; x += 24) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
-    for (let y = 24; y < h; y += 24) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+    // Delicate blueprint coordinate dot grid
+    ctx.fillStyle = 'rgba(150, 185, 255, 0.10)';
+    const step = compact ? 18 : 22;
+    for (let x = 14; x < w; x += step) {
+      for (let y = 14; y < h; y += step) {
+        ctx.fillRect(x, y, 1, 1);
+      }
+    }
 
-    const wx = w * 0.08, wy = h * 0.11, ww = w * 0.84, wh = h * 0.78;
-    ctx.fillStyle = '#111a33';
-    ctx.strokeStyle = '#5ef2ba';
-    ctx.lineWidth = 1.6;
-    roundRect(ctx, wx, wy, ww, wh, 9);
+    // Controlled Desktop Window Frame with mint capture outline
+    const wx = w * 0.06, wy = h * 0.08, ww = w * 0.88, wh = h * 0.84;
+    ctx.save();
+    ctx.shadowColor = 'rgba(94, 242, 186, 0.18)';
+    ctx.shadowBlur = 18;
+    ctx.fillStyle = '#0e162c';
+    ctx.strokeStyle = 'rgba(94, 242, 186, 0.72)';
+    ctx.lineWidth = 1.4;
+    roundRect(ctx, wx, wy, ww, wh, 10);
     ctx.fill();
     ctx.stroke();
+    ctx.restore();
 
-    ctx.fillStyle = 'rgba(255,255,255,0.06)';
-    roundRect(ctx, wx + 1, wy + 1, ww - 2, 20, 8);
+    // Window Titlebar + URL Bar
+    const barH = compact ? 19 : 24;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.045)';
+    roundRect(ctx, wx + 1, wy + 1, ww - 2, barH, 9);
     ctx.fill();
-    ['#ff5f57', '#febc2e', '#28c840'].forEach((c, i) => {
-      ctx.fillStyle = c;
-      ctx.beginPath(); ctx.arc(wx + 13 + i * 10, wy + 11, 3, 0, Math.PI * 2); ctx.fill();
-    });
-
-    const blocks = [
-      { x: wx + ww * 0.08, y: wy + wh * 0.28, bw: ww * 0.34, bh: wh * 0.24 },
-      { x: wx + ww * 0.54, y: wy + wh * 0.28, bw: ww * 0.36, bh: wh * 0.24 },
-      { x: wx + ww * 0.30, y: wy + wh * 0.65, bw: ww * 0.44, bh: wh * 0.20 },
-    ];
-    blocks.forEach((b, i) => {
-      ctx.fillStyle = i === 1 ? 'rgba(20, 59, 214, 0.42)' : 'rgba(255,255,255,0.045)';
-      ctx.strokeStyle = i === 1 ? 'rgba(94, 242, 186, 0.55)' : 'rgba(255,255,255,0.1)';
-      ctx.lineWidth = 1;
-      roundRect(ctx, b.x, b.y, b.bw, b.bh, 6);
+    ['#ff5f57', '#febc2e', '#28c840'].forEach((col, i) => {
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.arc(wx + 12 + i * (compact ? 8 : 10), wy + barH * 0.52, compact ? 2.4 : 3, 0, Math.PI * 2);
       ctx.fill();
-      ctx.stroke();
     });
 
+    // Translucent URL Pill
+    const pillW = ww * 0.48;
+    const pillX = wx + (ww - pillW) * 0.5;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.06)';
+    roundRect(ctx, pillX, wy + 4, pillW, barH - 8, 5);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(215, 228, 255, 0.65)';
+    ctx.font = `500 ${compact ? 7.5 : 9}px "JetBrains Mono", monospace`;
+    ctx.fillText(compact ? 'localhost:4173' : 'localhost:4173 · Piazza Preview', pillX + 8, wy + barH * 0.66);
+
+    // Miniature Left Sidebar inside Controlled Window
+    const sbW = ww * 0.16;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.025)';
+    ctx.fillRect(wx + 1, wy + barH + 1, sbW, wh - barH - 2);
+    ctx.strokeStyle = 'rgba(160, 190, 255, 0.08)';
+    ctx.beginPath();
+    ctx.moveTo(wx + sbW, wy + barH);
+    ctx.lineTo(wx + sbW, wy + wh);
+    ctx.stroke();
+    for (let i = 0; i < 4; i++) {
+      ctx.fillStyle = i === 1 ? 'rgba(94, 242, 186, 0.35)' : 'rgba(255, 255, 255, 0.10)';
+      roundRect(ctx, wx + 7, wy + barH + 10 + i * (compact ? 11 : 16), sbW - 14, compact ? 5 : 7, 3);
+      ctx.fill();
+    }
+
+    // Active Segment Interpolation
     const safeT = Math.max(0, t);
     const seg = Math.floor(safeT) % stops.length;
     const next = (seg + 1) % stops.length;
     const frac = safeT - Math.floor(safeT);
-    const ease = frac < 0.7 ? (1 - Math.cos((frac / 0.7) * Math.PI)) * 0.5 : 1;
+    const ease = frac < 0.68 ? (1 - Math.cos((frac / 0.68) * Math.PI)) * 0.5 : 1;
     const cx = (stops[seg].x + (stops[next].x - stops[seg].x) * ease) * w;
     const cy = (stops[seg].y + (stops[next].y - stops[seg].y) * ease) * h;
 
-    if (frac >= 0.7) {
-      const rFrac = (frac - 0.7) / 0.3;
-      ctx.strokeStyle = `rgba(94, 242, 186, ${1 - rFrac})`;
+    // 3 Crisp Interactive UI Cards inside the Controlled Window
+    stops.forEach((st, idx) => {
+      const bx = st.box[0] * w;
+      const by = st.box[1] * h;
+      const bw = st.box[2] * w;
+      const bh = st.box[3] * h;
+      const targeted = idx === next;
+
+      ctx.fillStyle = targeted ? 'rgba(32, 84, 240, 0.32)' : 'rgba(255, 255, 255, 0.04)';
+      ctx.strokeStyle = targeted ? 'rgba(94, 242, 186, 0.85)' : 'rgba(180, 206, 255, 0.12)';
+      ctx.lineWidth = targeted ? 1.4 : 1;
+      roundRect(ctx, bx, by, bw, bh, 7);
+      ctx.fill();
+      ctx.stroke();
+
+      // Corner targeting brackets on the locked UI element
+      if (targeted) {
+        const bLen = compact ? 5 : 7;
+        ctx.strokeStyle = '#5ef2ba';
+        ctx.lineWidth = 1.6;
+        [[bx - 2, by - 2, 1, 1], [bx + bw + 2, by - 2, -1, 1], [bx - 2, by + bh + 2, 1, -1], [bx + bw + 2, by + bh + 2, -1, -1]].forEach(([px, py, sx, sy]) => {
+          ctx.beginPath();
+          ctx.moveTo(px + sx * bLen, py);
+          ctx.lineTo(px, py);
+          ctx.lineTo(px, py + sy * bLen);
+          ctx.stroke();
+        });
+      }
+
+      // Card label + skeleton sub-bar
+      ctx.fillStyle = targeted ? '#e8fff6' : 'rgba(215, 228, 255, 0.68)';
+      ctx.font = `600 ${compact ? 7.5 : 9.5}px "JetBrains Mono", monospace`;
+      ctx.fillText(st.tag, bx + 8, by + (compact ? 11 : 16));
+
+      ctx.fillStyle = targeted ? 'rgba(94, 242, 186, 0.45)' : 'rgba(255, 255, 255, 0.11)';
+      roundRect(ctx, bx + 8, by + (compact ? 15 : 24), bw * 0.58, compact ? 4 : 6, 3);
+      ctx.fill();
+    });
+
+    // Dual-ring mint shockwave on click phase
+    if (frac >= 0.68) {
+      const rFrac = (frac - 0.68) / 0.32;
+      ctx.strokeStyle = `rgba(94, 242, 186, ${(1 - rFrac) * 0.9})`;
       ctx.lineWidth = 1.8;
       ctx.beginPath();
-      ctx.arc(cx, cy, 4 + rFrac * 18, 0, Math.PI * 2);
+      ctx.arc(cx, cy, 4 + rFrac * (compact ? 15 : 22), 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = `rgba(126, 184, 255, ${(1 - rFrac) * 0.55})`;
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 8 + rFrac * (compact ? 22 : 34), 0, Math.PI * 2);
       ctx.stroke();
     }
 
+    // Crisp Pointer Cursor + Live Coordinate Chip
     ctx.save();
     ctx.translate(cx, cy);
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+    ctx.shadowBlur = 6;
     ctx.fillStyle = '#5ef2ba';
-    ctx.strokeStyle = '#090f1f';
-    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = '#070b18';
+    ctx.lineWidth = 1.3;
     ctx.beginPath();
     ctx.moveTo(0, 0);
     ctx.lineTo(0, 14);
@@ -1001,16 +1139,37 @@ export function initCuaCanvases() {
     ctx.stroke();
     ctx.restore();
 
-    ctx.fillStyle = 'rgba(9, 15, 31, 0.88)';
-    ctx.strokeStyle = 'rgba(94, 242, 186, 0.55)';
+    if (!compact) {
+      const rx = Math.round(cx * 2.4);
+      const ry = Math.round(cy * 2.4);
+      const chipText = `${frac >= 0.68 ? 'CLICK' : 'MOVE'} ${rx},${ry}`;
+      const chipX = Math.min(w - 94, cx + 14);
+      const chipY = Math.max(wy + barH + 6, cy - 10);
+      ctx.fillStyle = 'rgba(7, 11, 24, 0.9)';
+      ctx.strokeStyle = 'rgba(94, 242, 186, 0.5)';
+      ctx.lineWidth = 1;
+      roundRect(ctx, chipX, chipY, 82, 16, 4);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#a4fbe0';
+      ctx.font = '600 8.5px "JetBrains Mono", monospace';
+      ctx.fillText(chipText, chipX + 6, chipY + 11);
+    }
+
+    // Bottom Status HUD Pill
+    const hudW = compact ? 112 : 196;
+    const hudH = compact ? 15 : 18;
+    ctx.fillStyle = 'rgba(7, 11, 24, 0.9)';
+    ctx.strokeStyle = 'rgba(94, 242, 186, 0.52)';
     ctx.lineWidth = 1;
-    roundRect(ctx, wx + 8, wy + wh - 23, 118, 17, 5);
+    roundRect(ctx, wx + 8, wy + wh - hudH - 6, hudW, hudH, 5);
     ctx.fill();
     ctx.stroke();
     ctx.fillStyle = '#5ef2ba';
-    ctx.font = '600 9px "JetBrains Mono", monospace';
-    ctx.fillText('● PIAZZA CUA LIVE', wx + 15, wy + wh - 11.5);
+    ctx.font = `600 ${compact ? 7.5 : 9}px "JetBrains Mono", monospace`;
+    ctx.fillText(compact ? '● PIAZZA CUA LIVE' : '● PIAZZA CUA · ScreenCaptureKit 60fps', wx + 14, wy + wh - 10.5);
 
+    ctx.restore();
     return stops[next].label;
   };
 
@@ -1021,7 +1180,7 @@ export function initCuaCanvases() {
     for (const c of canvases) {
       const ctx = c.el.getContext('2d');
       if (!ctx) continue;
-      const label = drawScene(ctx, c.el.width, c.el.height, t);
+      const label = drawScene(ctx, c.w, c.h, t, c.compact);
       if (c.statusEl) c.statusEl.textContent = label;
     }
     if (!reduced) requestAnimationFrame(tick);

@@ -27,8 +27,85 @@ const mascot = initMascot();
 const sim = initDesktopSimulator(mascot);
 const mux = initWorktreeMultiplexer();
 const gallery = initGalleryShowcase();
-initPerfContrast();
+
+// Fluid Morphing Glass Pill Sync Helper
+function syncMorphPill(containerSel, activeSel) {
+  const wrap = document.querySelector(containerSel);
+  const pill = wrap?.querySelector('.morph-pill');
+  const active = wrap?.querySelector(activeSel);
+  if (!wrap || !pill || !active) return;
+  pill.style.width = `${active.offsetWidth}px`;
+  pill.style.transform = `translate3d(${active.offsetLeft}px, 0, 0)`;
+  pill.style.opacity = '1';
+}
+
+const syncAllPills = () => {
+  syncMorphPill('#gal-switcher', '.gal-tab.active');
+  syncMorphPill('#perf-switch', '.ps-btn.active');
+};
+
+document.querySelectorAll('#gal-switcher .gal-tab').forEach((btn) => {
+  btn.addEventListener('click', () => requestAnimationFrame(syncAllPills));
+});
+
+initPerfContrast(() => requestAnimationFrame(syncAllPills));
 initCuaCanvases();
+requestAnimationFrame(syncAllPills);
+window.addEventListener('resize', syncAllPills, { passive: true });
+if (document.fonts?.ready) document.fonts.ready.then(syncAllPills);
+
+// Cinema 3D Scroll Parallax, Plinth Tilt Leveling, Liquid-Glass Sheen & Diorama Depth
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const progressEl = document.getElementById('scroll-progress');
+const heroArtEl = document.querySelector('.hero-art');
+const plinthEl = document.getElementById('glass-plinth');
+
+const updateScrollChoreography = () => {
+  const sy = window.scrollY || 0;
+  const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+  if (progressEl) progressEl.style.setProperty('--scroll-p', (sy / maxScroll).toFixed(4));
+
+  if (!reducedMotion) {
+    if (heroArtEl) heroArtEl.style.setProperty('--hero-py', `${Math.min(180, sy * 0.22).toFixed(1)}px`);
+    if (plinthEl) {
+      // Subtle floating 3D showcase tilt at y=0, smoothly leveling flat to 0deg as user enters workbench
+      const progress = Math.max(0, Math.min(1, sy / 420));
+      const eased = 1 - Math.pow(1 - progress, 2.2);
+      const tilt = (5.2 * (1 - eased)).toFixed(2);
+      const scale = (0.986 + 0.014 * eased).toFixed(4);
+      plinthEl.style.setProperty('--plinth-tilt', `${tilt}deg`);
+      plinthEl.style.setProperty('--plinth-scale', scale);
+    }
+  }
+};
+window.addEventListener('scroll', updateScrollChoreography, { passive: true });
+updateScrollChoreography();
+
+// Cursor-Tracked Liquid-Glass Specular Sheen
+document.querySelectorAll('.sheen-surface').forEach((el) => {
+  el.addEventListener('pointermove', (e) => {
+    const r = el.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    el.style.setProperty('--mx', `${(e.clientX - r.left).toFixed(1)}px`);
+    el.style.setProperty('--my', `${(e.clientY - r.top).toFixed(1)}px`);
+  }, { passive: true });
+});
+
+// 3D Diorama Holographic Pin Parallax
+const dioramaEl = document.getElementById('diorama-stage');
+if (dioramaEl && !reducedMotion) {
+  dioramaEl.addEventListener('pointermove', (e) => {
+    const r = dioramaEl.getBoundingClientRect();
+    const dx = ((e.clientX - r.left) / r.width - 0.5) * 2;
+    const dy = ((e.clientY - r.top) / r.height - 0.5) * 2;
+    dioramaEl.style.setProperty('--dx', dx.toFixed(3));
+    dioramaEl.style.setProperty('--dy', dy.toFixed(3));
+  }, { passive: true });
+  dioramaEl.addEventListener('pointerleave', () => {
+    dioramaEl.style.setProperty('--dx', '0');
+    dioramaEl.style.setProperty('--dy', '0');
+  });
+}
 
 // 3. 10-Theme Floating Capsule Dock
 const appWindow = document.getElementById('app-window');
@@ -99,6 +176,7 @@ function toggleLanguage(nextLang) {
   buildThemeChips();
   if (langLabel) langLabel.textContent = currentLang === 'zh' ? 'EN' : '中';
   updateSmartOSButtons(latestReleaseData);
+  requestAnimationFrame(syncAllPills);
 }
 document.getElementById('lang-toggle')?.addEventListener('click', () => toggleLanguage());
 
@@ -256,9 +334,9 @@ function getCommands() {
     { label: '并行剧场：立即派发 3 条隔离 git worktree', sub: 'Multiplexer', run: () => { jump('#theater'); mux.dispatch('auth', false); } },
     { label: '交互预览：运行「重构 JWT 中间件」流式对话', sub: 'Workbench', run: () => { jump('#playground'); sim.renderScenario('refactor'); } },
     { label: '交互预览：切换至 Super Agent 任务台', sub: 'Super Agent', run: () => { jump('#playground'); sim.switchMode('agent'); } },
-    { label: '画廊：查看 14 日 Token 消耗与缓存透视', sub: 'Telemetry', run: () => { jump('#gallery'); gallery.selectPlate('usage'); } },
-    { label: '画廊：查看 Cua Driver 桌面操控实况', sub: 'Computer Use', run: () => { jump('#gallery'); gallery.selectPlate('cua'); } },
-    { label: '画廊：浏览 ~/.piazza/agent 本地目录结构', sub: 'Pi JSONL', run: () => { jump('#gallery'); gallery.selectPlate('local'); } },
+    { label: '画廊：查看 14 日 Token 消耗与缓存透视', sub: 'Telemetry', run: () => { jump('#gallery'); gallery.selectPlate('usage'); requestAnimationFrame(syncAllPills); } },
+    { label: '画廊：查看 Cua Driver 桌面操控实况', sub: 'Computer Use', run: () => { jump('#gallery'); gallery.selectPlate('cua'); requestAnimationFrame(syncAllPills); } },
+    { label: '画廊：浏览 ~/.piazza/agent 本地目录结构', sub: 'Pi JSONL', run: () => { jump('#gallery'); gallery.selectPlate('local'); requestAnimationFrame(syncAllPills); } },
     { label: '切换页面语言（中文 / English）', sub: currentLang.toUpperCase(), run: () => toggleLanguage() },
     { label: `下载 macOS Universal DMG (${latestReleaseData.tag})`, sub: 'Download', run: () => { window.location.href = latestReleaseData.macUrl; } },
     { label: `下载 Windows x64 ZIP (${latestReleaseData.tag})`, sub: 'Download', run: () => { window.location.href = latestReleaseData.winUrl; } },
