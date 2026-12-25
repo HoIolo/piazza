@@ -107,130 +107,130 @@ const TREE_DATA = [
 
 const MUX_MISSIONS = {
   auth: {
-    router: '读取 3 条长期记忆 + 全局活跃工单摘要 → 拆解为 3 条并行隔离通道',
-    mergeCmd: 'git apply --check --3way .worktrees/ticket-104.patch',
-    branch: 'piazza/ticket-104',
+    router: '已自动拆解为 3 条独立任务，各自在隔离副本中同时推进',
+    mergeCmd: '共修改 2 个文件（+48 -12），全部测试通过，随时可合入',
+    branch: 'feat/login-security',
     lanes: [
       {
-        id: 'LANE 01 · EDIT',
-        title: 'EdDSA 令牌校验与 jti 防重放',
-        wt: '.worktrees/ticket-104 (detached)',
-        mandate: 'paths: src/auth/** · can_publish: false',
+        id: '任务 01 · 写功能',
+        title: '升级登录鉴权与防重放校验',
+        wt: '独立代码副本 · 不动主分支',
+        mandate: '修改权限：仅限鉴权目录',
         steps: [
-          '$ git worktree add --detach .worktrees/t-104',
-          'edit src/auth/jwt_guard.rs (+31 -8)',
-          'edit src/auth/jwt_guard_tests.rs (+17 -4)',
-          '✓ cargo test auth::jwt_guard (14/14 ok)',
+          '自动创建独立代码副本，保护当前主分支',
+          '修改登录校验逻辑与过期令牌拦截 (+31 -8)',
+          '补齐边界测试用例 (+17 -4)',
+          '✓ 14 项登录安全测试全部通过',
         ],
       },
       {
-        id: 'LANE 02 · READ-ONLY',
-        title: '全仓审计登录与刷新接口竞态',
-        wt: 'isolated read-only context',
-        mandate: 'mode: read-only · budget: 8 steps',
+        id: '任务 02 · 查隐患',
+        title: '全仓排查登录与刷新接口漏洞',
+        wt: '只读排查模式 · 不干扰写码',
+        mandate: '权限：只读检查，零改动风险',
         steps: [
-          'scan 19 endpoints across src/api/**',
-          'trace refresh_token rotation lock order',
-          'check audit log redaction on 401/403',
-          '✓ 0 critical leaks · brief sent to inbox',
+          '扫描全部 19 个认证相关接口',
+          '检查并发刷新令牌时的锁顺序',
+          '核对错误日志是否泄露敏感字段',
+          '✓ 未发现高危隐患，简报已发收件箱',
         ],
       },
       {
-        id: 'LANE 03 · VERIFY',
-        title: 'Mandate 白名单受控回归校验',
-        wt: '.worktrees/verify-104',
-        mandate: 'run_check: [cargo test, smoke]',
+        id: '任务 03 · 跑验证',
+        title: '全量构建与自动回归验证',
+        wt: '独立验证环境',
+        mandate: '自动校验：单元测试 + 启动冒烟',
         steps: [
-          '$ cargo test --locked --workspace',
-          'running 200 tests ... 0 failed',
-          '$ npm run smoke:runtime',
-          '✓ all gates passed · 3-way patch ready',
+          '运行项目全量单元测试',
+          '200 项测试全部通过 · 0 失败',
+          '校验客户端启动与核心功能正常',
+          '✓ 无代码冲突，准备就绪等待验收',
         ],
       },
     ],
   },
   release: {
-    router: '检测到发版目标 → 并行派发「资源迁移」「macOS Universal 脚本校验」「冒烟回归」',
-    mergeCmd: 'git apply --check --3way .worktrees/ticket-208.patch',
-    branch: 'piazza/ticket-208',
+    router: '识别为跨端改造任务 → 自动拆分「界面迁移」「旧引用清理」「双端构建验证」同时进行',
+    mergeCmd: '跨端改造完成，macOS & Windows 均零警告编译通过',
+    branch: 'feat/native-release',
     lanes: [
       {
-        id: 'LANE 01 · EDIT',
-        title: '收归共享模块与资源至 src-native/',
-        wt: '.worktrees/ticket-208 (detached)',
-        mandate: 'paths: src-native/** · scripts/**',
+        id: '任务 01 · 改代码',
+        title: '收口核心模块并完善双端构建',
+        wt: '独立代码副本 · 不动主分支',
+        mandate: '修改权限：项目核心代码',
         steps: [
-          'move 19 backend modules + orchestration/',
-          'rewrite scripts/build-mac.sh (universal)',
-          'fix OcuOverlayHelper JPEG frame decode',
-          '✓ cargo check --locked (0 warnings)',
+          '整理公共逻辑与主题资源目录',
+          '更新 macOS 双架构打包脚本',
+          '修复桌面实时画面帧解码细节',
+          '✓ 本地编译通过（0 警告）',
         ],
       },
       {
-        id: 'LANE 02 · READ-ONLY',
-        title: '审计全仓失效路径与 macOS 签名边界',
-        wt: 'isolated read-only context',
-        mandate: 'mode: read-only · budget: 6 steps',
+        id: '任务 02 · 查遗漏',
+        title: '全仓扫描过期引用与权限配置',
+        wt: '只读排查模式 · 不干扰写码',
+        mandate: '权限：只读检查，零改动风险',
         steps: [
-          'grep stale src-tauri / vite / e2e refs',
-          'verify CFBundleIdentifier = com.piazza.app',
-          'check scripts/*.sh mode 100755 & LF',
-          '✓ sh -n passed on all 3 shell scripts',
+          '检查是否残留旧版配置和失效路径',
+          '核对 macOS 权限与签名标识一致',
+          '检查跨平台脚本换行与可执行权限',
+          '✓ 全部检查通过，无遗留项',
         ],
       },
       {
-        id: 'LANE 03 · VERIFY',
-        title: '内置双运行时构建与跨平台冒烟',
-        wt: '.worktrees/verify-208',
-        mandate: 'run_check: [prepare, smoke, build]',
+        id: '任务 03 · 跑验证',
+        title: '验证内置运行环境与安装包',
+        wt: '独立验证环境',
+        mandate: '自动校验：环境自检 + 打包验证',
         steps: [
-          '$ npm run prepare:runtime',
-          '$ npm run smoke:runtime (Cua MCP OK)',
-          '$ npm run build:native (0 warnings)',
-          '✓ ready for v0.4.0 release tag',
+          '校验内置运行环境完整可用',
+          '桌面操控能力自检通过',
+          '正式版构建零警告完成',
+          '✓ 可以安心发版',
         ],
       },
     ],
   },
   perf: {
-    router: '识别长会话性能诊断任务 → 并行派发「时间线复用」「离屏像素测试」「内存基线回归」',
-    mergeCmd: 'git apply --check --3way .worktrees/ticket-312.patch',
-    branch: 'piazza/ticket-312',
+    router: '识别为性能优化任务 → 自动拆分「滚动加速」「内存排查」「回归验证」同时推进',
+    mergeCmd: '长对话渲染耗时下降 71%，内存稳定 35 MB，无任何回归',
+    branch: 'perf/smooth-scroll',
     lanes: [
       {
-        id: 'LANE 01 · EDIT',
-        title: '优化千行历史消息滚动窗复用缓存',
-        wt: '.worktrees/ticket-312 (detached)',
-        mandate: 'paths: src-native/src/timeline*',
+        id: '任务 01 · 写优化',
+        title: '优化千行长对话滚动缓存',
+        wt: '独立代码副本 · 不动主分支',
+        mandate: '修改权限：聊天列表模块',
         steps: [
-          'profile layout pass on 1,200-row chat',
-          'cache measured heights in timeline_window',
-          'clamp hover tooltip within viewport rect',
-          '✓ frame time 4.8ms → 1.4ms (-71%)',
+          '定位 1,200 轮长对话的排版瓶颈',
+          '缓存已测量高度，避免重复计算',
+          '优化悬浮提示边界防溢出',
+          '✓ 帧耗时从 4.8ms 降至 1.4ms (-71%)',
         ],
       },
       {
-        id: 'LANE 02 · READ-ONLY',
-        title: '核查空闲重绘与精灵帧内存回收',
-        wt: 'isolated read-only context',
-        mandate: 'mode: read-only · budget: 6 steps',
+        id: '任务 02 · 查内存',
+        title: '检查后台闲置占用与动画回收',
+        wt: '只读排查模式 · 不干扰写码',
+        mandate: '权限：只读检查，零改动风险',
         steps: [
-          'inspect welcome/sprites.rs frame cache',
-          'verify idle mascot schedules 0 frames',
-          'check background pool detach cleanup',
-          '✓ idle CPU 0.0% · RAM steady at 35MB',
+          '检查桌宠动画静止时是否停帧',
+          '核对多会话切换后资源是否释放',
+          '确认后台静置 CPU 保持 0%',
+          '✓ 常驻内存稳定在 35 MB',
         ],
       },
       {
-        id: 'LANE 03 · VERIFY',
-        title: '补齐 CPUI Offscreen 离屏像素断言',
-        wt: '.worktrees/verify-312',
-        mandate: 'run_check: [cargo test timeline]',
+        id: '任务 03 · 跑验证',
+        title: '补齐长对话滚窗自动化测试',
+        wt: '独立验证环境',
+        mandate: '自动校验：界面回归测试',
         steps: [
-          'add scrolling_prepends_twenty_rows test',
-          'verify jump-to-bottom anchor preservation',
-          '$ cargo test --locked timeline',
-          '✓ 200/200 offscreen & unit tests ok',
+          '新增上滑加载历史记录测试用例',
+          '校验回到底部锚点不跳动',
+          '运行全部界面与逻辑回归测试',
+          '✓ 200/200 全部通过，随时合入',
         ],
       },
     ],
@@ -641,16 +641,16 @@ export function initDesktopSimulator(mascot) {
     if (!ticketGrid) return;
     const id = ++ticketRun;
     const tickets = [
-      { id: '#T-104', title: 'EdDSA 令牌轮换与 jti 防重放单元测试', meta: 'worktree: .worktrees/t-104 · Mandate: edit+test', pct: 35, target: 100 },
-      { id: '#T-105', title: '全仓审计 JWT 错误码与日志脱敏边界', meta: 'read-only worker · Watchdog: 正常 (2/12 steps)', pct: 48, target: 100 },
-      { id: '#T-106', title: '桌面端 Cua 预览流回归冒烟校验', meta: 'run_check: npm run smoke:runtime', pct: 24, target: 88 },
+      { id: '#104', title: '升级登录鉴权并补齐防重放测试', meta: '独立代码副本 · 仅改鉴权目录', pct: 35, target: 100 },
+      { id: '#105', title: '全仓排查登录接口与日志脱敏隐患', meta: '只读排查 · 不影响写码', pct: 48, target: 100 },
+      { id: '#106', title: '自动跑完全量单元测试与界面校验', meta: '自动验证 · 零冲突检查', pct: 24, target: 88 },
     ];
     const draw = () => {
       ticketGrid.innerHTML = tickets.map((t) => `
         <div class="ticket-card">
           <div class="ticket-head">
             <div><span class="ticket-id">${t.id}</span><strong>${t.title}</strong></div>
-            <span class="ticket-state ${t.pct >= 100 ? 'done' : 'running'}">${t.pct >= 100 ? '待验收 ✓' : `执行中 ${t.pct}%`}</span>
+            <span class="ticket-state ${t.pct >= 100 ? 'done' : 'running'}">${t.pct >= 100 ? '待验收 ✓' : `进行中 ${t.pct}%`}</span>
           </div>
           <div class="ticket-meta">${t.meta}</div>
           <div class="ticket-bar"><div class="ticket-fill" style="width:${t.pct}%"></div></div>
@@ -673,13 +673,13 @@ export function initDesktopSimulator(mascot) {
   const inboxApply = document.getElementById('inbox-apply-btn');
   const inboxBranch = document.getElementById('inbox-branch-btn');
   inboxApply?.addEventListener('click', () => {
-    inboxApply.textContent = '✓ 补丁已安全合入工作区';
+    inboxApply.textContent = '✓ 已安全合并到工作区';
     mascot.celebrate();
-    setTimeout(() => { inboxApply.textContent = '一键应用补丁'; }, 2400);
+    setTimeout(() => { inboxApply.textContent = '一键合并改动'; }, 2400);
   });
   inboxBranch?.addEventListener('click', () => {
-    inboxBranch.textContent = '✓ 已创建分支 piazza/ticket-104';
-    setTimeout(() => { inboxBranch.textContent = '新建分支 piazza/ticket-104'; }, 2400);
+    inboxBranch.textContent = '✓ 已保存为 feat/login-security';
+    setTimeout(() => { inboxBranch.textContent = '存为新分支'; }, 2400);
   });
 
   renderScenario('refactor', null, true);
@@ -712,8 +712,8 @@ export function initWorktreeMultiplexer() {
     });
     if (routerMsg) routerMsg.textContent = m.router;
     if (mergeCmd) mergeCmd.textContent = m.mergeCmd;
-    if (wdState) wdState.textContent = instant ? '全部通道已通过 · SQLite v6' : 'Watchdog 实时巡检 3 条并行通道…';
-    if (mergeTag) mergeTag.textContent = instant ? '3-WAY PRECHECK PASSED ✓' : 'RUNNING WORKTREES…';
+    if (wdState) wdState.textContent = instant ? '3 条任务全部完成 · 代码无冲突' : '3 条任务正在隔离副本中并行推进…';
+    if (mergeTag) mergeTag.textContent = instant ? '验证通过 · 无冲突 ✓' : '并行执行中…';
 
     const state = m.lanes.map((lane) => ({
       ...lane,
@@ -732,7 +732,7 @@ export function initWorktreeMultiplexer() {
           <div class="mux-lane">
             <div class="lane-head">
               <span class="lane-id">${l.id}</span>
-              <span class="lane-status ${done ? 'done' : ''}">${done ? 'VERIFIED ✓' : `STEP ${l.shown}/${l.steps.length}`}</span>
+              <span class="lane-status ${done ? 'done' : ''}">${done ? '已完成 ✓' : `进度 ${l.shown}/${l.steps.length}`}</span>
             </div>
             <div class="lane-title">${l.title}</div>
             <div class="lane-wt">${l.wt}</div>
@@ -760,8 +760,8 @@ export function initWorktreeMultiplexer() {
       paint();
       if (allDone) {
         clearInterval(timer);
-        if (wdState) wdState.textContent = '全部通道已通过 · SQLite v6';
-        if (mergeTag) mergeTag.textContent = '3-WAY PRECHECK PASSED ✓';
+        if (wdState) wdState.textContent = '3 条任务全部完成 · 代码无冲突';
+        if (mergeTag) mergeTag.textContent = '验证通过 · 无冲突 ✓';
       }
     }, 480);
   };
@@ -771,13 +771,13 @@ export function initWorktreeMultiplexer() {
   });
   document.getElementById('mux-dispatch-btn')?.addEventListener('click', () => dispatch(currentMission, false));
   applyBtn?.addEventListener('click', () => {
-    applyBtn.textContent = '✓ 已通过 3-way 预检并应用';
-    setTimeout(() => { applyBtn.textContent = '一键应用补丁'; }, 2400);
+    applyBtn.textContent = '✓ 已安全合并到当前工作区';
+    setTimeout(() => { applyBtn.textContent = '一键合并改动'; }, 2400);
   });
   branchBtn?.addEventListener('click', () => {
     const br = (MUX_MISSIONS[currentMission] || MUX_MISSIONS.auth).branch;
-    branchBtn.textContent = `✓ 已创建分支 ${br}`;
-    setTimeout(() => { branchBtn.textContent = '创建独立分支'; }, 2400);
+    branchBtn.textContent = `✓ 已存为分支 ${br}`;
+    setTimeout(() => { branchBtn.textContent = '存为新分支'; }, 2400);
   });
 
   dispatch('auth', true);
@@ -855,64 +855,64 @@ export function initGalleryShowcase() {
     showDay(data[data.length - 2], data.length - 2);
   }
 
-  // Plate 2: Interactive 5-in-1 Workspace Preview
+  // Plate 2: Interactive All-in-One Workspace Preview (Plain Human Copy)
   const wssBtns = [...document.querySelectorAll('#ws-showcase-tabs .wss-btn')];
   const wssStage = document.getElementById('wss-preview-stage');
   if (wssBtns.length && wssStage) {
     const WSS_DATA = {
       review: {
-        head: '⌃⇧G · WORKSPACE / REVIEW',
-        pill: 'Git Diff & Worktree',
-        title: '逐文件行级 Diff + 分支与 Worktree 切换',
-        desc: '自动汇总工作区增删行数，在右侧逐文件审查改动；支持原地列举/新建/切换 Git 分支与隔离 worktree。',
+        head: '⌃⇧G · 逐行看改动',
+        pill: '一目了然',
+        title: 'AI 改了哪几行，一眼看清再放行',
+        desc: '自动汇总每个文件的增删行，支持原地切换分支或新建隔离副本，绝不做「盲盒式改代码」。',
         rows: [
-          ['src-native/src/window_chrome.rs', '+42 -9', true],
-          ['src-native/src/orchestration/engine.rs', '+88 -14', true],
-          ['git branch / worktree picker', 'main · 3 worktrees', false],
+          ['逐文件清晰红绿对比', '改动行数实时统计', true],
+          ['一键切换 / 新建 Git 分支', '随时保留安全退路', true],
+          ['满意再留，不满意秒撤回', '掌控感完全在你手里', false],
         ],
       },
       tree: {
-        head: '⌘P · WORKSPACE / FILES',
-        pill: '实时树状检索',
-        title: '目录树状展开与即时搜索',
-        desc: '按项目真实目录树展开浏览，顶部搜索框实时过滤文件名，点击即可查看代码或在外部编辑器中打开。',
+        head: '⌘P · 目录文件树',
+        pill: '秒搜文件',
+        title: '完整项目结构就在右手边',
+        desc: '自然树状展开目录，顶部一敲关键词立刻过滤文件；想深度手改时，一键用你常用的编辑器打开。',
         rows: [
-          ['src-native/src/workspace/', '树状展开 · 零分类噪音', false],
-          ['搜索当前目录', '毫秒级路径模糊匹配', true],
-          ['外部编辑器联动', '一键用本机 IDE 打开项目', false],
+          ['自然树状展开', '层级清爽无冗余干扰', false],
+          ['目录即时搜索', '输入片段秒定位文件', true],
+          ['联动本机 IDE', '一键跳转外部编辑器', false],
         ],
       },
       wry: {
-        head: 'WRY · NATIVE SUB-WEBVIEW',
-        pill: '绕开 frame-ancestors',
-        title: '原生 WKWebView / WebView2 子浏览器',
-        desc: '不是受限 iframe！通过 Rust wry 直接挂载系统级原生子 WebView，完美打开带防嵌入头的任意站点与本地 Dev Server。',
+        head: '内置真浏览器',
+        pill: '什么网页都能开',
+        title: '改完前端页面，右边立刻看效果',
+        desc: '不是容易被拦截的普通内嵌框，而是系统级真实浏览器内核——本地开发服、后台管理页和登录态页面都能同屏直接预览。',
         rows: [
-          ['macOS 内核', 'WKWebView · 原生手势与字体', true],
-          ['Windows 内核', 'WebView2 · 完整独立 Cookie', true],
-          ['X-Frame-Options / CSP 拦截', '完全绕过 · 同屏直览', false],
+          ['改代码与看效果同屏完成', '告别频繁 Alt+Tab 切窗', true],
+          ['支持完整登录态与交互', '表单、弹窗、热重载全正常', true],
+          ['绕开网页防嵌入限制', '任意文档与站点都能直开', false],
         ],
       },
       sidechat: {
-        head: 'SIDE CHAT · EPHEMERAL SLOT',
-        pill: '零上下文污染',
-        title: '侧边独立聊天，不打断主线重构',
-        desc: '主对话正在跑耗时任务时，右侧随手拉起独立侧边会话查语法、问架构或翻译日志，绝不污染主线上下文窗口。',
+        head: '侧边独立问答',
+        pill: '不乱主对话',
+        title: '顺手问个小问题，不打断正在跑的大活',
+        desc: '主对话正在重构大功能时，右边随手拉起临时问答窗查个语法或问段报错，完全不干扰主线进度，也不浪费主对话上下文。',
         rows: [
-          ['独立 Worker 槽位', '与主对话并发运行互不阻塞', true],
-          ['主对话上下文占用', '+0 tokens · 零污染', true],
-          ['随开随关', '用完即收，保持主线纯粹', false],
+          ['主线任务照常跑', '两边并行互不阻塞', true],
+          ['不污染主对话上下文', '省 Token 且回答更准', true],
+          ['用完随手关掉', '保持主线干净清爽', false],
         ],
       },
       pty: {
-        head: '⌘T · DUAL REAL PTY TERMINAL',
-        pill: 'Git Bash / WSL / Zsh',
-        title: '右侧 + 底部独立多标签真实 PTY 终端',
-        desc: '真终端而非命令输出框：支持交互式 CLI、ANSI 真彩与快捷键；Windows 自由切换 Git Bash / WSL，macOS 直连登录 Shell。',
+        head: '⌘T · 自带真终端',
+        pill: '多标签可用',
+        title: '右侧和底部都能开真命令行',
+        desc: '支持完整交互式命令与色彩输出；Windows 下自由切换 Git Bash、WSL 或 PowerShell，macOS 直接沿用你的终端习惯。',
         rows: [
-          ['底部终端 (⌘T)', '多标签页独立运行构建与测试', true],
-          ['Windows Shell 切换', 'Git Bash · WSL · PowerShell', false],
-          ['macOS 原生 PTY', '完整继承 PATH 与交互会话', false],
+          ['底部多标签终端 (⌘T)', '一边跑服务一边跑测试', true],
+          ['Windows 多 Shell 切换', 'Git Bash · WSL · PowerShell', false],
+          ['macOS 原生环境继承', '常用命令开箱即用', false],
         ],
       },
     };
@@ -934,53 +934,53 @@ export function initGalleryShowcase() {
     renderWss('review');
   }
 
-  // Plate 5: Interactive Visual Settings & Extensions Hub
+  // Plate 5: Interactive Models & Extensions Hub (Plain Human Copy)
   const setBtns = [...document.querySelectorAll('#set-showcase-tabs .sets-btn')];
   const setStage = document.getElementById('sets-preview-stage');
   if (setBtns.length && setStage) {
     const SET_DATA = {
       models: {
-        head: '⌘, · SETTINGS / MODELS & AUTH',
-        pill: 'OAuth + API Key',
-        title: '多模型供应商、推理档位与订阅授权登录',
-        desc: '图形化添加 Anthropic / OpenAI / DeepSeek / 本地 Ollama 与任意兼容端点，自定义上下文窗口与思考强度；订阅账号可直接走授权登录。',
+        head: '⌘, · 模型与账号',
+        pill: '不绑死厂商',
+        title: '想用哪个大模型，点一下就能切换',
+        desc: '支持 Claude、GPT、DeepSeek、本地模型或中转站；已有订阅账号也能直接授权登录，简单问题用快模型，难题随时切深度思考。',
         rows: [
-          ['Anthropic · Claude Sonnet / Opus', '200k ctx · 推理档位可调', true],
-          ['DeepSeek · Reasoner / Flash', '128k ctx · 低延迟流式', true],
-          ['配置写入安全', 'preserve_order + .bak 原子落盘', false],
+          ['Claude / GPT / DeepSeek', '任意主流模型随心切换', true],
+          ['支持已有订阅账号登录', '不用额外重复买额度', true],
+          ['推理强度一滑即调', '速度与深度自由平衡', false],
         ],
       },
       skills: {
-        head: '⌘, · SETTINGS / SKILLS & PROMPTS',
-        pill: '@ 一键触发',
-        title: '可视化管理技能（Skills）与提示词模板',
-        desc: '在设置中心直接新建、编辑或启用项目/全局技能与复用提示词，对话输入框打 @ 或 / 即可秒级检索并挂载。',
+        head: '⌘, · 技能与提示词',
+        pill: '复用经验',
+        title: '把你的工作流存成技能，一键复用',
+        desc: '常用代码审查、发版检查或固定提示词，在界面里直接新建和编辑；对话时打一个 @ 就能随时叫出来。',
         rows: [
-          ['~/.piazza/agent/skills/', '全局与仓库技能可视化编排', true],
-          ['提示词模板库', '@ 提及直接展开变量模板', false],
-          ['长期记忆维护', '偏好 / 决策 / 避坑 / 流程 四类审阅', true],
+          ['可视化管理技能库', '不用翻文件夹手改文本', true],
+          ['常用提示词模板', '少打重复废话，效率翻倍', false],
+          ['随时查看和编辑记忆', 'AI 记住了什么你全看得到', true],
         ],
       },
       mcp: {
-        head: '⌘, · SETTINGS / MCP & EXTENSIONS',
-        pill: '内置扩展生态',
-        title: 'MCP Server 与 Pi 扩展包图形化启停',
-        desc: '无需手敲嵌套 JSON：可视化配置 stdio/HTTP MCP 工具源、安装管理扩展包（内置 task-plan 与 ask-user-question 互动问答卡）。',
+        head: '⌘, · MCP 与扩展',
+        pill: '点选启停',
+        title: '接入外部工具和扩展，不再手改配置报错',
+        desc: '连接数据库、文档、浏览器或自定义工具，全程在设置页面里点选添加和开关，还支持互动式选择卡片让 AI 遇到歧义时先问你。',
         rows: [
-          ['MCP Server 管理', '状态检测 · 环境变量隔离', true],
-          ['扩展互动问答卡', 'ctx.ui.select() 原生弹窗选答', true],
-          ['Cua Driver 集成', '一键开关电脑操控与视觉光标', false],
+          ['可视化添加 MCP 工具', '连接状态一眼可见', true],
+          ['互动选择卡片', '拿不准的方案直接弹窗让你选', true],
+          ['一键开关桌面实操', '需要时才让 AI 控制键鼠', false],
         ],
       },
       agents: {
-        head: '⌘, · SETTINGS / AGENTS.MD & APPEARANCE',
-        pill: '10 套主题预设',
-        title: 'AGENTS.md 全局规范编辑器 + 护眼主题系统',
-        desc: '内置 Markdown 编辑器直接维护全局 AGENTS.md 工程规范；10 套经典主题预设、自定义强调色与三档字号（紧凑 / 默认 / 大号）实时预览。',
+        head: '⌘, · 规则与外观',
+        pill: '10 套主题',
+        title: '立好项目规矩，换套顺眼的护眼皮肤',
+        desc: '直接写下「中文回复、改完必跑测试、不要随便动老接口」等规矩，AI 每次都照办；内置 10 套经典配色与三档字号。',
         rows: [
-          ['~/.piazza/agent/AGENTS.md', '可视化编辑 · 跨项目生效', true],
-          ['10 套护眼主题 + 自定义强调色', '浅色 / 深色 / 跟随系统', true],
-          ['上下文自动压缩 & 重试策略', '可选影子 RSI 编码经验观察', false],
+          ['可视化编辑项目规范', '一次定好规矩，长期有效', true],
+          ['10 套护眼主题 + 自定义色', '白天浅色、夜晚深色自动随心', true],
+          ['上下文自动压缩', '超长对话也能一直聊下去', false],
         ],
       },
     };

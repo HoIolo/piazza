@@ -260,7 +260,9 @@ function updateSmartOSButtons(rel) {
   const macSizeEl = document.getElementById('dl-mac-size');
   const winSizeEl = document.getElementById('dl-win-size');
 
-  if (heroPill) heroPill.textContent = `${rel.tag} · Native Rust + CPUI · macOS Universal & Windows`;
+  if (heroPill) heroPill.textContent = currentLang === 'en'
+    ? `${rel.tag} · Native Desktop for macOS & Windows · Open Source`
+    : `${rel.tag} · macOS & Windows 原生桌面版 · 开源免费`;
   if (pVer) pVer.textContent = rel.tag;
   if (macBtn) macBtn.href = rel.macUrl;
   if (winBtn) winBtn.href = rel.winUrl;
@@ -331,18 +333,18 @@ function jump(sel) {
 function getCommands() {
   const cmds = [
     { label: `切换氛围（当前：${siteTheme === 'light' ? '晨光广场' : '星夜广场'}）`, sub: 'Dawn / Night', run: () => setSiteTheme(siteTheme === 'light' ? 'dark' : 'light') },
-    { label: '并行剧场：立即派发 3 条隔离 git worktree', sub: 'Multiplexer', run: () => { jump('#theater'); mux.dispatch('auth', false); } },
-    { label: '交互预览：运行「重构 JWT 中间件」流式对话', sub: 'Workbench', run: () => { jump('#playground'); sim.renderScenario('refactor'); } },
-    { label: '交互预览：切换至 Super Agent 任务台', sub: 'Super Agent', run: () => { jump('#playground'); sim.switchMode('agent'); } },
-    { label: '全景功能：探索五合一工作区（wry 原生浏览器 / 侧聊 / PTY）', sub: 'Workspace', run: () => { jump('#gallery'); gallery.selectPlate('workspace'); requestAnimationFrame(syncAllPills); } },
-    { label: '全景功能：查看长期记忆 Dream 与 14 日 Token 透视', sub: 'Telemetry', run: () => { jump('#gallery'); gallery.selectPlate('usage'); requestAnimationFrame(syncAllPills); } },
-    { label: '全景功能：查看 Cua Driver 桌面操控实况', sub: 'Computer Use', run: () => { jump('#gallery'); gallery.selectPlate('cua'); requestAnimationFrame(syncAllPills); } },
-    { label: '全景功能：体验可视化配置中心（模型 / MCP / Skills / AGENTS.md）', sub: 'Settings', run: () => { jump('#gallery'); gallery.selectPlate('settings'); requestAnimationFrame(syncAllPills); } },
-    { label: '全景功能：浏览 ~/.piazza/agent 本地目录与 Pi CLI 互通', sub: 'Pi JSONL', run: () => { jump('#gallery'); gallery.selectPlate('local'); requestAnimationFrame(syncAllPills); } },
-    { label: '三分钟上手：零外部依赖极速开工路径', sub: 'Quickstart', run: () => jump('#quickstart') },
+    { label: '多任务并行：体验一句话同时派发 3 条任务', sub: 'Parallel', run: () => { jump('#theater'); mux.dispatch('auth', false); } },
+    { label: '体验界面：运行实时对话与逐行审阅', sub: 'Workbench', run: () => { jump('#playground'); sim.renderScenario('refactor'); } },
+    { label: '体验界面：切入多任务编排控制台', sub: 'Super Agent', run: () => { jump('#playground'); sim.switchMode('agent'); } },
+    { label: '核心能力：全能工作区（内置浏览器 / 侧聊 / 真终端）', sub: 'Workspace', run: () => { jump('#gallery'); gallery.selectPlate('workspace'); requestAnimationFrame(syncAllPills); } },
+    { label: '核心能力：懂你的记忆与 14 日花费透视', sub: 'Memory', run: () => { jump('#gallery'); gallery.selectPlate('usage'); requestAnimationFrame(syncAllPills); } },
+    { label: '核心能力：帮你操作电脑实时画中画', sub: 'Screen Control', run: () => { jump('#gallery'); gallery.selectPlate('cua'); requestAnimationFrame(syncAllPills); } },
+    { label: '核心能力：自由接模型、技能与 MCP 扩展', sub: 'Models', run: () => { jump('#gallery'); gallery.selectPlate('settings'); requestAnimationFrame(syncAllPills); } },
+    { label: '核心能力：数据全存本地，明文透明可带走', sub: 'Local Data', run: () => { jump('#gallery'); gallery.selectPlate('local'); requestAnimationFrame(syncAllPills); } },
+    { label: '快速开始：三分钟上手指南', sub: 'Quickstart', run: () => jump('#quickstart') },
     { label: '切换页面语言（中文 / English）', sub: currentLang.toUpperCase(), run: () => toggleLanguage() },
-    { label: `下载 macOS Universal DMG (${latestReleaseData.tag})`, sub: 'Download', run: () => { window.location.href = latestReleaseData.macUrl; } },
-    { label: `下载 Windows x64 ZIP (${latestReleaseData.tag})`, sub: 'Download', run: () => { window.location.href = latestReleaseData.winUrl; } },
+    { label: `下载 macOS 安装包 (${latestReleaseData.tag})`, sub: 'Download', run: () => { window.location.href = latestReleaseData.macUrl; } },
+    { label: `下载 Windows 绿色版 (${latestReleaseData.tag})`, sub: 'Download', run: () => { window.location.href = latestReleaseData.winUrl; } },
   ];
   for (const t of PIAZZA_THEMES) {
     cmds.push({

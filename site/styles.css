@@ -1709,17 +1709,16 @@ html[data-site-theme="dark"] .hero-img-night { opacity: 1; }
 .sm-bar i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #5ef2ba, #9cc2ff); transition: width 0.5s var(--ease), background 0.3s ease; }
 .sculpt-metrics.electron .sm-bar i { background: linear-gradient(90deg, #f59e0b, #ef4444); }
 
-/* Real Runtime & Protocol Architecture Pipeline (inside Chapter 3) */
-.arch-pipeline {
-  margin-top: 24px;
+/* 3 Simple Human Pillars (inside Chapter 3) */
+.native-pillars {
+  margin-top: 22px;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr);
-  gap: 12px;
-  align-items: center;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
   text-align: left;
 }
 .arch-node {
-  padding: 20px 20px;
+  padding: 20px 22px;
   border-radius: 18px;
   background: rgba(6, 14, 44, 0.62);
   border: 1px solid rgba(180, 210, 255, 0.2);
@@ -1728,12 +1727,8 @@ html[data-site-theme="dark"] .hero-img-night { opacity: 1; }
   height: 100%;
 }
 .an-kicker { display: block; font-family: var(--font-mono); font-size: 10.5px; font-weight: 600; color: #5ef2ba; letter-spacing: 0.08em; margin-bottom: 6px; }
-.arch-node strong { display: block; font-size: 15.5px; font-weight: 650; color: #ffffff; margin-bottom: 6px; }
-.arch-node p { margin: 0; font-size: 12.8px; line-height: 1.62; color: rgba(236, 240, 252, 0.8); }
-.arch-node code { font-size: 11px; padding: 1px 5px; border-radius: 4px; background: rgba(255, 255, 255, 0.12); color: #ffffff; }
-.arch-link { display: flex; flex-direction: column; align-items: center; gap: 3px; text-align: center; padding: 0 2px; }
-.arch-link span { font-family: var(--font-mono); font-size: 10px; color: #9ec0ff; white-space: nowrap; }
-.arch-link i { font-style: normal; font-size: 18px; color: #5ef2ba; line-height: 1; }
+.arch-node strong { display: block; font-size: 16px; font-weight: 650; color: #ffffff; margin-bottom: 6px; }
+.arch-node p { margin: 0; font-size: 13px; line-height: 1.65; color: rgba(236, 240, 252, 0.82); }
 
 /* ==========================================================================
    CHAPTER 4: FINE-ART COMPANION PORTRAIT GALLERY
@@ -1967,8 +1962,7 @@ html[data-site-theme="dark"] .hero-img-night { opacity: 1; }
   .app-shell { grid-template-columns: 196px minmax(0, 1fr); }
   .app-deck { grid-template-columns: minmax(0, 1fr) 292px; }
   .gal-split, .companion-grid { grid-template-columns: 1fr; }
-  .mux-lanes, .arch-pipeline { grid-template-columns: 1fr; }
-  .arch-link { flex-direction: row; justify-content: center; padding: 4px 0; }
+  .mux-lanes, .native-pillars { grid-template-columns: 1fr; }
   .mux-lane { border-right: none; border-bottom: 1px solid rgba(180, 206, 255, 0.1); }
   .mux-lane:last-child { border-bottom: none; }
   .sculpt-metrics, .sa-pillars, .qs-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
