@@ -1,13 +1,13 @@
 name: Release
 
-# 打 tag 即出包：v0.3.0 → 版本号取自 tag，产物直接进同名 Release
+# 打 tag 即出包：v0.4.0 → 版本号取自 tag，产物直接进同名 Release
 on:
   push:
     tags: ['v*']
   workflow_dispatch:
     inputs:
       tag:
-        description: '要发布的 tag（需已存在或由本次创建，形如 v0.3.0）'
+        description: '要发布的 tag（需已存在或由本次创建，形如 v0.4.0）'
         required: true
 
 permissions:

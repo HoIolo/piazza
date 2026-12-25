@@ -1,7 +1,7 @@
 {
   "name": "piazza",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.4.0",
   "type": "module",
   "description": "基于 pi coding agent 的原生桌面 GUI（Rust + CPUI）",
   "scripts": {
