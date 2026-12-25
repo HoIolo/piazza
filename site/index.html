@@ -33,10 +33,10 @@
 
       <nav class="header-nav" aria-label="Primary Navigation">
         <a href="#playground" data-i18n="nav.demo">交互预览</a>
-        <a href="#theater" data-i18n="nav.mux">并行剧场</a>
-        <a href="#gallery" data-i18n="nav.craft">原生能力</a>
-        <a href="#speed" data-i18n="nav.speed">性能</a>
-        <a href="#download" data-i18n="nav.dl">下载</a>
+        <a href="#theater" data-i18n="nav.mux">并行编排</a>
+        <a href="#gallery" data-i18n="nav.craft">全景功能</a>
+        <a href="#speed" data-i18n="nav.speed">架构性能</a>
+        <a href="#quickstart" data-i18n="nav.start">快速上手</a>
       </nav>
 
       <div class="header-right">
@@ -259,6 +259,11 @@
                         </div>
                       </div>
 
+                      <!-- Authentic Left Conversation Timeline Ruler -->
+                      <div class="chat-ruler" aria-hidden="true" title="会话刻度尺：悬停预览每轮摘要，点击瞬时跳转">
+                        <span></span><span></span><span class="active"></span><span></span><span></span><span></span><span></span>
+                      </div>
+
                       <div class="chat-stream" id="sim-chat-scroll"></div>
 
                       <div class="sim-composer-area">
@@ -328,13 +333,15 @@
                     </div>
                   </div>
 
-                  <!-- Right Inspector Rounded Surface Card -->
+                  <!-- Right Inspector Rounded Surface Card (Authentic 5-in-1 + Cua Preview) -->
                   <aside class="app-ws">
                     <div class="ws-tabs" role="tablist">
                       <button class="ws-tab active" data-ws="diff" type="button" role="tab">审阅</button>
                       <button class="ws-tab" data-ws="files" type="button" role="tab">文件</button>
+                      <button class="ws-tab" data-ws="browser" type="button" role="tab">浏览器</button>
+                      <button class="ws-tab" data-ws="side" type="button" role="tab">侧聊</button>
                       <button class="ws-tab" data-ws="term" type="button" role="tab">终端</button>
-                      <button class="ws-tab" data-ws="cua" type="button" role="tab">桌面预览</button>
+                      <button class="ws-tab" data-ws="cua" type="button" role="tab">预览</button>
                     </div>
 
                     <div class="ws-pane active" data-ws-pane="diff">
@@ -368,6 +375,36 @@
                         </div>
                       </div>
                       <div class="ws-tree" id="sim-file-tree"></div>
+                    </div>
+
+                    <div class="ws-pane" data-ws-pane="browser">
+                      <div class="ws-mini-browser">
+                        <div class="ws-mb-url">
+                          <span class="ws-mb-dot"></span>
+                          <span>https://localhost:4173/</span>
+                          <em>wry 原生内核</em>
+                        </div>
+                        <div class="ws-mb-body">
+                          <div class="ws-mb-mock">
+                            <div class="ws-mb-mbar"><span></span><span></span><span></span></div>
+                            <div class="ws-mb-mline w70"></div>
+                            <div class="ws-mb-mline w45"></div>
+                            <div class="ws-mb-mgrid"><div></div><div></div></div>
+                          </div>
+                          <div class="ws-mb-badge">WKWebView / WebView2</div>
+                          <strong>绕开 frame-ancestors 限制</strong>
+                          <p>通过 Rust <code>wry</code> 挂载原生子浏览器，同屏预览本地开发服、OAuth 登录页与任意文档站点，无需来回切窗。</p>
+                          <div class="ws-mb-chips"><span>实时热重载</span><span>独立 Cookie</span><span>零 iframe 拦截</span></div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="ws-pane" data-ws-pane="side">
+                      <div class="ws-side-chat">
+                        <div class="ws-sc-note">独立临时会话 · 不污染左侧主对话上下文</div>
+                        <div class="ws-sc-q">EdDSA 和 RS256 在令牌轮换上有什么性能差异？</div>
+                        <div class="ws-sc-a">Ed25519 验签耗时仅 ~0.04ms（比 RS256 快约 6 倍），公钥仅 32 字节，非常适合高频网关中间件鉴权。</div>
+                      </div>
                     </div>
 
                     <div class="ws-pane" data-ws-pane="term">
@@ -482,41 +519,72 @@
             </div>
           </div>
         </div>
+
+        <!-- 4-Pillar Deep Engineering Architecture of Super Agent -->
+        <div class="sa-pillars reveal">
+          <div class="sa-pillar sheen-surface">
+            <span class="sp-tag">01 · MANDATE 授权契约</span>
+            <h3>不可变权限边界与三档策略</h3>
+            <p>支持「全手动审批 / 平衡自治 / 信任本地验证」三档策略；每条工单签发不可变 <code>Mandate</code>，锁定路径边界、<code>run_check</code> 白名单、步数预算与 <code>can_publish = false</code>。</p>
+          </div>
+          <div class="sa-pillar sheen-surface">
+            <span class="sp-tag">02 · ISOLATED WORKTREE</span>
+            <h3>双策略隔离与 3-Way 合并预检</h3>
+            <p>干净 Git 仓库秒建轻量 <code>git worktree --detach</code>，脏工作区自动回退快照副本，多个写码任务真并行零踩踏；验收前自动预检补丁冲突，支持一键合入或新建 <code>piazza/ticket-&lt;id&gt;</code> 分支。</p>
+          </div>
+          <div class="sa-pillar sheen-surface">
+            <span class="sp-tag">03 · SQLITE v6 + OUTBOX</span>
+            <h3>单宿主独占持久化与断电续跑</h3>
+            <p>通过 <code>host.lock</code> 与 <code>tasks.sqlite3</code> 完整持久化工单、尝试与事件流；Outbox 在事务内落盘并幂等执行记忆沉淀与外发通知，异常关闭重启后自动续接。</p>
+          </div>
+          <div class="sa-pillar sheen-surface">
+            <span class="sp-tag">04 · WATCHDOG + INBOX</span>
+            <h3>独立看门狗与注意力收件箱</h3>
+            <p>独立 Watchdog 定时巡检超预算、重复报错与停滞工单并自动纠偏；顶栏全局状态胶囊置顶「待回答 / 看门狗告警 / 待审批 / 待验收」，所有决策一眼直达。</p>
+          </div>
+        </div>
       </div>
     </section>
 
-    <!-- ==================== CHAPTER 2: MUSEUM GALLERY SHOWCASE ==================== -->
+    <!-- ==================== CHAPTER 2: 6-PLATE INTERACTIVE CAPABILITY GALLERY ==================== -->
     <section class="gallery-section" id="gallery">
       <div class="container">
         <div class="centered-head reveal">
-          <span class="kicker-cobalt">CRAFTED FOR REAL DEVELOPERS</span>
-          <h2 class="section-h2" data-i18n="gal.h2">每一处细节，都为手感而生</h2>
+          <span class="kicker-cobalt">COMPLETE FEATURE SYSTEM · CRAFTED FOR REAL DEVELOPERS</span>
+          <h2 class="section-h2" data-i18n="gal.h2">不止会聊代码，整套开发闭环都在手边</h2>
           <p class="section-lead" data-i18n="gal.lead">
-            把审阅 Diff、Token 消耗透视、Cua 桌面实况与本地透明配置，融进同一套克制而趁手的原生界面。
+            从实时 Steer 引导、五合一原生工作区、四类长期记忆与 Token 透视，到 Cua 桌面实操、全图形化设置中心与本地 Pi JSONL 互通——每一项都为真实高频编码打磨。
           </p>
 
-          <!-- Sculpted Gallery Pill Switcher with Morphing Pill -->
+          <!-- Sculpted 6-Tab Gallery Pill Switcher with Morphing Pill -->
           <div class="gal-switcher" id="gal-switcher" role="tablist">
             <span class="morph-pill" aria-hidden="true"></span>
-            <button class="gal-tab active" data-plate="diff" type="button" role="tab" aria-selected="true" data-i18n="gal.t1">Diff 审阅</button>
-            <button class="gal-tab" data-plate="usage" type="button" role="tab" aria-selected="false" data-i18n="gal.t2">Token 透视</button>
+            <button class="gal-tab active" data-plate="diff" type="button" role="tab" aria-selected="true" data-i18n="gal.t1">对话与操控</button>
+            <button class="gal-tab" data-plate="workspace" type="button" role="tab" aria-selected="false" data-i18n="gal.t5">五合一工作区</button>
+            <button class="gal-tab" data-plate="usage" type="button" role="tab" aria-selected="false" data-i18n="gal.t2">记忆与 Token</button>
             <button class="gal-tab" data-plate="cua" type="button" role="tab" aria-selected="false" data-i18n="gal.t3">桌面实操 Cua</button>
-            <button class="gal-tab" data-plate="local" type="button" role="tab" aria-selected="false" data-i18n="gal.t4">本地目录 JSONL</button>
+            <button class="gal-tab" data-plate="settings" type="button" role="tab" aria-selected="false" data-i18n="gal.t6">可视化配置</button>
+            <button class="gal-tab" data-plate="local" type="button" role="tab" aria-selected="false" data-i18n="gal.t4">本地与 Pi 互通</button>
           </div>
         </div>
 
         <div class="gallery-frame sheen-surface reveal">
-          <!-- PLATE 1: DIFF REVIEW -->
+          <!-- PLATE 1: STREAMING CONVERSATION & TURN REVIEW -->
           <div class="gal-panel active" data-spec-panel="diff">
             <div class="gal-split">
               <div class="gal-story">
-                <span class="story-num">01 / TURN REVIEW</span>
-                <h3>一轮改动，自动聚合成可审阅卡片</h3>
-                <p>复杂多轮工具调用自动折叠为「耗时 Ns」，所有修改的文件汇聚成清晰 Diff 卡片。支持逐文件审查、在右侧工作区展开上下文，或一键安全撤销。</p>
+                <span class="story-num">01 / STREAMING CONVERSATION &amp; CONTROL</span>
+                <h3>一轮改动自动聚合，运行中随时引导不打断</h3>
+                <p>多轮工具调用与思考默认折叠为「耗时 Ns」，所有编辑汇聚成可审阅 Diff 卡片；支持运行中直接输入 <strong>Steer 纠偏</strong>、<code>⌘Enter</code> 排队、<code>Esc ×2</code> 防误停，以及左侧<strong>会话刻度尺</strong>快速回跳任意回合。</p>
+                <div class="story-checklist">
+                  <div><strong>@ 全域提及</strong><span>一键检索项目文件、技能、提示词模板与历史会话，支持拖拽与粘贴图片附件</span></div>
+                  <div><strong>扩展问答卡 &amp; 折叠灯箱</strong><span>扩展调用 <code>ctx.ui.select()</code> 自动弹交互选择卡；查看图像默认折叠不刷屏，点击放大</span></div>
+                </div>
                 <div class="story-pills">
                   <span>实时 Steer 引导</span>
                   <span>⌘Enter 排队</span>
                   <span>Esc ×2 防误停</span>
+                  <span>会话刻度尺</span>
                 </div>
               </div>
               <div class="gal-stage dark-card">
@@ -537,13 +605,32 @@
             </div>
           </div>
 
-          <!-- PLATE 2: INTERACTIVE 14-DAY TOKEN USAGE CHART -->
+          <!-- PLATE 2: 5-IN-1 NATIVE RIGHT WORKSPACE + BOTTOM PTY -->
+          <div class="gal-panel" data-spec-panel="workspace">
+            <div class="gal-split">
+              <div class="gal-story">
+                <span class="story-num">02 / FIVE-IN-ONE WORKSPACE &amp; DUAL PTY</span>
+                <h3>五个原生工作区标签 + 底部独立多标签终端</h3>
+                <p>不再在 IDE、浏览器、终端与聊天窗之间反复切屏。<code>⌘\</code> 随时唤出右侧五合一工作区，<code>⌘T</code> 独立呼出底部 PTY 终端，所有面板均由 Rust + CPUI 同进程零延迟驱动。</p>
+                <div class="ws-showcase-tabs" id="ws-showcase-tabs">
+                  <button type="button" class="wss-btn active" data-wss="review">审阅 Diff</button>
+                  <button type="button" class="wss-btn" data-wss="tree">树状文件</button>
+                  <button type="button" class="wss-btn" data-wss="wry">wry 原生浏览器</button>
+                  <button type="button" class="wss-btn" data-wss="sidechat">侧边独立聊天</button>
+                  <button type="button" class="wss-btn" data-wss="pty">双 PTY 终端</button>
+                </div>
+              </div>
+              <div class="gal-stage dark-card wss-preview-stage" id="wss-preview-stage"></div>
+            </div>
+          </div>
+
+          <!-- PLATE 3: MEMORY, DREAM, DEDUP READ & 14-DAY TOKEN TELEMETRY -->
           <div class="gal-panel" data-spec-panel="usage">
             <div class="gal-split">
               <div class="gal-story">
-                <span class="story-num">02 / TOKEN TELEMETRY</span>
-                <h3>每日 Token 消耗与缓存命中一目了然</h3>
-                <p>全量聚合主对话、Super Agent 工单与后台记忆任务。悬浮任意日期柱条，即可实时读出输入、输出、缓存读取比例与估算成本。</p>
+                <span class="story-num">03 / MEMORY, DREAM &amp; TOKEN TELEMETRY</span>
+                <h3>越用越懂你的长期记忆，每一分 Token 都透明</h3>
+                <p>后台按<strong>偏好 / 决策 / 避坑 / 流程</strong>四类自动提炼长期记忆，并通过 <strong>Dream</strong> 定期合并去重过时条目；同批并发只读与相邻续读自动去重省去重复前缀，省 Token 而不减能力（另内置可选影子编码经验 RSI 观察）。</p>
                 <div class="usage-readout" id="usage-readout"></div>
               </div>
               <div class="gal-stage usage-card">
@@ -562,16 +649,16 @@
             </div>
           </div>
 
-          <!-- PLATE 3: CUA DRIVER LIVE STUDIO -->
+          <!-- PLATE 4: CUA DRIVER LIVE STUDIO -->
           <div class="gal-panel" data-spec-panel="cua">
             <div class="gal-split">
               <div class="gal-story">
-                <span class="story-num">03 / CUA COMPUTER USE</span>
+                <span class="story-num">04 / CUA COMPUTER USE</span>
                 <h3>操作外部桌面，角落画中画实时可见</h3>
-                <p>随包内置 Cua Driver，支持 macOS ScreenCaptureKit JPEG 帧与 Windows 原生叠层。Agent 点击或输入任何外部应用时，桌面浮窗全程直播，随时双击 Esc 接管控制权。</p>
+                <p>随包内置 Cua Driver，支持 macOS <strong>ScreenCaptureKit</strong> JPEG 帧与 Windows 原生叠加层。Agent 点击或输入任何外部应用时，桌面浮窗全程直播受控画面，随时双击 <code>Esc</code> 即时接管控制权。</p>
                 <div class="cua-mini-log">
-                  <div><span>[stream]</span> ScreenCaptureKit · JPEG 60fps</div>
-                  <div><span>[guard]</span> Esc ×2 即时中止 · 窗口焦点可一键唤起</div>
+                  <div><span>[stream]</span> ScreenCaptureKit · JPEG 60fps · macOS &amp; Windows</div>
+                  <div><span>[guard]</span> Esc ×2 即时中止 · 窗口焦点可一键唤起接管</div>
                 </div>
               </div>
               <div class="gal-stage dark-card cua-pad">
@@ -580,13 +667,31 @@
             </div>
           </div>
 
-          <!-- PLATE 4: ~/.piazza/agent LOCAL INSPECTOR -->
+          <!-- PLATE 5: VISUAL SETTINGS & EXTENSIONS HUB -->
+          <div class="gal-panel" data-spec-panel="settings">
+            <div class="gal-split">
+              <div class="gal-story">
+                <span class="story-num">05 / VISUAL CONFIGURATION &amp; ECOSYSTEM</span>
+                <h3>告别手改报错 JSON，全部能力图形化管理</h3>
+                <p>从多供应商模型与订阅账号 OAuth 登录，到技能（Skills）、提示词模板、MCP Server、扩展包与 <code>AGENTS.md</code> 全局规范——一切在原生设置中心里可视化增删改，写入前自动 <code>.bak</code> 备份并保留你的手写字段顺序。</p>
+                <div class="set-showcase-tabs" id="set-showcase-tabs">
+                  <button type="button" class="sets-btn active" data-sets="models">模型与订阅授权</button>
+                  <button type="button" class="sets-btn" data-sets="skills">技能与模板</button>
+                  <button type="button" class="sets-btn" data-sets="mcp">MCP 与扩展包</button>
+                  <button type="button" class="sets-btn" data-sets="agents">AGENTS.md &amp; 外观</button>
+                </div>
+              </div>
+              <div class="gal-stage dark-card sets-preview-stage" id="sets-preview-stage"></div>
+            </div>
+          </div>
+
+          <!-- PLATE 6: ~/.piazza/agent LOCAL INSPECTOR & PI CLI INTEROP -->
           <div class="gal-panel" data-spec-panel="local">
             <div class="gal-split">
               <div class="gal-story">
-                <span class="story-num">04 / LOCAL &amp; PI JSONL</span>
-                <h3>100% 本地透明，与 pi CLI 无缝互通</h3>
-                <p>所有配置、会话、长期记忆与技能都存放在 <code>~/.piazza/agent</code>，写入前自动备份 <code>.bak</code> 且严格保留手写键顺序；切回终端只需一条环境变量即可接续同一会话。</p>
+                <span class="story-num">06 / LOCAL TRANSPARENCY &amp; PI JSONL</span>
+                <h3>100% 本地透明，与 pi CLI 无缝互通且互不干扰</h3>
+                <p>所有配置、会话、记忆与技能独立存放于 <code>~/.piazza/agent</code>（与 <code>~/.pi/agent</code> 完全隔离），支持 <code>PIAZZA_DATA_DIR</code> 多套环境并行；会话采用原生 Pi JSONL，切回终端一条环境变量即可无缝续聊。</p>
                 <div class="local-files" id="local-files">
                   <button type="button" class="lf-btn active" data-lf="models">models.json</button>
                   <button type="button" class="lf-btn" data-lf="settings">settings.json</button>
@@ -604,18 +709,18 @@
       </div>
     </section>
 
-    <!-- ==================== CHAPTER 3: VELVET SAPPHIRE WEBGL2 CAUSTICS PERFORMANCE STAGE ==================== -->
+    <!-- ==================== CHAPTER 3: VELVET SAPPHIRE WEBGL2 CAUSTICS + ARCHITECTURE ==================== -->
     <section class="caustics-band" id="speed">
       <canvas id="caustics-shader" class="caustics-shader" aria-hidden="true"></canvas>
       <div class="caustics-vignette" aria-hidden="true"></div>
 
       <div class="container caustics-inner reveal">
-        <span class="kicker-mint">RUST + CPUI · ZERO ELECTRON OVERHEAD</span>
+        <span class="kicker-mint">RUST + CPUI · BUNDLED DUAL RUNTIME ARCHITECTURE</span>
         <h2 class="caustics-h2" data-i18n="spd.h2">
           速度不是参数，<em class="serif-accent">是呼吸感。</em>
         </h2>
         <p class="caustics-lead" data-i18n="spd.lead">
-          不用 Chromium 渲染一整个浏览器来画聊天框。CPUI 直接在原生窗口中逐帧绘制，开十个后台会话依然安静清凉。
+          不用 Chromium 渲染一整个浏览器来画聊天框。单原生进程直绘界面并调度内置 Pi SDK 与 Cua Driver，开十个后台会话依然安静清凉。
         </p>
 
         <!-- Interactive Live Mode Contrast Toggle with Morphing Pill -->
@@ -647,41 +752,110 @@
             <div class="sm-bar"><i id="b-proc" style="width: 4%"></i></div>
           </div>
         </div>
+
+        <!-- Real Runtime & Protocol Pipeline (from docs/architecture.md) -->
+        <div class="arch-pipeline">
+          <div class="arch-node">
+            <span class="an-kicker">HOST · src-native/</span>
+            <strong>Rust + CPUI 原生桌面壳层</strong>
+            <p>直绘三栏 UI、管理多会话 Worker 池、真实 PTY、<code>wry</code> 浏览器与 SQLite v6 编排状态机</p>
+          </div>
+          <div class="arch-link">
+            <span>JSONL over stdio</span>
+            <i>⇄</i>
+          </div>
+          <div class="arch-node">
+            <span class="an-kicker">ENGINE · pi-runtime/</span>
+            <strong>内置 Node.js 22 + Pi SDK 1.6</strong>
+            <p>非 fork，100% 沿用上游 Pi Agent Loop、工具链与会话格式，内置记忆 Dream 与只读去重</p>
+          </div>
+          <div class="arch-link">
+            <span>127.0.0.1 Telemetry IPC</span>
+            <i>⇄</i>
+          </div>
+          <div class="arch-node">
+            <span class="an-kicker">CUA · ocu-runtime/</span>
+            <strong>内置 Cua Driver + 预览助手</strong>
+            <p>macOS Swift ScreenCaptureKit 与 Windows 原生叠层，实现跨应用视觉实操与即时接管</p>
+          </div>
+        </div>
       </div>
     </section>
 
-    <!-- ==================== CHAPTER 4: FINE-ART COMPANION PORTRAIT & SOUL ==================== -->
-    <section class="companion-section">
+    <!-- ==================== CHAPTER 4: COMPANION PORTRAIT, CRAFT & 3-MINUTE QUICKSTART ==================== -->
+    <section class="companion-section" id="craft">
       <div class="container companion-grid reveal">
         <figure class="art-portrait-frame">
           <img src="assets/art-companion.jpg" alt="Piazza 红熊猫工匠在阳光工作室与棱镜晶体旁陪伴编码" class="art-portrait-img" width="1152" height="864" loading="lazy" />
         </figure>
 
         <div class="companion-copy">
-          <span class="kicker-cobalt">DESIGNED WITH WARMTH</span>
+          <span class="kicker-cobalt">DESIGNED FOR MACOS &amp; WINDOWS</span>
           <h2 class="section-h2" data-i18n="comp.h2">冷峻的工程内核，<br />有温度的桌面伙伴。</h2>
           <p class="section-lead" data-i18n="comp.lead">
-            每天陪你写十小时代码的工具，不该冰冷刺眼。从 10 套护眼主题到会眨眼敲键盘的红熊猫桌宠，每一处交互都有呼吸与克制。
+            每天陪你写十小时代码的工具，不该冰冷刺眼。从 10 套护眼主题、丝滑物理过渡到会眨眼敲键盘的红熊猫桌宠，macOS 与 Windows 各自原生贴合系统直觉。
           </p>
 
           <div class="soul-list">
             <div class="soul-row">
-              <strong>五合一右侧工作区 + 底部 PTY</strong>
-              <span>审阅 Diff、树状文件、原生 wry 子浏览器（WKWebView / WebView2）、侧边聊天与真实终端同屏协作。</span>
+              <strong>macOS 原生透明红绿灯 &amp; TCC 签名连续性</strong>
+              <span>支持 macOS 13+ Apple Silicon &amp; Intel 通用包；自动复用钥匙串签名，更新应用不反复弹窗索要文件夹与录屏权限。</span>
             </div>
             <div class="soul-row">
-              <strong>四类长期记忆自动沉淀</strong>
-              <span>按「偏好 / 决策 / 避坑 / 流程」后台提炼并定期合并去重，越用越懂你的仓库习惯。</span>
+              <strong>Windows DirectWrite 清晰字体 + Git Bash / WSL</strong>
+              <span>解压即跑 <code>piazza.exe</code>，支持 WebView2 原生预览与自由切换 Git Bash / WSL 终端，自带自定义原生标题栏拖拽与贴边缩放。</span>
             </div>
             <div class="soul-row">
-              <strong>可视化技能、MCP 与 AGENTS.md</strong>
-              <span>不用手写易错 JSON，模型供应商、推理档位、扩展包与权限策略全图形化管理。</span>
+              <strong>非破坏性配置写入 + 多环境隔离</strong>
+              <span><code>config.rs</code> 使用 <code>preserve_order</code> 合并并先写 <code>.bak</code> 备份，不破坏手写键顺序；<code>PIAZZA_DATA_DIR</code> 支持多配置并行。</span>
             </div>
             <div class="soul-row">
-              <strong>200+ 单元与离屏像素回归</strong>
-              <span>每个动效、字体对齐与窗口拖拽边界都由 CPUI Offscreen 自动化校验，零警告发布。</span>
+              <strong>200+ 单元与 CPUI 离屏像素回归测试</strong>
+              <span>所有折叠动效、字体对齐、长对话虚拟滚窗与窗口拖拽边界均经过自动化离屏像素回归验证，零警告构建发布。</span>
             </div>
           </div>
+        </div>
+      </div>
+
+      <!-- 3-Minute Quickstart Journey (from README.md) -->
+      <div class="container quickstart-wrap reveal" id="quickstart">
+        <div class="qs-head">
+          <div>
+            <span class="kicker-cobalt">ZERO EXTERNAL SETUP · 3-MINUTE QUICKSTART</span>
+            <h2 class="section-h2" data-i18n="qs.h2">三分钟上手，装完双击即刻开工</h2>
+          </div>
+          <p class="qs-note">安装包已内置固定版本的 Node.js 22、Pi SDK 1.6.0 与 Cua Driver——无需配置本机环境。</p>
+        </div>
+
+        <div class="qs-steps">
+          <div class="qs-card sheen-surface">
+            <span class="qs-num">01</span>
+            <strong><kbd>⌘O</kbd> 选择项目目录</strong>
+            <p>会话按真实项目 <code>cwd</code> 自动归组，侧栏支持拖拽排序、双击重命名，并可一键调用本机已装 IDE 打开。</p>
+          </div>
+          <div class="qs-card sheen-surface">
+            <span class="qs-num">02</span>
+            <strong>图形化配模型或授权登录</strong>
+            <p>打开「设置 → 模型」添加任意 Provider、上下文窗口与推理强度；订阅账号可直接走 OAuth 授权登录。</p>
+          </div>
+          <div class="qs-card sheen-surface">
+            <span class="qs-num">03</span>
+            <strong>用 <code>@</code> 提及发出第一句话</strong>
+            <p>输入 <code>@</code> 即时挂入文件、技能、模板或历史会话；运行中随时 Steer 引导或 <code>⌘Enter</code> 排队，<code>Esc ×2</code> 才真正中止。</p>
+          </div>
+          <div class="qs-card sheen-surface">
+            <span class="qs-num">04</span>
+            <strong><kbd>⌘\</kbd> 五合一工作区 &amp; 任务编排</strong>
+            <p>在右侧直接审阅 Diff、浏览文件、用原生浏览器预览或开终端；切入「任务编排」让多条隔离 worktree 替你并行推进。</p>
+          </div>
+        </div>
+
+        <div class="open-pledge">
+          <span><strong>非 Pi 的 Fork</strong> · 完整沿用上游 Pi 协议与生态</span>
+          <i>·</i>
+          <span><strong>与 ~/.pi/agent 隔离</strong> · 绝不覆盖你原有的 CLI 配置</span>
+          <i>·</i>
+          <span><strong>100% 本地明文数据</strong> · MIT 开源，无云端账号强制绑定</span>
         </div>
       </div>
     </section>
@@ -737,6 +911,9 @@
         <div class="shortcut-pills">
           <span><kbd>⌘K</kbd> 命令面板</span>
           <span><kbd>⌘O</kbd> 打开项目</span>
+          <span><kbd>⌘N</kbd> 新会话</span>
+          <span><kbd>⌘,</kbd> 设置</span>
+          <span><kbd>⌘B</kbd> 左侧栏</span>
           <span><kbd>⌘\</kbd> 右侧工作区</span>
           <span><kbd>⌘P</kbd> 文件树</span>
           <span><kbd>⌘T</kbd> 底部终端</span>

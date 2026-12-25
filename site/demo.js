@@ -855,6 +855,153 @@ export function initGalleryShowcase() {
     showDay(data[data.length - 2], data.length - 2);
   }
 
+  // Plate 2: Interactive 5-in-1 Workspace Preview
+  const wssBtns = [...document.querySelectorAll('#ws-showcase-tabs .wss-btn')];
+  const wssStage = document.getElementById('wss-preview-stage');
+  if (wssBtns.length && wssStage) {
+    const WSS_DATA = {
+      review: {
+        head: '⌃⇧G · WORKSPACE / REVIEW',
+        pill: 'Git Diff & Worktree',
+        title: '逐文件行级 Diff + 分支与 Worktree 切换',
+        desc: '自动汇总工作区增删行数，在右侧逐文件审查改动；支持原地列举/新建/切换 Git 分支与隔离 worktree。',
+        rows: [
+          ['src-native/src/window_chrome.rs', '+42 -9', true],
+          ['src-native/src/orchestration/engine.rs', '+88 -14', true],
+          ['git branch / worktree picker', 'main · 3 worktrees', false],
+        ],
+      },
+      tree: {
+        head: '⌘P · WORKSPACE / FILES',
+        pill: '实时树状检索',
+        title: '目录树状展开与即时搜索',
+        desc: '按项目真实目录树展开浏览，顶部搜索框实时过滤文件名，点击即可查看代码或在外部编辑器中打开。',
+        rows: [
+          ['src-native/src/workspace/', '树状展开 · 零分类噪音', false],
+          ['搜索当前目录', '毫秒级路径模糊匹配', true],
+          ['外部编辑器联动', '一键用本机 IDE 打开项目', false],
+        ],
+      },
+      wry: {
+        head: 'WRY · NATIVE SUB-WEBVIEW',
+        pill: '绕开 frame-ancestors',
+        title: '原生 WKWebView / WebView2 子浏览器',
+        desc: '不是受限 iframe！通过 Rust wry 直接挂载系统级原生子 WebView，完美打开带防嵌入头的任意站点与本地 Dev Server。',
+        rows: [
+          ['macOS 内核', 'WKWebView · 原生手势与字体', true],
+          ['Windows 内核', 'WebView2 · 完整独立 Cookie', true],
+          ['X-Frame-Options / CSP 拦截', '完全绕过 · 同屏直览', false],
+        ],
+      },
+      sidechat: {
+        head: 'SIDE CHAT · EPHEMERAL SLOT',
+        pill: '零上下文污染',
+        title: '侧边独立聊天，不打断主线重构',
+        desc: '主对话正在跑耗时任务时，右侧随手拉起独立侧边会话查语法、问架构或翻译日志，绝不污染主线上下文窗口。',
+        rows: [
+          ['独立 Worker 槽位', '与主对话并发运行互不阻塞', true],
+          ['主对话上下文占用', '+0 tokens · 零污染', true],
+          ['随开随关', '用完即收，保持主线纯粹', false],
+        ],
+      },
+      pty: {
+        head: '⌘T · DUAL REAL PTY TERMINAL',
+        pill: 'Git Bash / WSL / Zsh',
+        title: '右侧 + 底部独立多标签真实 PTY 终端',
+        desc: '真终端而非命令输出框：支持交互式 CLI、ANSI 真彩与快捷键；Windows 自由切换 Git Bash / WSL，macOS 直连登录 Shell。',
+        rows: [
+          ['底部终端 (⌘T)', '多标签页独立运行构建与测试', true],
+          ['Windows Shell 切换', 'Git Bash · WSL · PowerShell', false],
+          ['macOS 原生 PTY', '完整继承 PATH 与交互会话', false],
+        ],
+      },
+    };
+    const renderWss = (k) => {
+      const d = WSS_DATA[k] || WSS_DATA.review;
+      wssBtns.forEach((b) => b.classList.toggle('active', b.dataset.wss === k));
+      wssStage.innerHTML = `
+        <div>
+          <div class="sp-stage-head"><span>${d.head}</span><span class="sp-stage-pill">${d.pill}</span></div>
+          <h4 class="sp-stage-title">${d.title}</h4>
+          <p class="sp-stage-desc">${d.desc}</p>
+        </div>
+        <div class="sp-stage-rows">
+          ${d.rows.map(([l, r, ok]) => `<div class="sp-row"><span>${l}</span><em class="${ok ? 'sp-ok' : ''}">${r}</em></div>`).join('')}
+        </div>
+      `;
+    };
+    wssBtns.forEach((b) => b.addEventListener('click', () => renderWss(b.dataset.wss)));
+    renderWss('review');
+  }
+
+  // Plate 5: Interactive Visual Settings & Extensions Hub
+  const setBtns = [...document.querySelectorAll('#set-showcase-tabs .sets-btn')];
+  const setStage = document.getElementById('sets-preview-stage');
+  if (setBtns.length && setStage) {
+    const SET_DATA = {
+      models: {
+        head: '⌘, · SETTINGS / MODELS & AUTH',
+        pill: 'OAuth + API Key',
+        title: '多模型供应商、推理档位与订阅授权登录',
+        desc: '图形化添加 Anthropic / OpenAI / DeepSeek / 本地 Ollama 与任意兼容端点，自定义上下文窗口与思考强度；订阅账号可直接走授权登录。',
+        rows: [
+          ['Anthropic · Claude Sonnet / Opus', '200k ctx · 推理档位可调', true],
+          ['DeepSeek · Reasoner / Flash', '128k ctx · 低延迟流式', true],
+          ['配置写入安全', 'preserve_order + .bak 原子落盘', false],
+        ],
+      },
+      skills: {
+        head: '⌘, · SETTINGS / SKILLS & PROMPTS',
+        pill: '@ 一键触发',
+        title: '可视化管理技能（Skills）与提示词模板',
+        desc: '在设置中心直接新建、编辑或启用项目/全局技能与复用提示词，对话输入框打 @ 或 / 即可秒级检索并挂载。',
+        rows: [
+          ['~/.piazza/agent/skills/', '全局与仓库技能可视化编排', true],
+          ['提示词模板库', '@ 提及直接展开变量模板', false],
+          ['长期记忆维护', '偏好 / 决策 / 避坑 / 流程 四类审阅', true],
+        ],
+      },
+      mcp: {
+        head: '⌘, · SETTINGS / MCP & EXTENSIONS',
+        pill: '内置扩展生态',
+        title: 'MCP Server 与 Pi 扩展包图形化启停',
+        desc: '无需手敲嵌套 JSON：可视化配置 stdio/HTTP MCP 工具源、安装管理扩展包（内置 task-plan 与 ask-user-question 互动问答卡）。',
+        rows: [
+          ['MCP Server 管理', '状态检测 · 环境变量隔离', true],
+          ['扩展互动问答卡', 'ctx.ui.select() 原生弹窗选答', true],
+          ['Cua Driver 集成', '一键开关电脑操控与视觉光标', false],
+        ],
+      },
+      agents: {
+        head: '⌘, · SETTINGS / AGENTS.MD & APPEARANCE',
+        pill: '10 套主题预设',
+        title: 'AGENTS.md 全局规范编辑器 + 护眼主题系统',
+        desc: '内置 Markdown 编辑器直接维护全局 AGENTS.md 工程规范；10 套经典主题预设、自定义强调色与三档字号（紧凑 / 默认 / 大号）实时预览。',
+        rows: [
+          ['~/.piazza/agent/AGENTS.md', '可视化编辑 · 跨项目生效', true],
+          ['10 套护眼主题 + 自定义强调色', '浅色 / 深色 / 跟随系统', true],
+          ['上下文自动压缩 & 重试策略', '可选影子 RSI 编码经验观察', false],
+        ],
+      },
+    };
+    const renderSet = (k) => {
+      const d = SET_DATA[k] || SET_DATA.models;
+      setBtns.forEach((b) => b.classList.toggle('active', b.dataset.sets === k));
+      setStage.innerHTML = `
+        <div>
+          <div class="sp-stage-head"><span>${d.head}</span><span class="sp-stage-pill">${d.pill}</span></div>
+          <h4 class="sp-stage-title">${d.title}</h4>
+          <p class="sp-stage-desc">${d.desc}</p>
+        </div>
+        <div class="sp-stage-rows">
+          ${d.rows.map(([l, r, ok]) => `<div class="sp-row"><span>${l}</span><em class="${ok ? 'sp-ok' : ''}">${r}</em></div>`).join('')}
+        </div>
+      `;
+    };
+    setBtns.forEach((b) => b.addEventListener('click', () => renderSet(b.dataset.sets)));
+    renderSet('models');
+  }
+
   // ~/.piazza/agent File Inspector
   const fileBtns = [...document.querySelectorAll('#local-files .lf-btn')];
   const previewEl = document.getElementById('local-preview');
