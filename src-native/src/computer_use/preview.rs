@@ -49,6 +49,7 @@ pub fn render(cu: &mut ComputerUse, ui: &mut Ui<'_>) {
     let mut drag = (false, false);
 
     ui.overlay(Place::Exact(x, y + slide))
+        .occludes_native()
         .w(WIDTH)
         .opacity(progress)
         .disabled(!cu.preview_open)

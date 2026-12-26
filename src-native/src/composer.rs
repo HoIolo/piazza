@@ -29,19 +29,19 @@ pub fn ui(
     let busy = chat.busy();
     let has_text = !chat.draft.trim().is_empty() || chat.images.has_images();
     let slash_q = composer_slash::sync_open(chat, busy);
-    let mention_inline = !chat.attach_open
-        && !busy
-        && chat.mention_dismissed.as_deref() != Some(chat.draft.as_str())
-        && composer_mentions::mention_query(&chat.draft).is_some();
+    let mention_inline = composer_mentions::active_inline_query(chat).is_some();
     let mut slash_pick = None;
+    let mut mention_pick = None;
     if chat.attach_open && ui.take_key(Key::Escape) {
         chat.attach_open = false;
     } else if let Some(q) = &slash_q {
         slash_pick = composer_slash::handle_keys(chat, ui, q);
-    } else if mention_inline && ui.take_key(Key::Escape) {
-        chat.mention_dismissed = Some(chat.draft.clone());
+    } else if mention_inline {
+        mention_pick = composer_mentions::handle_keys(chat, ui, projects, busy);
     }
-    let panel_open = chat.attach_open || slash_q.is_some() || mention_inline;
+    let mention_has_items =
+        mention_inline && !composer_mentions::is_inline_empty(chat, projects, busy);
+    let panel_open = chat.attach_open || slash_q.is_some() || mention_has_items;
     let stop_armed = !panel_open && composer_trust::update_stop_arm(chat, ui, busy);
     let can_send = has_text && chat.composer_ready();
     let file_key = (
@@ -133,18 +133,19 @@ pub fn ui(
                         chat.images.poll_and_tray(ui, &file_key, busy);
                     });
                     ui.key("composer-draft", |ui| {
-                        ui.row()
+                        let (_, draft_row) = ui
+                            .row()
                             .w_fill()
                             .pt(14.0)
                             .pb(layout.small)
                             .px(layout.gutter)
-                            .children(|ui| {
+                            .children_with_response(|ui| {
                                 let before = chat.draft.clone();
                                 let ta = ui
                                     .textarea(&mut chat.draft)
                                     .auto_grow(2, max_height, crate::skin_motion::ease)
                                     .bare()
-                                    .submit_on_enter(slash_q.is_none())
+                                    .submit_on_enter(slash_q.is_none() && !mention_has_items)
                                     .placeholder(placeholder)
                                     .w_fill()
                                     .response();
@@ -152,13 +153,27 @@ pub fn ui(
                                     ui,
                                     busy,
                                     ta.focused(),
+                                    ta.pasted(),
                                     &mut chat.draft,
-                                    before,
+                                    before.clone(),
                                 );
+                                if chat.draft != before {
+                                    chat.touch_activity();
+                                    chat.prewarm_if_sleeping();
+                                }
+                                if ta.clicked() || chat.attach_open || chat.images.loading() {
+                                    chat.prewarm_if_sleeping();
+                                }
                                 submitted = ta.submitted();
                                 chat.ui.send_flight.record_textarea(ta.rect());
                                 ta_resp = Some(ta);
                             });
+                        if draft_row.secondary_clicked()
+                            && let Some(ta) = &ta_resp
+                            && !ta.secondary_clicked()
+                        {
+                            ui.open_context_menu(ta);
+                        }
                     });
                     if let (Some(rim), Some(ta)) = (rim, &ta_resp) {
                         pet::show(ui, chat, rim, ta, pet_visible && !panel_open);
@@ -187,6 +202,9 @@ pub fn ui(
     }
     if let Some(pick) = slash_pick {
         composer_slash::apply_pick(chat, pick, &mut outcome);
+    }
+    if let Some((start, insert)) = mention_pick {
+        composer_mentions::apply_insert(chat, Some(start), &insert);
     }
     if std::mem::take(&mut chat.focus_draft_end)
         && let Some(ta) = &ta_resp

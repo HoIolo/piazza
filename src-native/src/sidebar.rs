@@ -37,7 +37,7 @@ pub fn ui(app: &mut Piazza, ui: &mut Ui<'_>) {
     ui.row()
         .w(app.sidebar.width)
         .h_fill()
-        .bg(bg)
+        .when(!colors.glass_active, |row| row.bg(bg))
         .overflow_hidden()
         .gap(0.0)
         .children(|ui| {

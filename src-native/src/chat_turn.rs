@@ -70,6 +70,11 @@ impl Chat {
         self.retire_worker();
         self.pending_send = None;
         self.cached_open = false;
+        self.sleeping = false;
+        self.waking_from_sleep = false;
+        self.wake_prompt = None;
+        self.wake_commands.clear();
+        self.wake_resume = false;
         self.switching = None;
         (self.connected, self.loading_history, self.generating) = (false, false, false);
         self.ui.pending_edit_prompt = None;

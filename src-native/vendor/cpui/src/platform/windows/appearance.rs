@@ -19,9 +19,18 @@ const PERSONALIZE: &str = r"Software\Microsoft\Windows\CurrentVersion\Themes\Per
 /// Whether applications should be dark: `AppsUseLightTheme` is 0. Light when the value is missing,
 /// as before Windows 10 1809.
 pub(crate) fn dark() -> bool {
+    read_personalize_dword("AppsUseLightTheme", 1) == 0
+}
+
+/// Whether Windows system transparency effects are enabled (`EnableTransparency != 0`).
+pub(crate) fn transparency_enabled() -> bool {
+    read_personalize_dword("EnableTransparency", 1) != 0
+}
+
+fn read_personalize_dword(name: &str, default: u32) -> u32 {
     let path = wide(PERSONALIZE);
-    let name = wide("AppsUseLightTheme");
-    let mut value: u32 = 1;
+    let name = wide(name);
+    let mut value: u32 = default;
     let mut size = size_of::<u32>() as u32;
     // SAFETY: the strings are NUL-terminated; `value` holds the DWORD `size` describes.
     let status = unsafe {
@@ -35,7 +44,11 @@ pub(crate) fn dark() -> bool {
             &mut size,
         )
     };
-    status == ERROR_SUCCESS && value == 0
+    if status == ERROR_SUCCESS {
+        value
+    } else {
+        default
+    }
 }
 
 /// Calls `changed` from a background thread when the setting changes. Starts once.
@@ -73,7 +86,7 @@ fn follow(changed: &dyn Fn()) {
             if status != ERROR_SUCCESS {
                 break;
             }
-            let now = dark();
+            let now = (dark(), transparency_enabled());
             if last.is_some_and(|last| last != now) {
                 changed();
             }

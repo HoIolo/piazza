@@ -1,3 +1,5 @@
+use std::cell::RefCell;
+
 use cpui::Bitmap;
 
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
@@ -52,21 +54,56 @@ impl Clip {
             _ => 2,
         }
     }
+
+    fn is_resting(self) -> bool {
+        matches!(self, Self::Rest | Self::Perch)
+    }
 }
 
-/// Keep only scaled frames and at most one source strip per mascot.
+/// Keep resting poses (1 frame) plus at most one active animation clip and one source strip.
 #[derive(Default)]
 pub(super) struct Frames {
     side: usize,
+    active_clip: Option<Clip>,
     rendered: [Vec<Option<Bitmap>>; Clip::Joy as usize + 1],
     source: Option<(Clip, Bitmap)>,
 }
 
+thread_local! {
+    static PANDA_FRAMES: RefCell<Frames> = RefCell::default();
+    static PET_FRAMES: RefCell<Frames> = RefCell::default();
+}
+
+pub(super) fn panda_frame(clip: Clip, index: usize, side: usize) -> Option<Bitmap> {
+    PANDA_FRAMES.with(|cell| cell.borrow_mut().get(clip, index, side))
+}
+
+pub(super) fn pet_frame(clip: Clip, index: usize, side: usize) -> Option<Bitmap> {
+    PET_FRAMES.with(|cell| cell.borrow_mut().get(clip, index, side))
+}
+
+/// Immediately frees all decoded mascot/pet sprite frames and source strips when idle/minimized.
+pub(crate) fn trim_idle() {
+    PANDA_FRAMES.with(|cell| cell.borrow_mut().clear());
+    PET_FRAMES.with(|cell| cell.borrow_mut().clear());
+}
+
 impl Frames {
+    pub(super) fn clear(&mut self) {
+        self.active_clip = None;
+        self.rendered = Default::default();
+        self.source = None;
+    }
+
     pub(super) fn get(&mut self, clip: Clip, index: usize, side: usize) -> Option<Bitmap> {
         if self.side != side {
             self.side = side;
-            self.rendered = Default::default();
+            self.clear();
+        }
+        if !clip.is_resting() && self.active_clip != Some(clip) {
+            if let Some(prev) = self.active_clip.replace(clip) {
+                self.rendered[prev as usize] = Vec::new();
+            }
         }
         let frames = &mut self.rendered[clip as usize];
         if let Some(Some(ready)) = frames.get(index) {
@@ -80,7 +117,7 @@ impl Frames {
         if w != h * (clip.count() * clip.aspect()) as u32 || index >= clip.count() {
             return None;
         }
-        let bitmap = sample(strip, index, side, clip.aspect())?;
+        let bitmap = crate::bitmap_sample::frame(strip, index, side, clip.aspect())?;
         frames.resize(clip.count(), None);
         frames[index] = Some(bitmap.clone());
         if frames.iter().all(Option::is_some) {
@@ -90,40 +127,25 @@ impl Frames {
     }
 }
 
-// Filter in premultiplied alpha at the actual display scale. The default CPUI
-// nearest-neighbor sampler otherwise loses fine whiskers and eye highlights.
-fn sample(strip: &Bitmap, index: usize, side: usize, aspect: usize) -> Option<Bitmap> {
-    let (pitch, source) = strip.size();
-    let n = source as usize;
-    let raw = strip.rgba();
-    let width = side * aspect;
-    let mut data = Vec::with_capacity(width * side * 4);
-    for y in 0..side {
-        for x in 0..width {
-            let mut sum = [0usize; 4];
-            for (j, wy) in coverage(y, n, side) {
-                let row = j * pitch as usize + index * n * aspect;
-                for (i, wx) in coverage(x, n, side) {
-                    let p = (row + i) * 4;
-                    let weight = wx * wy * raw[p + 3] as usize;
-                    for c in 0..3 {
-                        sum[c] += raw[p + c] as usize * weight;
-                    }
-                    sum[3] += weight;
-                }
-            }
-            let a = sum[3];
-            for &v in &sum[..3] {
-                data.push(((v + a / 2) / a.max(1)) as u8);
-            }
-            data.push(((a + n * n / 2) / (n * n)) as u8);
-        }
-    }
-    Bitmap::from_rgba(width as u32, side as u32, data)
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-fn coverage(coord: usize, src: usize, dst: usize) -> impl Iterator<Item = (usize, usize)> {
-    let start = coord * src;
-    let end = start + src;
-    (start / dst..end.div_ceil(dst)).map(move |i| (i, end.min((i + 1) * dst) - start.max(i * dst)))
+    #[test]
+    fn frames_retains_resting_pose_and_evicts_previous_active_clip() {
+        let mut cache = Frames::default();
+        assert!(cache.get(Clip::Perch, 0, 32).is_some());
+        assert!(cache.get(Clip::Blink, 0, 32).is_some());
+        assert!(!cache.rendered[Clip::Blink as usize].is_empty());
+
+        // Switching to another animated clip drops the prior animated clip while keeping Perch.
+        assert!(cache.get(Clip::Watch, 0, 32).is_some());
+        assert!(cache.rendered[Clip::Blink as usize].is_empty());
+        assert!(!cache.rendered[Clip::Watch as usize].is_empty());
+        assert!(!cache.rendered[Clip::Perch as usize].is_empty());
+
+        cache.clear();
+        assert!(cache.rendered.iter().all(Vec::is_empty));
+        assert!(cache.source.is_none());
+    }
 }

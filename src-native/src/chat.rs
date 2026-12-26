@@ -25,15 +25,20 @@ pub struct Chat {
     pub tool: Option<String>,
     pub stop_armed_at: Option<std::time::Instant>,
     pub picker_models_view: bool,
+    pub picker_query: String,
+    pub picker_provider: Option<String>,
     pub attach_open: bool,
     pub attach_query: String,
     pub slash_index: usize,
     pub slash_dismissed: Option<String>,
     pub slash_last_draft: String,
+    pub mention_index: usize,
     pub mention_dismissed: Option<String>,
+    pub mention_last_draft: String,
     pub focus_draft_end: bool,
     pub mention_search: MentionSearch,
     pub context_windows: HashMap<String, u64>,
+    pub context_policy: Option<context_window::Policy>,
     pub context_usage: Option<(u64, u64)>,
     pub session_file: Option<String>,
     pub session_name: Option<String>,
@@ -41,11 +46,17 @@ pub struct Chat {
     pub requests: VecDeque<Request>,
     pub request_text: String,
     pub connected: bool,
+    pub(crate) sleeping: bool,
+    pub(crate) waking_from_sleep: bool,
     pub loading_history: bool,
     pub(crate) history_token: Option<String>,
     pub(crate) preview: crate::history_preview::Preview,
     pub(crate) cached_open: bool,
     pub(crate) pending_send: Option<crate::resume_send::PendingSend>,
+    pub(crate) wake_prompt: Option<crate::chat_sleep::WakePrompt>,
+    pub(crate) wake_commands: VecDeque<serde_json::Value>,
+    pub(crate) wake_resume: bool,
+    pub(crate) last_activity: Option<std::time::Instant>,
     pub(crate) history_images: crate::history_images::HistoryImages,
     pub(crate) history_bytes: usize,
     pub(crate) switching: Option<crate::chat_sync::Switch>,
@@ -80,11 +91,18 @@ impl Chat {
     pub fn current_context_window(&self) -> Option<u64> {
         let model = self.model.as_ref()?;
         let key = context_window::model_key(&model.provider, &model.id);
-        self.context_windows
-            .get(&key)
-            .copied()
-            .or_else(|| self.context_usage.map(|(_, w)| w).filter(|&w| w > 0))
-            .or(Some(model.context_window))
+        // Usage describes the previous response, which may belong to another model.
+        self.active_context_policy()
+            .map(|policy| policy.context_window)
+            .or_else(|| self.context_windows.get(&key).copied())
+            .or((model.context_window > 0).then_some(model.context_window))
+    }
+
+    pub fn active_context_policy(&self) -> Option<&context_window::Policy> {
+        let model = self.model.as_ref()?;
+        self.context_policy.as_ref().filter(|p| {
+            p.provider == model.provider && p.model_id == model.id && p.context_window > 0
+        })
     }
 
     pub(super) fn with_saved_window(&self, mut model: Model) -> Model {
@@ -137,6 +155,7 @@ impl Chat {
     pub fn has_pending_work(&self) -> bool {
         self.busy()
             || self.pending_send.is_some()
+            || self.wake_prompt.is_some()
             || self.ui.compacting
             || !self.requests.is_empty()
             || self.ui.pending_edit_prompt.is_some()

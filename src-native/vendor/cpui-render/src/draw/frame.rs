@@ -6,7 +6,8 @@ use std::sync::Arc;
 
 use crate::cache::StrokeCache;
 use crate::draw::canvas::{
-    BLEND_COST, Canvas, Covered, IRect, Scratch, Stroke, Tinted, Wall, stroke_area,
+    BLEND_COST, Canvas, Covered, IRect, Scratch, Stroke, Tinted, Wall, mix_premul_color, premul,
+    stroke_area,
 };
 use crate::geometry::pixel;
 use crate::parallel;
@@ -326,9 +327,15 @@ impl Frame<'_> {
         self.flush();
         if !self.based.is_empty() {
             let all = IRect::new(0, 0, self.canvas.width as i32, self.canvas.height as i32);
-            let background = self.background | 0xff00_0000;
-            let tint = self.wall.map(|wall| wall.tinted(Color::hex(background & 0x00ff_ffff)));
-            self.canvas.rect(all, background, all, None, tint);
+            if let Some(tint) = self
+                .wall
+                .map(|wall| wall.tinted(Color::hex(self.background & 0x00ff_ffff)))
+            {
+                self.canvas
+                    .rect(all, self.background | 0xff00_0000, all, None, Some(tint));
+            } else {
+                self.canvas.clear(premul(self.background));
+            }
         }
         for &(rect, color) in rects {
             self.surface(rect, color);
@@ -394,6 +401,27 @@ impl Frame<'_> {
     /// ```
     pub fn rect_corners(&mut self, rect: Rect, radii: [f32; 4], color: Color, clip: Rect) {
         self.fill(rect, radii, color, clip, false);
+    }
+
+    /// Dissolves drawn pixels inside `rect` toward `surface` (composited over the window
+    /// background) by `strength` (0–1). Pixels already equal to that surface remain bit-for-bit
+    /// unchanged, preventing opaque banding on translucent frosted-glass stages.
+    pub fn fade_to_surface(&mut self, rect: Rect, surface: Color, strength: f32, clip: Rect) {
+        let strength = (strength * self.opacity).clamp(0.0, 1.0);
+        if rect.w <= 0.0 || rect.h <= 0.0 || strength <= 0.0 {
+            return;
+        }
+        let area = rect.to_pixels(self.scale);
+        let clip = clip.intersect(self.limit).to_pixels_outer(self.scale);
+        self.settle(area.intersect(clip));
+        let src = surface.argb();
+        let target = if src >> 24 == 0xff {
+            src
+        } else {
+            mix_premul_color(premul(self.background), src)
+        };
+        let weight = (strength * 256.0).round() as u32;
+        self.canvas.fade_to(area, target, weight, clip);
     }
 
     /// Fills `rect` with `color` as a surface of the window: the background image

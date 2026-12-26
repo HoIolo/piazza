@@ -42,6 +42,7 @@ impl UiState {
             self.prompt_confirmed,
         ) = (false, false, false);
         (self.turn_started_at, self.turn_started_ms) = (Some(Instant::now()), Some(now_ms()));
+        self.live_speed.begin_round();
     }
 
     pub fn ensure_turn_started(&mut self) {
@@ -54,6 +55,7 @@ impl UiState {
         if let Some(started) = self.turn_started_at.take() {
             self.last_turn_duration_ms = Some(started.elapsed().as_millis() as u64);
         }
+        self.live_speed.clear_live();
         (
             self.turn_started_ms,
             self.compacting,

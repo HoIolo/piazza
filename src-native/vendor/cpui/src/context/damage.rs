@@ -196,7 +196,13 @@ impl Context {
                     hash_color(Some(*tint), &mut h);
                 }
                 if let Some(f) = fade {
-                    (f.solid.to_bits(), f.tip.to_bits(), f.left_px.to_bits()).hash(&mut h);
+                    (
+                        f.solid.to_bits(),
+                        f.tip.to_bits(),
+                        f.left_px.to_bits(),
+                        f.right_px.to_bits(),
+                    )
+                        .hash(&mut h);
                 }
             }
             Content::Switch { on, hover, press } => {
@@ -214,6 +220,7 @@ impl Context {
                 advance,
                 placeholder,
                 focused,
+                caret_alpha,
                 size,
             } => {
                 2u8.hash(&mut h);
@@ -230,7 +237,8 @@ impl Context {
                 }
                 let floats = [caret_at.0, caret_at.1, scroll.0, scroll.1, *advance, *size];
                 floats.map(f32::to_bits).hash(&mut h);
-                (placeholder, focused).hash(&mut h);
+                let caret_byte = (*caret_alpha * 255.0).round().clamp(0.0, 255.0) as u8;
+                (placeholder, focused, caret_byte).hash(&mut h);
             }
             Content::Check {
                 checked,
@@ -275,6 +283,15 @@ fn hash_cmd(cmd: &Cmd, strings: &str, strokes: &[cpui_render::Stroke], h: &mut F
             0u8.hash(h);
             bits(&[rect.x, rect.y, rect.w, rect.h, radius], h);
             hash_color(Some(color), h);
+        }
+        Cmd::FadeRect {
+            rect,
+            surface,
+            strength,
+        } => {
+            6u8.hash(h);
+            bits(&[rect.x, rect.y, rect.w, rect.h, strength], h);
+            hash_color(Some(surface), h);
         }
         Cmd::Line {
             from,

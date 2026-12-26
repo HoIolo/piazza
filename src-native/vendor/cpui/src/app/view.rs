@@ -14,7 +14,7 @@ use winit::window::{Fullscreen, ResizeDirection, Theme as WinitTheme, Window as 
 
 use super::runner::Event;
 use super::touch::Touch;
-use super::{App, Appearance, Options, Waker};
+use super::{App, Appearance, Backdrop, Options, Waker};
 use crate::context::{Context, FrameOutput};
 use crate::id::Id;
 use crate::input::{CursorIcon, Key, KeyCode, Shortcut};
@@ -76,8 +76,8 @@ fn window_theme(appearance: Appearance) -> Option<WinitTheme> {
     }
 }
 
-/// Light theme, dark theme, appearance and locale.
-pub(super) type Style = (Theme, Theme, Appearance, Locale);
+/// Light theme, dark theme, appearance, locale and backdrop.
+pub(super) type Style = (Theme, Theme, Appearance, Locale, Backdrop);
 
 pub(super) struct Shared {
     pub(super) proxy: EventLoopProxy<Event>,
@@ -114,6 +114,8 @@ pub(super) struct View {
     pub(super) dialog_open: bool,
     /// Appearance last sent to the window.
     pub(super) appearance: Appearance,
+    /// Backdrop material last applied to the window.
+    pub(super) backdrop: Backdrop,
     pub(super) modifiers: ModifiersState,
     /// Shown after the first frame.
     pub(super) shown: bool,
@@ -134,7 +136,13 @@ pub(super) struct View {
     pub(super) lifted: bool,
     /// Zero size because minimized (Windows, which sends no `WindowEvent::Occluded`). Neither draw
     /// nor lay out then, or scroll positions would change.
-    minimized: bool,
+    pub(super) minimized: bool,
+    /// Window is occluded (macOS minimize / hidden / covered).
+    pub(super) occluded: bool,
+    /// Whether this window currently has OS input focus.
+    pub(super) focused: bool,
+    /// Visibility/focus state changed; run `App::idle_tick` promptly.
+    pub(super) idle_dirty: bool,
     /// Android: last IME state change and last inset read.
     #[cfg(target_os = "android")]
     pub(super) insets_polled: (Instant, Instant),
@@ -148,11 +156,12 @@ pub(super) struct View {
 impl View {
     /// The system window is created later.
     pub(super) fn new(key: Window, options: Options, style: Style, shared: &Shared) -> View {
-        let (light, dark, appearance, locale) = style;
+        let (light, dark, appearance, locale, backdrop) = style;
         let mut ctx = Context::new(light);
         ctx.set_themes(light, dark);
         ctx.set_appearance(appearance);
         ctx.set_locale(locale);
+        ctx.set_backdrop(backdrop);
         let wake = shared.proxy.clone();
         ctx.set_waker(Waker::new(move || {
             let _ = wake.send_event(Event::Wake);
@@ -165,6 +174,7 @@ impl View {
             cursor: CursorIcon::Default,
             dialog_open: false,
             appearance,
+            backdrop,
             modifiers: ModifiersState::empty(),
             shown: false,
             animating: false,
@@ -176,6 +186,9 @@ impl View {
             touch: Touch::default(),
             lifted: false,
             minimized: false,
+            occluded: false,
+            focused: true,
+            idle_dirty: true,
             touched: false,
             #[cfg(target_os = "android")]
             insets_polled: (Instant::now(), Instant::now()),
@@ -202,13 +215,15 @@ impl View {
         }
     }
 
-    /// Re-reads the appearance and updates the title bar.
+    /// Re-reads the appearance and updates the title bar and system backdrop.
     pub(super) fn system_appearance_changed(&mut self) {
         let Some(window) = self.window().cloned() else {
             return;
         };
         self.ctx.set_system_dark(platform::system_dark(&window));
         window.set_theme(window_theme(self.appearance));
+        let active = platform::apply_backdrop(&window, self.backdrop);
+        self.ctx.set_backdrop_active(active);
         window.request_redraw();
     }
 
@@ -241,7 +256,7 @@ impl View {
         if !options.decorations {
             use winit::platform::windows::{CornerPreference, WindowAttributesExtWindows};
             attributes = attributes
-                .with_undecorated_shadow(true)
+                .with_undecorated_shadow(options.backdrop == Backdrop::None)
                 .with_corner_preference(CornerPreference::Round);
         }
         if let Some((w, h)) = options.min_size {
@@ -322,12 +337,14 @@ impl View {
             );
         }
         let window = Arc::clone(&surface.window);
+        let mut style_dirty = false;
         if !self.shown {
             if startup {
                 shared.mark("first frame drawn");
             }
             window.set_visible(true);
             self.shown = true;
+            style_dirty = true;
             if startup {
                 shared.mark("window shown");
             }
@@ -344,6 +361,7 @@ impl View {
         }
         if let Some(fullscreen) = output.fullscreen {
             window.set_fullscreen(fullscreen.then_some(Fullscreen::Borderless(None)));
+            style_dirty = true;
         }
         if output.drag_window {
             let _ = window.drag_window();
@@ -358,6 +376,7 @@ impl View {
             let next = !window.is_maximized();
             window.set_maximized(next);
             self.ctx.window_maximized = next;
+            style_dirty = true;
         }
         // One file dialog per window at a time.
         if let Some((id, dialog)) = output.file_dialog.take()
@@ -374,10 +393,18 @@ impl View {
             platform::show_file_dialog(&window, dialog, Box::new(done));
         }
         let appearance = self.ctx.appearance();
-        if appearance != self.appearance {
+        let appearance_changed = appearance != self.appearance;
+        if appearance_changed {
             self.appearance = appearance;
             window.set_theme(window_theme(appearance));
             (self.ctx).set_system_dark(platform::system_dark(&window));
+            window.request_redraw();
+        }
+        let backdrop = self.ctx.backdrop();
+        if backdrop != self.backdrop || appearance_changed || (style_dirty && backdrop != Backdrop::None) {
+            self.backdrop = backdrop;
+            let active = platform::apply_backdrop(&window, backdrop);
+            self.ctx.set_backdrop_active(active);
             window.request_redraw();
         }
         self.sync_ime(&output, lifted, trace);
@@ -533,11 +560,17 @@ impl View {
             WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
                 // Keep the layout while minimized.
                 let size = self.window().map(|window| window.inner_size());
-                self.minimized = size.is_some_and(|size| size.width == 0 || size.height == 0);
+                let minimized = size.is_some_and(|size| size.width == 0 || size.height == 0);
+                if minimized != self.minimized {
+                    self.minimized = minimized;
+                    self.idle_dirty = true;
+                }
                 if self.minimized {
                     self.animating = false;
+                    self.wake = None;
                     if let Some(surface) = &mut self.surface {
                         surface.native.set_animating(false);
+                        surface.renderer.release_idle_caches();
                     }
                     return;
                 }
@@ -682,6 +715,15 @@ impl View {
                 if focused && let Some(window) = self.window() {
                     platform::raise_file_dialog(window);
                 }
+                if focused != self.focused {
+                    self.focused = focused;
+                    self.ctx.window_focused = focused;
+                    if focused {
+                        self.ctx.caret_active = None;
+                    }
+                    self.idle_dirty = true;
+                    self.redraw();
+                }
                 if let Some(surface) = &mut self.surface {
                     surface.renderer.set_foreground(focused);
                 }
@@ -692,8 +734,15 @@ impl View {
                 }
             }
             WindowEvent::Occluded(occluded) => {
+                if occluded != self.occluded {
+                    self.occluded = occluded;
+                    self.idle_dirty = true;
+                }
                 if let Some(surface) = &mut self.surface {
                     surface.renderer.set_occluded(occluded);
+                    if occluded {
+                        surface.renderer.release_idle_caches();
+                    }
                 }
                 if !occluded {
                     self.redraw();

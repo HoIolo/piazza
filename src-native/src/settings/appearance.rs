@@ -35,6 +35,7 @@ impl Preferences {
 
     fn apply(&self, ui: &mut Ui<'_>) {
         let font = crate::skin_theme::font_size(&self.font);
+        ui.set_backdrop(self.colors.backdrop.to_cpui());
         skin::set_customization(&self.colors);
         ui.set_themes(
             skin::theme_with_scale(false, font),

@@ -8,6 +8,9 @@ use crate::{
 
 impl Chat {
     pub fn submit(&mut self) {
+        if self.sleeping || self.waking_from_sleep {
+            return self.wake_and_submit();
+        }
         if self.cached_open {
             return self.stage_send();
         }
@@ -62,6 +65,17 @@ impl Chat {
     pub fn cancel(&mut self) {
         if self.pending_send.take().is_some() {
             self.ui.send_flight.disarm();
+            return;
+        }
+        if let Some(queued) = self.wake_prompt.take() {
+            self.prompt = None;
+            self.prompt_images.clear();
+            self.turn_diff.clear();
+            self.ui.finish_turn(false);
+            self.ui.send_flight.clear();
+            if self.draft.is_empty() {
+                self.draft = queued.message;
+            }
             return;
         }
         self.send(protocol::command("abort"));
@@ -142,32 +156,19 @@ impl Chat {
         else {
             return;
         };
+        if let Err(error) = context_window::persist(&provider, &id, window) {
+            self.error = Some(error);
+            return;
+        }
+        self.context_policy = None;
         self.context_windows
             .insert(context_window::model_key(&provider, &id), window);
         if let Some(model) = &mut self.model {
             model.context_window = window;
         }
-        if let Err(error) = context_window::persist(&provider, &id, window, true, true) {
-            self.error = Some(error);
-            return;
-        }
         self.error = None;
         if self.worker.is_some() {
             self.send(context_window::sync_command());
-        }
-    }
-
-    pub(super) fn sync_compaction_for_model(&mut self, provider: &str, id: &str) {
-        let Some(&saved) = self
-            .context_windows
-            .get(&context_window::model_key(provider, id))
-        else {
-            return;
-        };
-        if context_window::persist(provider, id, saved, false, false).is_ok()
-            && let Some(worker) = &self.worker
-        {
-            let _ = worker.send(context_window::sync_command());
         }
     }
 
@@ -187,24 +188,44 @@ impl Chat {
     }
 
     pub fn change_model(&mut self) {
-        if let Some(model) = self.model_choice.as_ref() {
-            let req = json!({
-                "type": "set_model",
-                "id": "set_model",
-                "provider": model.provider,
-                "modelId": model.id,
-            });
-            if !self.send(req) {
-                self.model_choice.clone_from(&self.model);
+        let Some(model) = self.model_choice.clone() else {
+            return;
+        };
+        let req = json!({
+            "type": "set_model",
+            "id": "set_model",
+            "provider": model.provider,
+            "modelId": model.id,
+        });
+        if self.sleeping || self.waking_from_sleep {
+            self.model = Some(model);
+            if self.waking_from_sleep || self.session_persisted || !self.messages.is_empty() {
+                if !self.wake_and_queue(req) {
+                    self.model_choice.clone_from(&self.model);
+                }
+            } else {
+                let _ = self.wake_worker();
             }
+            return;
+        }
+        if !self.send(req) {
+            self.model_choice.clone_from(&self.model);
         }
     }
 
     pub fn set_thinking_level(&mut self, level: &str) {
         self.thinking_level = level.to_owned();
-        self.send(
-            json!({ "type": "set_thinking_level", "id": "set_thinking_level", "level": level }),
-        );
+        let req =
+            json!({ "type": "set_thinking_level", "id": "set_thinking_level", "level": level });
+        if self.sleeping || self.waking_from_sleep {
+            if self.waking_from_sleep || self.session_persisted || !self.messages.is_empty() {
+                let _ = self.wake_and_queue(req);
+            } else {
+                let _ = self.wake_worker();
+            }
+            return;
+        }
+        self.send(req);
     }
 
     pub fn refresh_models(&mut self) {
@@ -279,6 +300,10 @@ impl Chat {
     }
 
     pub(super) fn send(&mut self, command: Value) -> bool {
+        if self.sleeping {
+            return self.wake_and_queue(command);
+        }
+        self.touch_activity();
         let res = self
             .worker
             .as_ref()

@@ -57,6 +57,9 @@ pub fn end(chat: &mut Chat) {
         frame.bytes = frame.loaded.values().map(|value| value.capacity()).sum();
     }
     frame.visible.clear();
+    if !frame.requested.is_empty() && chat.sleeping {
+        let _ = chat.wake_worker();
+    }
     for key in frame.requested.drain(..) {
         if chat.connected
             && !chat.loading_history
@@ -71,6 +74,12 @@ pub fn end(chat: &mut Chat) {
 }
 
 impl HistoryImages {
+    pub fn trim_idle(&mut self) {
+        self.loaded.clear();
+        self.loaded.shrink_to_fit();
+        self.bytes = 0;
+    }
+
     pub fn receive(&mut self, id: Option<&str>, result: Result<Value, String>) {
         let Some(id) = id else { return };
         let Some(key) = self.pending.take(&id.to_owned()) else {

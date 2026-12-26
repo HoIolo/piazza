@@ -142,7 +142,7 @@ impl Editor<'_, '_> {
     }
 
     /// The byte position nearest `at`, from the text area's top left, before scrolling.
-    fn offset(&self, at: (f32, f32)) -> usize {
+    pub(super) fn offset(&self, at: (f32, f32)) -> usize {
         self.layout.offset(self.value, &self.lines, at)
     }
 
@@ -222,6 +222,48 @@ impl Editor<'_, '_> {
         (ctx.focus, ctx.touch.owner) = (Some(id), Some(id));
     }
 
+    /// Applies a Cut, Copy, Paste, or SelectAll edit command. Returns `(changed, pasted)`.
+    pub(super) fn apply_command(
+        &mut self,
+        ctx: &mut Context,
+        command: EditCommand,
+    ) -> (bool, bool) {
+        let (password, read_only) = (self.layout.password, self.read_only);
+        if password && matches!(command, EditCommand::Copy | EditCommand::Cut) {
+            return (false, false);
+        }
+        if read_only && matches!(command, EditCommand::Cut | EditCommand::Paste) {
+            return (false, false);
+        }
+        if matches!(command, EditCommand::Copy | EditCommand::Cut) {
+            if !self.cursor.has_selection() {
+                return (false, false);
+            }
+            ctx.clipboard = Some(self.value[self.cursor.selection()].to_owned());
+        }
+        let (edited, pasted) = match command {
+            EditCommand::Cut => (edit::delete(self.value, &mut self.cursor), false),
+            EditCommand::Paste => {
+                let text = crate::platform::clipboard_text().unwrap_or_default();
+                let edited = if text.is_empty() {
+                    false
+                } else {
+                    self.insert(&flatten(&text, self.multiline))
+                };
+                (edited, true)
+            }
+            EditCommand::SelectAll => {
+                self.cursor = Cursor::all(self.value);
+                (false, false)
+            }
+            EditCommand::Copy => (false, false),
+        };
+        if edited {
+            self.relayout();
+        }
+        (edited, pasted)
+    }
+
     /// Follows a dragged selection handle and runs a command of the touch edit menu. `to_text`
     /// maps a window position into the text area. Returns whether the text changed.
     pub(super) fn touch(
@@ -232,34 +274,15 @@ impl Editor<'_, '_> {
         if let Some((end, at)) = ctx.touch.drag {
             self.cursor = move_end(self.cursor, end, self.offset(to_text(at)));
         }
-        let (password, read_only) = (self.layout.password, self.read_only);
-        let command = ctx.touch.command.take();
-        let command = command
-            .filter(|c| !(password && matches!(c, EditCommand::Copy | EditCommand::Cut)))
-            .filter(|c| !(read_only && matches!(c, EditCommand::Cut | EditCommand::Paste)));
-        if matches!(command, Some(EditCommand::Copy | EditCommand::Cut)) {
-            ctx.clipboard = Some(self.value[self.cursor.selection()].to_owned());
-        }
-        let edited = match command {
-            Some(EditCommand::Cut) => edit::delete(self.value, &mut self.cursor),
-            Some(EditCommand::Paste) => {
-                let text = crate::platform::clipboard_text().unwrap_or_default();
-                self.insert(&flatten(&text, self.multiline))
-            }
-            Some(EditCommand::SelectAll) => {
-                self.cursor = Cursor::all(self.value);
-                false
-            }
-            Some(EditCommand::Copy) | None => false,
+        let Some(command) = ctx.touch.command.take() else {
+            return false;
         };
+        let (edited, _) = self.apply_command(ctx, command);
         if matches!(
             command,
-            Some(EditCommand::Copy | EditCommand::Cut | EditCommand::Paste)
+            EditCommand::Copy | EditCommand::Cut | EditCommand::Paste
         ) {
             ctx.touch.owner = None;
-        }
-        if edited {
-            self.relayout();
         }
         edited
     }
@@ -393,6 +416,7 @@ impl Editor<'_, '_> {
         ui: &mut Ui<'_>,
         placeholder: Range<u32>,
         focused: bool,
+        caret_alpha: f32,
         caret_point: (f32, f32),
         scroll: (f32, f32),
     ) -> (Content, Range<u32>, bool, Rect) {
@@ -476,6 +500,7 @@ impl Editor<'_, '_> {
             advance: self.layout.advance,
             placeholder: placeholder_shown,
             focused,
+            caret_alpha,
             size: self.layout.size,
         };
         (element, text, placeholder_shown, caret_rect)

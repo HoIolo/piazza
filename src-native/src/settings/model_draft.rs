@@ -12,7 +12,10 @@ pub const CTX_PRESETS: [(&str, &str, u64); 4] = [
     ("1M", "1M", 1_000_000),
 ];
 
-#[derive(Default)]
+pub const DEFAULT_CONTEXT: u64 = 128_000;
+pub const DEFAULT_OUTPUT: u64 = 16_384;
+
+#[derive(Default, PartialEq)]
 pub(super) struct ModelDraft {
     pub provider_key: String,
     pub index: Option<usize>,
@@ -23,20 +26,25 @@ pub(super) struct ModelDraft {
     pub max_tokens: String,
     pub reasoning: bool,
     pub thinking_custom: bool,
+    pub thinking_expanded: bool,
     pub thinking_map: Option<LevelMap>,
     pub thinking_raw: String,
     pub has_image: bool,
     pub api: String,
 }
 
-pub(super) struct ModelSave {
-    pub provider_key: String,
-    pub index: Option<usize>,
-    pub model: Value,
+impl ModelDraft {
+    pub fn new(provider_key: &str) -> Self {
+        Self {
+            provider_key: provider_key.to_owned(),
+            ctx_mode: "128k".into(),
+            ..Self::default()
+        }
+    }
 }
 
 pub(super) fn from_value(provider_key: &str, idx: usize, m: &Value) -> ModelDraft {
-    let ctx = m["contextWindow"].as_u64().unwrap_or(200_000);
+    let ctx = m["contextWindow"].as_u64().unwrap_or(DEFAULT_CONTEXT);
     let preset = CTX_PRESETS.iter().find(|&&(_, _, v)| v == ctx);
     let id = m["id"].as_str().unwrap_or("").to_owned();
     let saved_map = map::from_json(m.get("thinkingLevelMap"));
@@ -53,7 +61,8 @@ pub(super) fn from_value(provider_key: &str, idx: usize, m: &Value) -> ModelDraf
             .as_u64()
             .map_or_else(String::new, |v| v.to_string()),
         reasoning: m["reasoning"].as_bool().unwrap_or(false),
-        thinking_custom: saved_map.is_some(),
+        thinking_custom: saved_map.is_some() && saved_map != preset_map,
+        thinking_expanded: false,
         thinking_map: saved_map,
         thinking_raw,
         has_image: m["input"]
@@ -70,7 +79,15 @@ fn set_opt(obj: &mut serde_json::Map<String, Value>, k: &str, v: Option<Value>) 
     };
 }
 
-pub(super) fn build_save(d: &ModelDraft, doc: &Value) -> Result<ModelSave, String> {
+fn positive(text: &str, label: &str) -> Result<u64, String> {
+    text.trim()
+        .parse()
+        .ok()
+        .filter(|&n| n > 0)
+        .ok_or_else(|| format!("{label}须填写正整数"))
+}
+
+pub(super) fn build_save(d: &ModelDraft, doc: &Value) -> Result<Value, String> {
     let id = d.id.trim().to_owned();
     if id.is_empty() {
         return Err("模型 ID 不能为空".into());
@@ -88,8 +105,7 @@ pub(super) fn build_save(d: &ModelDraft, doc: &Value) -> Result<ModelSave, Strin
         .iter()
         .find(|p| p.0 == d.ctx_mode)
         .map(|p| p.2)
-        .or_else(|| d.ctx_custom.trim().parse::<u64>().ok().filter(|&n| n > 0))
-        .unwrap_or(200_000);
+        .map_or_else(|| positive(&d.ctx_custom, "上下文窗口"), Ok)?;
     let mut obj = d
         .index
         .and_then(|i| models.and_then(|a| a.get(i)))
@@ -103,11 +119,18 @@ pub(super) fn build_save(d: &ModelDraft, doc: &Value) -> Result<ModelSave, Strin
         (!d.name.trim().is_empty()).then(|| json!(d.name.trim())),
     );
     obj.insert("contextWindow".into(), json!(ctx));
-    let max_t = d.max_tokens.trim().parse::<u64>().ok().filter(|&n| n > 0);
+    let max_t = (!d.max_tokens.trim().is_empty())
+        .then(|| positive(&d.max_tokens, "最大输出"))
+        .transpose()?;
     set_opt(&mut obj, "maxTokens", max_t.map(|n| json!(n)));
     obj.insert("reasoning".into(), json!(d.reasoning));
     let resolved = if d.thinking_custom {
+        if d.reasoning && !map::valid_raw(&d.thinking_raw) {
+            return Err("请检查思考档位映射，例如 high=high, xhigh=null".into());
+        }
         d.thinking_map.clone()
+    } else if !d.reasoning {
+        None
     } else {
         match_preset(&id).map(|(_, m)| m)
     };
@@ -123,33 +146,5 @@ pub(super) fn build_save(d: &ModelDraft, doc: &Value) -> Result<ModelSave, Strin
     };
     obj.insert("input".into(), json!(inputs));
     set_opt(&mut obj, "api", (!d.api.is_empty()).then(|| json!(d.api)));
-    Ok(ModelSave {
-        provider_key: d.provider_key.clone(),
-        index: d.index,
-        model: Value::Object(obj),
-    })
-}
-
-pub(super) fn apply_provider_save(doc: &mut Value, save: super::provider_dialog::ProviderSave) {
-    let map = doc
-        .as_object_mut()
-        .expect("models root")
-        .entry("providers")
-        .or_insert_with(|| json!({}))
-        .as_object_mut()
-        .expect("providers");
-    let mut existing = save
-        .original_key
-        .as_deref()
-        .and_then(|old| map.remove(old))
-        .and_then(|v| v.as_object().cloned())
-        .unwrap_or_default();
-    for field in ["name", "apiKey"] {
-        existing.remove(field);
-    }
-    for (k, v) in save.patch {
-        existing.insert(k, v);
-    }
-    existing.entry("models").or_insert_with(|| json!([]));
-    map.insert(save.key, Value::Object(existing));
+    Ok(Value::Object(obj))
 }

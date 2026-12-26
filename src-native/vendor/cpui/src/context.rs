@@ -10,12 +10,13 @@ pub(crate) mod touch;
 
 use crate::platform::Instant;
 use std::sync::Arc;
+use std::time::Duration;
 
 use cpui_render::{Color, Rect, Renderer};
 
 use crate::access::Access;
 use crate::action::{ActionKey, Keymap};
-use crate::app::{App, Appearance, Options, Waker};
+use crate::app::{App, Appearance, Backdrop, Options, Waker};
 use crate::edit::Cursor;
 use crate::element::{Cmd, Content};
 use crate::file_dialog::FileDialog;
@@ -175,6 +176,8 @@ pub struct Context {
     themes: [Theme; 2],
     appearance: Appearance,
     system_dark: bool,
+    backdrop: Backdrop,
+    backdrop_active: bool,
     /// Colors fading from one theme to another: from, to, and how far, 0–1.
     theme_fade: Option<(Theme, Theme, f32)>,
     /// Input for the next frame, written by the window layer.
@@ -191,6 +194,10 @@ pub struct Context {
     layer_parents: Vec<u16>,
     /// Open popups closable with Escape (panel or dialog backdrop), this pass.
     closers: Vec<Id>,
+    /// Floating panel/tooltip/occluding-overlay tree nodes declared in this pass.
+    pub(crate) panel_nodes: Vec<u32>,
+    /// Laid-out bounds of floating panels/overlays from the latest layout pass.
+    pub(crate) popup_rects: Vec<Rect>,
     /// Topmost closable popup of the previous pass, the only one that gets Escape.
     escape_target: Option<Id>,
     /// Since when the pointer has hovered the current widget.
@@ -244,6 +251,9 @@ pub struct Context {
     pub(crate) minimize_window: bool,
     pub(crate) toggle_maximize_window: bool,
     pub(crate) window_maximized: bool,
+    pub(crate) window_focused: bool,
+    /// Focused text input and timestamp of its latest editing/cursor activity (drives smooth caret breathing).
+    pub(crate) caret_active: Option<(Id, Instant)>,
     pub(crate) waker: Waker,
     /// Interactive widgets of this frame.
     pub(crate) widgets: Vec<(Id, u32)>,
@@ -255,6 +265,8 @@ pub struct Context {
     /// Active pointer drag extending `text_selection`.
     pub(crate) text_dragging: bool,
     pub(crate) editables: Vec<Id>,
+    /// Desktop context-menu edit action queued for a text input (`Cut`/`Copy`/`Paste`/`SelectAll`).
+    pub(crate) edit_command: Option<(Id, touch::EditCommand)>,
     /// Touch selection handles and edit menu.
     pub(crate) touch: touch::TouchSelection,
     /// In declaration order.
@@ -394,6 +406,8 @@ impl Context {
             themes: [theme; 2],
             appearance: Appearance::System,
             system_dark: false,
+            backdrop: Backdrop::None,
+            backdrop_active: false,
             theme_fade: None,
             input: Input::default(),
             tree: Tree::default(),
@@ -404,6 +418,8 @@ impl Context {
             top_layer: 0,
             layer_parents: Vec::new(),
             closers: Vec::new(),
+            panel_nodes: Vec::new(),
+            popup_rects: Vec::new(),
             escape_target: None,
             hot_since: None,
             #[cfg(feature = "i18n")]
@@ -439,6 +455,8 @@ impl Context {
             minimize_window: false,
             toggle_maximize_window: false,
             window_maximized: false,
+            window_focused: true,
+            caret_active: None,
             waker: Waker::new(|| {}),
             widgets: Vec::new(),
             passive_rects: Vec::new(),
@@ -446,6 +464,7 @@ impl Context {
             text_selection: None,
             text_dragging: false,
             editables: Vec::new(),
+            edit_command: None,
             touch: touch::TouchSelection::default(),
             menu_items: Vec::new(),
             tree_lines: Vec::new(),
@@ -766,6 +785,7 @@ impl Context {
         self.measured.clear();
         self.culled.clear();
         self.closers.clear();
+        self.panel_nodes.clear();
         std::mem::swap(&mut self.tree_lines, &mut self.last_tree_lines);
         self.tree_lines.clear();
         self.grabbers.clear();
@@ -889,6 +909,17 @@ impl Context {
             let (from, to) = (visible.y - full.y, visible.bottom() - full.y);
             self.relayout |= visible.h > 0.0 && (from < top - 0.5 || to > bottom + 0.5);
         }
+        let prev_popups = self.popup_rects.len();
+        self.popup_rects.clear();
+        for &node in &self.panel_nodes {
+            let rect = self.tree.nodes[node as usize].rect;
+            if rect.w > 0.0 && rect.h > 0.0 {
+                self.popup_rects.push(rect);
+            }
+        }
+        if self.popup_rects.len() != prev_popups {
+            self.relayout = true;
+        }
         let layer_of = |id: Id| (self.hits.iter()).find(|h| h.0 == id).map(|h| h.2);
         self.escape_target = (self.closers.iter().copied())
             .filter_map(|id| Some((layer_of(id)?, id)))
@@ -974,6 +1005,55 @@ impl Context {
             rect.y + padding.top + caret.y,
         );
         Some(Rect::new(x, y, caret.w, caret.h))
+    }
+
+    /// Computes the smooth breathing opacity (0–1) for a focused text input caret and schedules
+    /// the next minimal wakeup. Holds solid while typing/selecting, breathes smoothly when idle,
+    /// stays steady under reduced motion (`theme.motion == 0`), and hides when unfocused.
+    pub(crate) fn caret_alpha(&mut self, id: Id, focused: bool, reset: bool, steady: bool) -> f32 {
+        const SOLID_MS: u64 = 480;
+        const FADE_OUT_MS: u64 = 200;
+        const OFF_MS: u64 = 280;
+        const FADE_IN_MS: u64 = 160;
+        const CYCLE_MS: u64 = SOLID_MS + FADE_OUT_MS + OFF_MS + FADE_IN_MS;
+        const STEP_MS: u64 = 33;
+
+        if !focused || !self.window_focused {
+            return 0.0;
+        }
+        let now = self.now();
+        if steady || self.theme.motion <= 0.0 {
+            if reset || self.caret_active.is_none_or(|(prev, _)| prev != id) {
+                self.caret_active = Some((id, now));
+            }
+            return 1.0;
+        }
+        if reset || self.caret_active.is_none_or(|(prev, _)| prev != id) {
+            self.caret_active = Some((id, now));
+            self.wake_at(now + Duration::from_millis(SOLID_MS));
+            return 1.0;
+        }
+        let since = self.caret_active.map_or(now, |(_, t)| t);
+        let phase = now.saturating_duration_since(since).as_millis() as u64 % CYCLE_MS;
+        let out_end = SOLID_MS + FADE_OUT_MS;
+        let off_end = out_end + OFF_MS;
+        if phase < SOLID_MS {
+            self.wake_at(now + Duration::from_millis((SOLID_MS - phase).max(16)));
+            1.0
+        } else if phase < out_end {
+            let t = (phase - SOLID_MS) as f32 / FADE_OUT_MS as f32;
+            let alpha = 0.5 * (1.0 + (t * std::f32::consts::PI).cos());
+            self.wake_at(now + Duration::from_millis(STEP_MS.min(out_end - phase).max(16)));
+            alpha
+        } else if phase < off_end {
+            self.wake_at(now + Duration::from_millis((off_end - phase).max(16)));
+            0.0
+        } else {
+            let t = (phase - off_end) as f32 / FADE_IN_MS as f32;
+            let alpha = 0.5 * (1.0 - (t * std::f32::consts::PI).cos());
+            self.wake_at(now + Duration::from_millis(STEP_MS.min(CYCLE_MS - phase).max(16)));
+            alpha
+        }
     }
 
     /// Eases a transition (0–1) toward `target`; a new widget starts there.

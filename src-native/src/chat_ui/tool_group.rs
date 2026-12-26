@@ -111,7 +111,7 @@ fn render_list(
                         thinking::render_active(ui, state, &think_key, thought);
                     }
                 });
-            tool_scroll::fade_edges_in_stack(ui, &scroll, layout.gutter, colors.canvas, 0.0);
+            tool_scroll::fade_edges_in_stack(ui, &scroll, layout.gutter, colors.stage_bg, 0.0);
         });
     });
 }

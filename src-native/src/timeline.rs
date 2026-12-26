@@ -133,8 +133,8 @@ pub fn ui_in_stage(
                 let srect = ui.scroll_rect(&resp);
                 let active_idx = chat.ui.history.update(ui, &resp, start, &rects);
                 if srect.w > 0.0 && srect.h > FADE_H * 2.0 {
-                    render_top_fade_in_stack(ui, stage_width, colors.canvas, &resp);
-                    render_bottom_fade_in_stack(ui, stage_width, colors.canvas);
+                    render_top_fade_in_stack(ui, stage_width, colors.stage_bg, &resp);
+                    render_bottom_fade_in_stack(ui, stage_width, colors.stage_bg);
                 }
                 if render_jump_button_in_stack(
                     ui,

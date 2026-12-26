@@ -83,10 +83,24 @@ pub(crate) enum Pin {
 }
 
 impl Pin {
-    fn origin(self, parent: Rect, size: Rect) -> (f32, f32) {
+    fn origin(self, parent: Rect, visible: Rect, size: Rect) -> (f32, f32) {
         match self {
-            Pin::Right { right, top } => (parent.right() - right - size.w, parent.y + top),
-            Pin::Bottom { left, bottom } => (parent.x + left, parent.bottom() - bottom - size.h),
+            Pin::Right { right, top } => {
+                let edge = if visible.w > 0.0 {
+                    visible.right()
+                } else {
+                    parent.right()
+                };
+                (edge - right - size.w, parent.y + top)
+            }
+            Pin::Bottom { left, bottom } => {
+                let edge = if visible.h > 0.0 {
+                    visible.bottom()
+                } else {
+                    parent.bottom()
+                };
+                (parent.x + left, edge - bottom - size.h)
+            }
         }
     }
 }
@@ -738,6 +752,7 @@ impl Tree {
         let window = self.nodes[0].rect;
         let (gap_x, gap_y) = style.gaps();
         let mut y = rect.y + style.padding.top;
+        let visible = self.visible_rect(i);
         let mut widest = 0.0f32;
         let mut start = self.nodes[i].first;
         while start != NONE {
@@ -751,7 +766,7 @@ impl Tree {
                 if let Some(place) = c.float {
                     (c.rect.x, c.rect.y) = float_origin(place, c.rect, c.style.offset, window);
                 } else if let Some(pin) = c.pin {
-                    (c.rect.x, c.rect.y) = pin.origin(rect, c.rect);
+                    (c.rect.x, c.rect.y) = pin.origin(rect, visible, c.rect);
                 } else {
                     let align = c.style.align_self.unwrap_or(style.cross);
                     let down = offset(align, (height - c.rect.h).max(0.0), 1);
@@ -785,13 +800,14 @@ impl Tree {
             let inner_h = (rect.h - style.padding.top - style.padding.bottom).max(0.0);
             let Some(main) = main_axis(style.direction) else {
                 let window = self.nodes[0].rect;
+                let visible = self.visible_rect(i);
                 let mut child = node.first;
                 while child != NONE {
                     let c = &mut self.nodes[child as usize];
                     (c.rect.x, c.rect.y) = if let Some(place) = c.float {
                         float_origin(place, c.rect, c.style.offset, window)
                     } else if let Some(pin) = c.pin {
-                        pin.origin(rect, c.rect)
+                        pin.origin(rect, visible, c.rect)
                     } else {
                         let across = c.style.justify_self.unwrap_or(style.main);
                         let down = c.style.align_self.unwrap_or(style.cross);
@@ -846,6 +862,7 @@ impl Tree {
             }
 
             let window = self.nodes[0].rect;
+            let visible = self.visible_rect(i);
             let mut child = self.nodes[i].first;
             while child != NONE {
                 let c = &mut self.nodes[child as usize];
@@ -855,7 +872,7 @@ impl Tree {
                     continue;
                 }
                 if let Some(pin) = c.pin {
-                    (c.rect.x, c.rect.y) = pin.origin(rect, c.rect);
+                    (c.rect.x, c.rect.y) = pin.origin(rect, visible, c.rect);
                     child = c.next;
                     continue;
                 }
@@ -876,6 +893,24 @@ impl Tree {
                 }
                 cursor += size + style.main_gap() + extra;
                 child = c.next;
+            }
+        }
+    }
+
+    /// Portion of node `i`'s rect visible through all clipping ancestors in this frame.
+    fn visible_rect(&self, mut i: usize) -> Rect {
+        let mut visible = self.nodes[i].rect;
+        loop {
+            if self.nodes[i].float.is_some() {
+                break visible;
+            }
+            let parent = self.nodes[i].parent;
+            if parent == NONE {
+                break visible;
+            }
+            i = parent as usize;
+            if self.nodes[i].style.clip {
+                visible = visible.intersect(self.nodes[i].rect);
             }
         }
     }

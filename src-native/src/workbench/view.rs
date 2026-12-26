@@ -322,8 +322,8 @@ pub fn agent_chat(
                             });
                                 let srect = ui.scroll_rect(&resp);
                                 if srect.w > 0.0 && srect.h > FADE_H * 2.0 {
-                                    render_top_fade_in_stack(ui, main_avail, colors.canvas, &resp);
-                                    render_bottom_fade_in_stack(ui, main_avail, colors.canvas);
+                                    render_top_fade_in_stack(ui, main_avail, colors.stage_bg, &resp);
+                                    render_bottom_fade_in_stack(ui, main_avail, colors.stage_bg);
                                 }
                                 render_jump_button_in_stack(ui, &resp, busy, false);
                             });

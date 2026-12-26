@@ -98,6 +98,7 @@
   --r-palette: 16px;
   /* Codex --radius-2xl（1rem）：错误横幅等 notice 容器 */
   --r-banner: 16px;
+  --chat-error-detail-max-h: 168px;
   --r-pill: 999px;
   --corner-shape: round;
   --corner-shape-card: round;
@@ -147,6 +148,9 @@
   /* ---------- 布局（Codex --thread-content-max-width: 48rem = 768px，加左右各 16px 等于 800px） ---------- */
   --sidebar-w: 275px;
   --settings-sidebar-w: 192px;
+  --settings-content-w: 960px;
+  --settings-model-sheet-w: 480px;
+  --settings-catalog-h: 216px;
   --rightpanel-w: 440px;
   --envpanel-w: 300px;
   --titlebar-h: 46px;

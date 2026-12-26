@@ -48,9 +48,9 @@ fn order_and_pins_survive_restart_and_rescan() {
         group("b", &[]),
         group("c", &[]),
     ];
-    assert_eq!(restored.projects(&groups, &HashSet::new()), [2, 1, 3, 0]);
+    assert_eq!(restored.projects(&groups, &HashSet::new()), [2, 3, 0, 1]);
     let hidden = HashSet::from(["c".into()]);
-    assert_eq!(restored.projects(&groups, &hidden), [2, 1, 0]);
+    assert_eq!(restored.projects(&groups, &hidden), [2, 0, 1]);
     assert_eq!(
         paths(&restored, &groups[0]),
         ["one", "four", "two", "three"]
@@ -111,4 +111,16 @@ fn visible_rows_follow_rescan_rename_pin_and_reorder() {
         [visible[0].path.as_str(), visible[1].path.as_str()],
         ["d", "a"]
     );
+}
+
+#[test]
+fn sending_messages_does_not_move_projects() {
+    let mut order = Order::default();
+    let mut groups = [group("a", &[]), group("b", &[])];
+    assert!(order.remember_projects(&groups));
+    groups.reverse();
+    assert!(!order.remember_projects(&groups));
+    assert_eq!(order.projects(&groups, &HashSet::new()), [1, 0]);
+    assert!(order.reorder(None, vec!["a".into(), "b".into()], "b", "a"));
+    assert_eq!(order.projects(&groups, &HashSet::new()), [0, 1]);
 }

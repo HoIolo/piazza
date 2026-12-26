@@ -1,4 +1,4 @@
-use cpui::{Align, Place, Rect, Side, Ui};
+use cpui::{Align, Key, Place, Rect, Side, Ui};
 
 use crate::{
     chat::Chat,
@@ -18,6 +18,70 @@ pub fn mention_query(draft: &str) -> Option<(usize, &str)> {
     (!query.contains(' ') && !query.contains('\n')).then_some((idx, query))
 }
 
+/// Active inline `@` mention span (works both when idle and during active turns/Swarms so
+/// users can autocomplete `@worker` or `@file` mid-run).
+pub fn active_inline_query(chat: &Chat) -> Option<(usize, String)> {
+    if chat.attach_open || chat.mention_dismissed.as_deref() == Some(chat.draft.as_str()) {
+        return None;
+    }
+    mention_query(&chat.draft).map(|(start, q)| (start, q.to_owned()))
+}
+
+pub fn is_inline_empty(chat: &Chat, projects: &[ProjectGroup], busy: bool) -> bool {
+    let Some((_, query)) = active_inline_query(chat) else {
+        return true;
+    };
+    MentionItems::collect(chat, projects, &query, busy, true).is_empty()
+}
+
+pub fn handle_keys(
+    chat: &mut Chat,
+    ui: &mut Ui<'_>,
+    projects: &[ProjectGroup],
+    busy: bool,
+) -> Option<(usize, String)> {
+    if chat.mention_last_draft != chat.draft {
+        chat.mention_index = 0;
+        chat.mention_last_draft = chat.draft.clone();
+    }
+    let (start, query) = active_inline_query(chat)?;
+    if ui.take_key(Key::Escape) {
+        chat.mention_dismissed = Some(chat.draft.clone());
+        return None;
+    }
+    let items = MentionItems::collect(chat, projects, &query, busy, true);
+    let insertions = items.selectable_insertions();
+    if insertions.is_empty() || ui.input().shift || ui.input().command {
+        return None;
+    }
+    let len = insertions.len();
+    chat.mention_index = chat.mention_index.min(len - 1);
+    if ui.take_key(Key::Enter) || ui.take_key(Key::Tab) {
+        return Some((start, insertions[chat.mention_index].clone()));
+    }
+    if ui.take_key(Key::Up) {
+        chat.mention_index = (chat.mention_index + len - 1) % len;
+    } else if ui.take_key(Key::Down) {
+        chat.mention_index = (chat.mention_index + 1) % len;
+    }
+    None
+}
+
+pub fn apply_insert(chat: &mut Chat, start: Option<usize>, insert: &str) {
+    chat.attach_open = false;
+    if let Some(start) = start {
+        chat.draft.truncate(start);
+    } else if !chat.draft.is_empty() && !chat.draft.ends_with(' ') {
+        chat.draft.push(' ');
+    }
+    chat.draft.push_str(insert);
+    chat.draft.push(' ');
+    chat.mention_index = 0;
+    chat.mention_dismissed = None;
+    chat.mention_last_draft = chat.draft.clone();
+    chat.focus_draft_end = true;
+}
+
 pub fn popup(
     chat: &mut Chat,
     ui: &mut Ui<'_>,
@@ -26,26 +90,25 @@ pub fn popup(
     file_key: impl std::hash::Hash + Copy,
     busy: bool,
 ) {
-    let inline = (!chat.attach_open
-        && !busy
-        && chat.mention_dismissed.as_deref() != Some(chat.draft.as_str()))
-    .then(|| mention_query(&chat.draft).map(|(s, q)| (s, q.to_owned())))
-    .flatten();
+    let inline = active_inline_query(chat);
     let open = chat.attach_open || inline.is_some();
     let query = inline
         .as_ref()
         .map_or_else(|| chat.attach_query.clone(), |(_, q)| q.clone());
     let waker = ui.waker();
     chat.mention_search.sync(&chat.cwd, &query, open, &waker);
-    let shown = ui.animate_curve("mention-panel", f32::from(open), 1.0, crate::skin_motion::ease);
+    let items = MentionItems::collect(chat, projects, &query, busy, inline.is_some());
+    let visible = open && (chat.attach_open || !items.is_empty());
+    let shown = ui.animate_curve(
+        "mention-panel",
+        f32::from(visible),
+        1.0,
+        crate::skin_motion::ease,
+    );
     if shown <= 0.01 || box_rect.w <= 0.0 {
         if !open {
             chat.mention_search.clear();
         }
-        return;
-    }
-    let items = MentionItems::collect(chat, projects, &query);
-    if inline.is_some() && items.is_empty() {
         return;
     }
     let (show_search, show_disk) = (
@@ -63,10 +126,15 @@ pub fn popup(
         side: Side::Top,
         align: Align::Start,
     };
+    let active = inline.is_some().then(|| {
+        let count = items.selectable_insertions().len();
+        chat.mention_index.min(count.saturating_sub(1))
+    });
     let (mut chosen, mut pick_disk) = (None::<String>, false);
     let loading = chat.mention_search.loading();
     let (_, panel_resp) = ui
         .overlay(place)
+        .occludes_native()
         .w(panel_w)
         .p(6.0)
         .gap(0.0)
@@ -90,37 +158,41 @@ pub fn popup(
                         &items,
                         show_disk,
                         loading,
-                        open,
+                        visible,
+                        active,
                         &mut pick_disk,
                         &mut chosen,
                     );
                 });
-            composer_menu::footer_hints(
-                ui,
-                &[("@", "引用文件"), ("/", "斜杠命令"), ("Esc", "关闭")],
-            );
+            if !items.workers.is_empty() {
+                composer_menu::footer_hints(
+                    ui,
+                    &[("↑↓", "选择"), ("Enter", "插入"), ("Esc", "关闭")],
+                );
+            } else {
+                composer_menu::footer_hints(
+                    ui,
+                    &[("@", "引用文件"), ("/", "斜杠命令"), ("Esc", "关闭")],
+                );
+            }
         });
-    if chat.attach_open
+    if visible
         && ui.input().pressed
         && panel_resp.rect().w > 0.0
         && let Some((px, py)) = ui.input().pointer
         && !panel_resp.rect().contains(px, py)
         && !box_rect.contains(px, py)
     {
-        chat.attach_open = false;
+        if chat.attach_open {
+            chat.attach_open = false;
+        } else if inline.is_some() {
+            chat.mention_dismissed = Some(chat.draft.clone());
+        }
     }
     if pick_disk {
         chat.attach_open = false;
         chat.images.open_picker(ui, file_key);
     } else if let Some(insert) = chosen {
-        chat.attach_open = false;
-        if let Some((start, _)) = inline {
-            chat.draft.truncate(start);
-        } else if !chat.draft.is_empty() && !chat.draft.ends_with(' ') {
-            chat.draft.push(' ');
-        }
-        chat.draft.push_str(&insert);
-        chat.draft.push(' ');
-        chat.focus_draft_end = true;
+        apply_insert(chat, inline.map(|(s, _)| s), &insert);
     }
 }

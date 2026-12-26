@@ -42,7 +42,7 @@ fn paint_top_fade_canvas(ui: &mut Ui<'_>, w: f32, bg: Color, alpha: f32) {
                 let u = 1.0 - (y - FADE_SOLID_CAP + 0.5) / fade_span;
                 smoothstep(u)
             };
-            p.rect(Rect::new(dx, y, strip_w, 1.0), bg.alpha(curve * alpha));
+            p.fade_rect(Rect::new(dx, y, strip_w, 1.0), bg, curve * alpha);
         }
     });
 }
@@ -58,7 +58,7 @@ fn paint_bottom_fade_canvas(ui: &mut Ui<'_>, w: f32, bg: Color) {
             } else {
                 smoothstep((y + 0.5) / fade_span)
             };
-            p.rect(Rect::new(0.0, y, w, 1.0), bg.alpha(curve));
+            p.fade_rect(Rect::new(0.0, y, w, 1.0), bg, curve);
         }
     });
 }

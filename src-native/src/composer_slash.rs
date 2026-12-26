@@ -35,6 +35,7 @@ pub fn slash_popup(
     let mut picked = None;
     let (_, panel_resp) = ui
         .overlay(place)
+        .occludes_native()
         .w(panel_w)
         .p(6.0)
         .gap(0.0)

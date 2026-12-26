@@ -71,9 +71,7 @@ pub fn parse_event(line: &str) -> Option<Event> {
             Some(Event::Account(frame))
         }
         "piazza_swarm_view" => Some(Event::SwarmView(
-            serde_json::from_value(frame["view"].clone())
-                .ok()
-                .flatten(),
+            serde_json::from_value(frame["view"].clone()).ok().flatten(),
         )),
         _ => None,
     }
@@ -127,26 +125,39 @@ fn parse_assistant_end(msg: &Value) -> Option<Event> {
     }
     let stop_reason = msg["stopReason"].as_str().map(str::to_owned);
     let is_error = msg["isError"].as_bool().unwrap_or(false);
-    let context_tokens = if !is_error && !matches!(stop_reason.as_deref(), Some("aborted" | "error")) {
-        parse_usage_tokens(&msg["usage"])
-    } else {
-        None
-    };
+    let usage = parse_usage(&msg["usage"]);
+    let context_tokens =
+        if !is_error && !matches!(stop_reason.as_deref(), Some("aborted" | "error")) {
+            parse_usage_tokens(&msg["usage"], usage)
+        } else {
+            None
+        };
     Some(Event::AssistantEnd(Message {
         role: "assistant".into(),
         text: super::phase::joined_text(&segments),
         thinking: thinking_parts.join("\n\n"),
         segments,
-        error_message: msg["errorMessage"].as_str().map(str::to_owned),
+        error_message: msg["errorMessage"]
+            .as_str()
+            .filter(|s| !s.trim().is_empty())
+            .or_else(|| {
+                if stop_reason.as_deref() == Some("length") {
+                    msg["rawStopReason"].as_str()
+                } else {
+                    None
+                }
+            })
+            .map(str::to_owned),
         stop_reason,
         is_error,
         timestamp: msg["timestamp"].as_u64(),
         context_tokens,
+        usage,
         ..Message::default()
     }))
 }
 
-fn parse_usage_tokens(usage: &Value) -> Option<u64> {
+fn parse_usage(usage: &Value) -> Option<crate::chat_ui::types::MessageUsage> {
     let obj = usage.as_object()?;
     let pick = |keys: &[&str]| -> u64 {
         keys.iter()
@@ -157,12 +168,31 @@ fn parse_usage_tokens(usage: &Value) -> Option<u64> {
     let output = pick(&["output", "outputTokens", "completionTokens"]);
     let cache_read = pick(&["cacheRead", "cacheReadInputTokens"]);
     let cache_write = pick(&["cacheWrite", "cacheCreationInputTokens"]);
-    let sum = input + cache_read + cache_write + output;
-    let total = if sum > 0 {
-        sum
-    } else {
-        pick(&["totalTokens", "total"])
-    };
+    let reasoning = pick(&["reasoning", "reasoningTokens"]);
+    (input + output + cache_read + cache_write > 0).then_some(crate::chat_ui::types::MessageUsage {
+        input,
+        output,
+        cache_read,
+        cache_write,
+        reasoning,
+    })
+}
+
+fn parse_usage_tokens(
+    usage: &Value,
+    parsed: Option<crate::chat_ui::types::MessageUsage>,
+) -> Option<u64> {
+    if let Some(u) = parsed {
+        let sum = u.input + u.cache_read + u.cache_write + u.output;
+        if sum > 0 {
+            return Some(sum);
+        }
+    }
+    let obj = usage.as_object()?;
+    let total = ["totalTokens", "total"]
+        .iter()
+        .find_map(|k| obj.get(*k).and_then(Value::as_u64))
+        .unwrap_or(0);
     (total > 0).then_some(total)
 }
 

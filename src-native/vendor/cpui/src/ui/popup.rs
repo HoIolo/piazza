@@ -47,12 +47,13 @@ fn dialog_id(key: impl Hash) -> Id {
 }
 
 impl<'a> Ui<'a> {
-    /// Shows the tooltip `text` (a range of `strings`) below `target` once the pointer rests on it.
+    /// Shows the tooltip `text` (a range of `strings`) beside `target` once the pointer rests on it.
     pub(super) fn tooltip_range(
         &mut self,
         target: &Response,
         text: Range<u32>,
         key: Option<Shortcut>,
+        side: Option<Side>,
     ) {
         let ctx = &mut *self.ctx;
         if !target.hovered || ctx.input.down || ctx.tooltip_pressed {
@@ -72,13 +73,22 @@ impl<'a> Ui<'a> {
             .padding(Edges::xy(8.0, 4.0))
             .bg(t.tooltip)
             .rounded(t.radius_sm);
-        let (_, id, node) = self.float_layer(Place::Below(target.last_rect), style, false, |ui| {
+        let place = match side {
+            Some(side) => Place::Anchored {
+                anchor: target.last_rect,
+                side,
+                align: Align::Center,
+            },
+            None => Place::Below(target.last_rect),
+        };
+        let (_, id, node) = self.float_layer(place, style, false, |ui| {
             ui.text_from(text).text_sm().text_color(t.tooltip_foreground);
             if let Some(key) = key {
                 let color = t.tooltip_foreground.alpha(0.6);
                 ui.text(key).text_sm().text_color(color);
             }
         });
+        self.ctx.panel_nodes.push(node);
         self.describe(id, node, accesskit::Role::Tooltip);
     }
 
@@ -186,6 +196,19 @@ impl<'a> Ui<'a> {
         ContextMenu {
             ui: self,
             target: *target,
+        }
+    }
+
+    /// Opens the context menu registered for `target` at the current pointer position and
+    /// focuses `target` (useful when forwarding right-clicks from padding around a bare input).
+    pub fn open_context_menu(&mut self, target: &Response) {
+        if let Some(at) = self.ctx.input.pointer {
+            let frame = self.ctx.frames;
+            self.ctx.menus.insert(target.id, (at, frame));
+            self.ctx.focus = Some(target.id);
+            self.ctx.focus_claimed = true;
+            self.ctx.focus_visible = false;
+            self.ctx.relayout = true;
         }
     }
 
@@ -303,6 +326,7 @@ impl<'a> Ui<'a> {
             ui: self,
             id: dialog_id(key),
             title: None,
+            aria_label: None,
             description: None,
             side: Side::Right,
             size: None,
@@ -548,6 +572,7 @@ impl<'a> Ui<'a> {
         &mut self,
         (place, style, margin): (Place, Style, Option<f32>),
         (title, description): (Option<Range<u32>>, Option<Range<u32>>),
+        aria_label: Option<Range<u32>>,
         (open, shown): (bool, f32),
         f: impl FnOnce(&mut Ui<'a>) -> R,
     ) -> (R, Id) {
@@ -571,7 +596,11 @@ impl<'a> Ui<'a> {
         // With a margin the panel scrolls what does not fit; without, it is a plain column.
         let (result, id, node) = match margin {
             Some(margin) => self.panel_layer(place, style, margin, body),
-            None => self.float_layer(place, style, true, body),
+            None => {
+                let (result, id, node) = self.float_layer(place, style, true, body);
+                self.ctx.panel_nodes.push(node);
+                (result, id, node)
+            }
         };
         self.in_modal = outer;
         if !open {
@@ -583,8 +612,8 @@ impl<'a> Ui<'a> {
         }
         let access = self.describe(id, node, accesskit::Role::Dialog);
         access.modal = true;
-        if let Some(title) = title {
-            access.label = title;
+        if let Some(label) = aria_label.or(title) {
+            access.label = label;
         }
         (result, id)
     }
@@ -966,7 +995,7 @@ impl<'a> Dialog<'_, 'a> {
             return None;
         }
         let panel = ui.dialog_panel(DIALOG_WIDTH, shown);
-        let result = ui.modal(panel, (self.title, None), (open, shown), f).0;
+        let result = ui.modal(panel, (self.title, None), None, (open, shown), f).0;
         open.then_some(result)
     }
 }
@@ -988,12 +1017,19 @@ pub struct Sheet<'u, 'a> {
     ui: &'u mut Ui<'a>,
     id: Id,
     title: Option<Range<u32>>,
+    aria_label: Option<Range<u32>>,
     description: Option<Range<u32>>,
     side: Side,
     size: Option<f32>,
 }
 
 impl<'a> Sheet<'_, 'a> {
+    /// Names a sheet for assistive technology when its content supplies a custom header.
+    pub fn aria_label(mut self, label: impl Display) -> Self {
+        self.aria_label = Some(self.ui.push_text(label));
+        self
+    }
+
     /// The title, which also names the sheet for assistive technology.
     ///
     /// # Examples
@@ -1094,7 +1130,7 @@ impl<'a> Sheet<'_, 'a> {
         });
         let panel = ui.sheet_panel(self.side, size, shown);
         let header = (self.title, self.description);
-        let result = ui.modal(panel, header, (open, shown), f).0;
+        let result = ui.modal(panel, header, self.aria_label, (open, shown), f).0;
         open.then_some(result)
     }
 }
@@ -1266,7 +1302,7 @@ impl<'a> Drawer<'_, 'a> {
         // The scrim clears as the drawer is dragged away.
         let dim = shown * (1.0 - (drag.down / height.max(1.0)).min(1.0));
         let panel = (Place::Edge(Side::Bottom), style, None);
-        let (result, _) = ui.modal(panel, (None, None), (open, dim), |ui| {
+        let (result, _) = ui.modal(panel, (None, None), None, (open, dim), |ui| {
             let strip = Style::row().w_fill().h(DRAWER_GRIP).center();
             let node = ui.open(strip, crate::element::Content::Box);
             ui.ctx.widgets.push((grip, node));
@@ -1414,7 +1450,7 @@ impl AlertDialog<'_, '_> {
         let header = (Some(self.title.clone()), description);
         let frame = ui.dialog_panel(ALERT_WIDTH, shown);
         let gap = ui.ctx.theme.spacing;
-        let (answer, panel) = ui.modal(frame, header, (open, shown), |ui| {
+        let (answer, panel) = ui.modal(frame, header, None, (open, shown), |ui| {
             ui.row().w_fill().gap(gap).justify_end().children(|ui| {
                 let cancel = ui.button_from(cancel).outline().response();
                 let confirm = ui

@@ -1,10 +1,26 @@
 use cpui::{Align, CursorIcon, IconName, Side, Ui};
 
-use crate::{chat::Chat, composer_model_list, composer_slider, skin};
+use crate::{
+    chat::Chat,
+    chat_ui::motion::ease_out,
+    composer_model_list, composer_slider, skin,
+    skin_tokens::motion_factor,
+};
+
+const SIMPLE_WIDTH: f32 = 254.0;
+const LIST_WIDTH: f32 = 300.0;
 
 pub fn model_picker(chat: &mut Chat, ui: &mut Ui<'_>, disabled: bool, max_w: f32) {
     let (layout, colors) = (skin::layout(), skin::palette(ui.theme().is_dark()));
     let connecting = chat.model.is_none() && (chat.connecting() || chat.loading_history);
+    if chat.models.is_empty() && !connecting && !chat.cached_open && !chat.sleeping && !chat.busy()
+    {
+        ui.button("配置模型")
+            .small()
+            .ghost()
+            .action(crate::settings::Navigation::Models);
+        return;
+    }
     let restoring = chat.session.is_some() && connecting;
     let (fallback, fg) = if restoring {
         ("正在恢复会话…", colors.tertiary)
@@ -55,14 +71,30 @@ pub fn model_picker(chat: &mut Chat, ui: &mut Ui<'_>, disabled: bool, max_w: f32
         return;
     }
     let (mut chosen_model, mut chosen_level, mut chosen_ctx) = (None, None, None);
-    let (mut refresh, mut open_now) = (false, false);
+    let mut open_now = false;
     let has_model = chat.model.is_some();
-    let current_ctx = chat.current_context_window().unwrap_or(200_000);
+    let current_ctx = chat.current_context_window().unwrap_or_default();
     let show_list = chat.picker_models_view || !has_model;
+    let was_open = ui.local("model-picker-open", || false);
+    let was_list_open = ui.local("model-list-open", || false);
+    // Smoothly interpolate popover width & crossfade when toggling between the thinking/context
+    // card and the searchable grouped model list (while closed, drop the animation state so the
+    // next open always starts crisp at its target size).
+    let list_t = if was_open {
+        ui.animate_curve(
+            "model-picker-view",
+            f32::from(show_list),
+            motion_factor("dur-base"),
+            ease_out,
+        )
+    } else {
+        f32::from(show_list)
+    };
+    let pop_w = SIMPLE_WIDTH + (LIST_WIDTH - SIMPLE_WIDTH) * list_t;
     ui.popover(&trigger)
         .side(Side::Top)
         .align(Align::End)
-        .w(254.0)
+        .w(pop_w)
         .menu_panel(
             colors.popover_bg,
             colors.popover_border,
@@ -71,34 +103,66 @@ pub fn model_picker(chat: &mut Chat, ui: &mut Ui<'_>, disabled: bool, max_w: f32
         )
         .children(|ui| {
             open_now = true;
-            if show_list {
-                composer_model_list::model_list_pane(
-                    chat,
-                    ui,
-                    has_model,
-                    &mut chosen_model,
-                    &mut refresh,
-                );
-            } else {
-                simple_pane(
-                    chat,
-                    ui,
-                    &name,
-                    composer_slider::header_tag(&chat.thinking_levels, &chat.thinking_level),
-                    current_ctx,
-                    &mut chosen_level,
-                    &mut chosen_ctx,
-                );
+            if has_model {
+                ui.reveal_height("model-picker-simple", !show_list, ease_out, |ui| {
+                    ui.column()
+                        .w_fill()
+                        .opacity((1.0 - list_t).clamp(0.0, 1.0))
+                        .offset(-8.0 * list_t, 0.0)
+                        .disabled(show_list)
+                        .children(|ui| {
+                            simple_pane(
+                                chat,
+                                ui,
+                                &name,
+                                composer_slider::header_tag(
+                                    &chat.thinking_levels,
+                                    &chat.thinking_level,
+                                ),
+                                current_ctx,
+                                &mut chosen_level,
+                                &mut chosen_ctx,
+                            );
+                        });
+                });
             }
+            ui.reveal_height("model-picker-list", show_list, ease_out, |ui| {
+                ui.column()
+                    .w_fill()
+                    .opacity(list_t.clamp(0.0, 1.0))
+                    .offset(8.0 * (1.0 - list_t), 0.0)
+                    .disabled(!show_list)
+                    .children(|ui| {
+                        composer_model_list::model_list_pane(
+                            chat,
+                            ui,
+                            has_model,
+                            show_list,
+                            &mut chosen_model,
+                        );
+                    });
+            });
         });
-    chat.picker_models_view &= open_now;
+    if !open_now {
+        chat.picker_models_view = false;
+        chat.picker_query.clear();
+        chat.picker_provider = None;
+    }
+    let list_open_now = open_now && (chat.picker_models_view || !has_model);
+    if list_open_now && !was_list_open && chat.connected && chat.has_worker() {
+        chat.refresh_models();
+    }
+    ui.local_mut("model-picker-open", || false, |o| *o = open_now);
+    ui.local_mut("model-list-open", || false, |o| *o = list_open_now);
     let _ = chosen_level.as_deref().map(|l| chat.set_thinking_level(l));
     let _ = chosen_ctx.map(|w| chat.set_context_window(w));
     if let Some(model) = chosen_model {
-        (chat.model_choice, chat.picker_models_view) = (Some(model), false);
+        chat.model_choice = Some(model);
+        chat.picker_models_view = false;
+        chat.picker_query.clear();
+        chat.picker_provider = None;
         chat.change_model();
     }
-    let _ = refresh.then(|| chat.refresh_models());
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -145,6 +209,6 @@ fn simple_pane(
         chat.picker_models_view |= row.clicked();
         *chosen_level =
             composer_slider::level_slider(ui, &chat.thinking_levels, &chat.thinking_level);
-        *chosen_ctx = composer_slider::context_pills(ui, current_ctx);
+        *chosen_ctx = composer_slider::context_pills(ui, chat, current_ctx);
     });
 }

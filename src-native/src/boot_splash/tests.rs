@@ -73,6 +73,48 @@ fn boot_splash_renders_cleanly_in_light_dark_and_reduced_motion() {
     }
 }
 
+#[test]
+fn boot_splash_backdrop_is_fully_opaque_even_under_glass() {
+    struct GlassSplash {
+        splash: BootSplash,
+    }
+    impl App for GlassSplash {
+        fn ui(&mut self, ui: &mut Ui<'_>) {
+            // Paint a bright high-contrast block underneath to prove nothing bleeds through.
+            ui.canvas(400.0, 300.0).paint(|p| {
+                p.rect(cpui::Rect::new(0.0, 0.0, 400.0, 300.0), cpui::Color::hex(0xff0000));
+            });
+            self.splash.render(ui, true, false, false, false, "/workspace/piazza");
+        }
+    }
+
+    let prev = skin::palette(false).glass_active;
+    skin::set_backdrop_active(true);
+    let mut app = GlassSplash {
+        splash: BootSplash::default(),
+    };
+    let mut ctx = Context::new(Theme {
+        motion: 0.0,
+        ..skin::theme(false)
+    });
+    let mut target = Offscreen::new(400.0, 300.0, 1.0).unwrap();
+    ctx.frame(&mut target, &mut app);
+    ctx.frame(&mut target, &mut app);
+    let snap = target.snapshot();
+    // Top-left corner pixel (away from center dot grid) must be 100% opaque solid canvas, not red.
+    let pixel = snap.pixels[10 * snap.width as usize + 10];
+    let alpha = (pixel >> 24) & 0xff;
+    let r = (pixel >> 16) & 0xff;
+    let g = (pixel >> 8) & 0xff;
+    let b = pixel & 0xff;
+    skin::set_backdrop_active(prev);
+    assert_eq!(alpha, 0xff, "boot splash must remain 100% opaque under glass");
+    assert!(
+        r.abs_diff(g) < 12 && g.abs_diff(b) < 12,
+        "underlying red content bled through boot splash: rgba=({r},{g},{b},{alpha})"
+    );
+}
+
 #[cfg(target_os = "windows")]
 #[test]
 #[ignore = "captures boot splash previews into PIAZZA_NATIVE_PREVIEW"]

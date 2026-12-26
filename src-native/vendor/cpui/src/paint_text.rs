@@ -73,7 +73,8 @@ pub(crate) fn paint_line_faded(
     let line_end_char = line_start_char + line_chars;
     let has_tail = fade.solid < fade.tip && line_end_char > fade.solid;
     let has_left = fade.left_px > 0.5 && clip.w > 0.0;
-    if !has_tail && !has_left {
+    let has_right = fade.right_px > 0.5 && clip.w > 0.0;
+    if !has_tail && !has_left && !has_right {
         frame.text_line(face, (x, baseline), s, dir, color, clip);
         return;
     }
@@ -145,8 +146,13 @@ pub(crate) fn paint_line_faded(
     } else {
         px_start
     };
+    let px_right_start = if has_right {
+        (((clip.right() - fade.right_px) * scale).floor() as i32).clamp(px_start, px_end)
+    } else {
+        px_end
+    };
 
-    let eval_band = |bx: f32| -> (f32, f32) {
+    let eval_band = |bx: f32| -> f32 {
         let u_tail = if !has_tail {
             1.0
         } else if dir.is_rtl() {
@@ -167,7 +173,12 @@ pub(crate) fn paint_line_faded(
         } else {
             ((bx - clip.x) / fade.left_px.max(0.001)).clamp(0.0, 1.0)
         };
-        (smoothstep(u_tail), smoothstep(u_left))
+        let u_right = if !has_right || bx <= clip.right() - fade.right_px {
+            1.0
+        } else {
+            ((clip.right() - bx) / fade.right_px.max(0.001)).clamp(0.0, 1.0)
+        };
+        smoothstep(u_tail) * smoothstep(u_left) * smoothstep(u_right)
     };
 
     let draw_gradient = |frame: &mut Frame<'_>, a_px: i32, b_px: i32| {
@@ -181,8 +192,7 @@ pub(crate) fn paint_line_faded(
             let next = (p + step_px).min(b_px);
             if let Some(band) = pixel_band(clip, p, next, scale) {
                 let bx = ((p + next) as f32 * 0.5) / scale;
-                let (a_tail, a_left) = eval_band(bx);
-                let alpha = a_tail * a_left;
+                let alpha = eval_band(bx);
                 if alpha > 0.004 {
                     frame.text_line(
                         face,
@@ -205,10 +215,12 @@ pub(crate) fn paint_line_faded(
             px_start
         };
         let solid_a = px_solid_start.max(px_left_end);
-        draw_gradient(frame, px_start, solid_a);
-        if let Some(band) = pixel_band(clip, solid_a, px_end, scale) {
+        let solid_b = px_right_start.min(px_end);
+        draw_gradient(frame, px_start, solid_a.min(px_end));
+        if let Some(band) = pixel_band(clip, solid_a, solid_b, scale) {
             frame.text_line(face, (x, baseline), s, dir, color, band);
         }
+        draw_gradient(frame, solid_b.max(solid_a), px_end);
     } else {
         let px_solid_end = if has_tail {
             ((solid_x * scale).round() as i32).clamp(px_start, px_end)
@@ -216,7 +228,7 @@ pub(crate) fn paint_line_faded(
             px_end
         };
         let solid_a = px_left_end.max(px_start);
-        let solid_b = px_solid_end.min(px_end);
+        let solid_b = px_solid_end.min(px_right_start).min(px_end);
         draw_gradient(frame, px_start, solid_a.min(px_end));
         if let Some(band) = pixel_band(clip, solid_a, solid_b, scale) {
             frame.text_line(face, (x, baseline), s, dir, color, band);

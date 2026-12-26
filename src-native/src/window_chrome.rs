@@ -1,4 +1,4 @@
-use cpui::{Color, Rect, Stroke, Ui};
+use cpui::{Color, Place, Rect, Stroke, Ui};
 
 use crate::skin;
 
@@ -62,8 +62,16 @@ pub fn drag_on_move(ui: &mut Ui<'_>, resp: &cpui::Response, key: &str) {
     }
 }
 
-pub fn controls(ui: &mut Ui<'_>) {
-    if cfg!(target_os = "macos") {
+pub fn overlay_controls(ui: &mut Ui<'_>) {
+    let width = controls_width();
+    if width > 0.0 {
+        let x = (ui.window_size().0 - width).max(0.0);
+        ui.overlay(Place::Exact(x, 0.0)).children(controls);
+    }
+}
+
+pub(crate) fn controls(ui: &mut Ui<'_>) {
+    if controls_width() == 0.0 {
         return;
     }
     let colors = skin::palette(ui.theme().is_dark());

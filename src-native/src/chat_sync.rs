@@ -81,10 +81,18 @@ impl Chat {
             return;
         }
         self.connected = true;
+        self.sleeping = false;
         (self.session_file, self.session_name) = (state.session_file, state.session_name);
-        self.thinking_level = state.thinking_level.unwrap_or_else(|| "medium".into());
-        self.model = state.model.map(|m| self.with_saved_window(m));
-        self.model_choice.clone_from(&self.model);
+        if !self.wake_commands.iter().any(|c| c["type"].as_str() == Some("set_thinking_level")) {
+            self.thinking_level = state.thinking_level.unwrap_or_else(|| "medium".into());
+        }
+        if !self.has_queued_model_change() {
+            self.model = state.model.map(|m| self.with_saved_window(m));
+            self.model_choice.clone_from(&self.model);
+        }
+        if self.model.is_some() && self.worker.is_some() {
+            self.send(command("get_context_policy"));
+        }
         self.choose_default_model();
         self.finish_cached_open();
         if self.model.is_some() && self.thinking_levels.is_empty() {
@@ -108,6 +116,20 @@ impl Chat {
     }
 
     pub fn resume(&mut self) {
+        if self.sleeping || self.waking_from_sleep {
+            if (!self.loading_history || self.waking_from_sleep)
+                && !self.busy()
+                && self.ui.paused
+                && self.prompt.is_none()
+                && self.requests.is_empty()
+            {
+                self.wake_resume = true;
+                if self.sleeping {
+                    let _ = self.wake_worker();
+                }
+            }
+            return;
+        }
         if !self.connected
             || self.loading_history
             || self.busy()
@@ -137,9 +159,12 @@ impl Chat {
 
     pub(super) fn update_model(&mut self, model: Model) {
         let model = self.with_saved_window(model);
-        let (p, id) = (model.provider.clone(), model.id.clone());
+        self.context_policy = None;
+        if let Some((_, window)) = &mut self.context_usage {
+            *window = model.context_window;
+        }
         (self.model_choice, self.model) = (Some(model.clone()), Some(model));
-        self.sync_compaction_for_model(&p, &id);
         self.sync_thinking_state();
+        self.send(command("get_session_stats"));
     }
 }

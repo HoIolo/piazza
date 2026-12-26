@@ -1,13 +1,14 @@
 use std::{path::Path, sync::mpsc};
 
 use raw_window_handle::{HandleError, HasWindowHandle, RawWindowHandle, WindowHandle};
-use wry::{NewWindowResponse, WebContext, WebView, WebViewBuilder};
+use wry::{NewWindowResponse, PageLoadEvent, RGBA, WebContext, WebView, WebViewBuilder};
 
 use super::browser_address::is_web;
 
 pub enum Navigation {
     Current(String),
     Popup(String),
+    PageLoadFinished,
 }
 
 pub fn attach_webview(
@@ -17,16 +18,26 @@ pub fn attach_webview(
     wake: cpui::Waker,
     url: &str,
     bounds: wry::Rect,
+    background: RGBA,
 ) -> Result<(WebView, mpsc::Receiver<Navigation>), String> {
     std::fs::create_dir_all(dir).map_err(err)?;
     let (sender, receiver) = mpsc::channel();
     let popup = sender.clone();
     let popup_wake = wake.clone();
+    let load_sender = sender.clone();
+    let load_wake = wake.clone();
     let context = context.get_or_insert_with(|| WebContext::new(Some(dir.to_path_buf())));
     let view = WebViewBuilder::new_with_web_context(context)
         .with_bounds(bounds)
         .with_url(url)
         .with_visible(false)
+        .with_background_color(background)
+        .with_on_page_load_handler(move |event, loaded_url| {
+            if matches!(event, PageLoadEvent::Finished) && loaded_url != "about:blank" {
+                let _ = load_sender.send(Navigation::PageLoadFinished);
+                load_wake.wake();
+            }
+        })
         .with_navigation_handler(move |url| {
             if !is_web(&url) {
                 return false;

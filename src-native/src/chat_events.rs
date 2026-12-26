@@ -15,6 +15,7 @@ const UI_REQUESTS: [&str; 4] = ["select", "confirm", "input", "editor"];
 
 impl Chat {
     pub(crate) fn handle(&mut self, event: Event) {
+        self.touch_activity();
         if self.skip_superseded(&event) {
             return;
         }
@@ -45,9 +46,22 @@ impl Chat {
         if command == "get_native_image" {
             return self.history_images.receive(id, result);
         }
+        if command == "get_context_policy" {
+            if let Ok(data) = result
+                && let Ok(policy) = serde_json::from_value::<context_window::Policy>(data)
+                && self.model.as_ref().is_some_and(|m| {
+                    policy.provider == m.provider && policy.model_id == m.id
+                })
+            {
+                self.context_policy = Some(policy);
+            }
+            return;
+        }
         if id == Some(context_window::SYNC_REQUEST_ID) {
             if let Err(error) = result {
                 self.error = Some(error);
+            } else {
+                self.send(crate::protocol::command("get_context_policy"));
             }
             return;
         }

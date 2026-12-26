@@ -12,8 +12,13 @@ use super::{
     pixel_bee::{self, BeeMood},
 };
 use crate::{
-    chat_ui::{subagent_card::format_tokens, tool_scroll},
+    chat_ui::{
+        motion::{ease, ease_out},
+        subagent_card::format_tokens,
+        tool_scroll,
+    },
     skin,
+    skin_tokens::motion_factor,
 };
 
 pub fn render(ui: &mut Ui<'_>, state: &mut SwarmState, width: f32) -> Option<SwarmUiAction> {
@@ -488,7 +493,7 @@ fn render_overview(
                     });
             });
         });
-        tool_scroll::fade_edges_in_stack(ui, &scroll, layout.medium, colors.canvas, 0.0);
+        tool_scroll::fade_edges_in_stack(ui, &scroll, layout.medium, colors.stage_bg, 0.0);
     });
     None
 }
@@ -503,49 +508,27 @@ fn render_board(
     let (layout, colors) = (skin::layout(), skin::palette(ui.theme().is_dark()));
     let mut action = None;
 
-    ui.column().fill().gap(8.0).children(|ui| {
-        // Horizontal worker filter pills
-        ui.scroll().flex_row().w_fill().gap(5.0).children(|ui| {
-            let mut pills: Vec<(Option<String>, String)> = vec![(None, "全部动态".into())];
-            for m in &view.members {
-                pills.push((Some(m.name.clone()), format!("@{}", m.name)));
-            }
-            for (val, label) in pills {
-                let active = state.board_filter == val;
-                let (_, chip) = ui
-                    .row()
-                    .px(8.0)
-                    .py(3.0)
-                    .rounded(6.0)
-                    .bg(if active { colors.selected } else { colors.code })
-                    .border(
-                        1,
-                        if active {
-                            colors.border_strong
-                        } else {
-                            colors.border_subtle
-                        },
-                    )
-                    .hover(|s| s.bg(colors.hover))
-                    .children_with_response(|ui| {
-                        ui.text(label)
-                            .text_size(11.5)
-                            .when(active, |t| t.font_medium())
-                            .text_color(if active {
-                                colors.primary
-                            } else {
-                                colors.tertiary
-                            })
-                            .no_shrink();
-                    });
-                if chip.hovered() {
-                    ui.set_cursor(CursorIcon::Pointer);
+    ui.column().fill().gap(10.0).children(|ui| {
+        // Horizontal worker filter pills with member identity dots & smooth active state.
+        ui.scroll()
+            .flex_row()
+            .w_fill()
+            .gap(6.0)
+            .pb(2.0)
+            .items_center()
+            .children(|ui| {
+                if board_filter_pill(ui, "__all__", None, "全部动态", state.board_filter.is_none())
+                {
+                    state.board_filter = None;
                 }
-                if chip.clicked() {
-                    state.board_filter = val;
+                for m in &view.members {
+                    let active = state.board_filter.as_deref() == Some(m.name.as_str());
+                    let dot = pixel_bee::worker_color(m.color_index);
+                    if board_filter_pill(ui, &m.name, Some(dot), &format!("@{}", m.name), active) {
+                        state.board_filter = (!active).then(|| m.name.clone());
+                    }
                 }
-            }
-        });
+            });
 
         let filtered: Vec<&BoardPost> = view
             .board
@@ -557,28 +540,46 @@ fn render_board(
             })
             .collect();
 
+        let swap_t = ui.animate_from(
+            ("swarm-board-filter", state.board_filter.as_deref()),
+            0.0,
+            1.0,
+            motion_factor("dur-fast"),
+        );
+        let swap = ease_out(swap_t);
+
         ui.stack().fill().children(|ui| {
             let (_, scroll) = ui
                 .scroll()
                 .stick_to_bottom()
                 .fill()
-                .gap(6.0)
+                .gap(10.0)
                 .children_with_response(|ui| {
-                    if filtered.is_empty() {
-                        ui.row().w_fill().p(16.0).center().children(|ui| {
-                            ui.text("暂无匹配动态")
-                                .text_size(12.5)
-                                .text_color(colors.tertiary);
-                        });
-                    } else {
-                        for post in filtered {
-                            if let Some(a) = render_board_post(ui, post, view) {
-                                action = Some(a);
+                    ui.column()
+                        .w_fill()
+                        .pr(8.0)
+                        .gap(10.0)
+                        .opacity(swap)
+                        .offset(0.0, 4.0 * (1.0 - swap))
+                        .children(|ui| {
+                            if filtered.is_empty() {
+                                ui.row().w_fill().p(20.0).center().children(|ui| {
+                                    ui.text("暂无匹配动态")
+                                        .text_size(12.5)
+                                        .text_color(colors.tertiary);
+                                });
+                            } else {
+                                for post in filtered {
+                                    ui.key(post.seq, |ui| {
+                                        if let Some(a) = render_board_post(ui, post, view) {
+                                            action = Some(a);
+                                        }
+                                    });
+                                }
                             }
-                        }
-                    }
+                        });
                 });
-            tool_scroll::fade_edges_in_stack(ui, &scroll, layout.medium, colors.canvas, 0.0);
+            tool_scroll::fade_edges_in_stack(ui, &scroll, layout.medium, colors.stage_bg, 0.0);
         });
 
         // Calm unified-composer pointer (no duplicate input box!)
@@ -629,28 +630,88 @@ fn render_board(
     action
 }
 
+fn board_filter_pill(
+    ui: &mut Ui<'_>,
+    key: &str,
+    dot: Option<cpui::Color>,
+    label: &str,
+    active: bool,
+) -> bool {
+    let colors = skin::palette(ui.theme().is_dark());
+    let t = ui.animate_curve(
+        ("swarm-board-pill", key),
+        f32::from(active),
+        motion_factor("dur-fast"),
+        ease,
+    );
+    let bg = colors.hover.alpha(0.0).mix(colors.selected, t);
+    let border = colors.border_subtle.mix(colors.border_strong, t);
+    let fg = colors.secondary.mix(colors.primary, t);
+    let (_, chip) = ui
+        .row()
+        .h(26.0)
+        .px(9.0)
+        .gap(5.0)
+        .items_center()
+        .rounded(999.0)
+        .bg(bg)
+        .border(1, border)
+        .hover(|s| {
+            s.bg(if active {
+                colors.selected
+            } else {
+                colors.hover
+            })
+        })
+        .children_with_response(|ui| {
+            if let Some(c) = dot {
+                ui.canvas(6.0, 6.0).passive().paint(move |p| {
+                    p.rounded(Rect::new(0.0, 0.0, 6.0, 6.0), 3.0, c);
+                });
+            }
+            ui.text(label)
+                .text_size(11.5)
+                .font_medium()
+                .text_color(fg)
+                .no_shrink();
+        });
+    if chip.hovered() {
+        ui.set_cursor(CursorIcon::Pointer);
+    }
+    chip.clicked()
+}
+
 fn render_board_post(ui: &mut Ui<'_>, post: &BoardPost, view: &SwarmView) -> Option<SwarmUiAction> {
-    let (layout, colors) = (skin::layout(), skin::palette(ui.theme().is_dark()));
+    let dark = ui.theme().is_dark();
+    let (layout, colors) = (skin::layout(), skin::palette(dark));
     let mut action = None;
+    let md_key = format!("swarm-board:{}:{}", view.id, post.seq);
+
     if post.intent == "system" {
         ui.row()
             .w_fill()
-            .px(10.0)
-            .py(5.0)
-            .rounded(6.0)
+            .px(12.0)
+            .py(8.0)
+            .gap(8.0)
+            .items_start()
+            .rounded(layout.item_radius)
             .bg(colors.code)
+            .border(1, colors.border_subtle)
             .children(|ui| {
-                ui.text(&post.text)
-                    .text_size(11.5)
-                    .text_color(colors.tertiary)
-                    .w_fill();
+                ui.row().pt(3.0).children(|ui| {
+                    pixel_bee::render_hive_glyph(ui, 13.0, colors.tertiary);
+                });
+                ui.column().fill().min_w(0.0).children(|ui| {
+                    crate::markdown::ui_streaming(ui, None, Some(&md_key), &post.text, false);
+                });
             });
         return None;
     }
+
     let (dot_col, from_label, can_reply) = if post.from == "coordinator" {
         (pixel_bee::queen_color(), "@蜂后".to_owned(), false)
     } else if post.from == "user" {
-        (colors.primary, "你".to_owned(), false)
+        (colors.blue_link, "你".to_owned(), false)
     } else if let Some(m) = view.member(&post.from) {
         (
             pixel_bee::worker_color(m.color_index),
@@ -660,81 +721,229 @@ fn render_board_post(ui: &mut Ui<'_>, post: &BoardPost, view: &SwarmView) -> Opt
     } else {
         (colors.tertiary, format!("@{}", post.from), false)
     };
-    let intent_tag = if post.intent == "question" { "提问" } else { "同步" };
+
+    let (intent_tag, tag_bg, tag_fg) = match post.intent.as_str() {
+        "question" => (
+            "提问",
+            colors.orange_access.alpha(if dark { 0.16 } else { 0.12 }),
+            colors.orange_access,
+        ),
+        "decision" => (
+            "决策",
+            colors.blue_link.alpha(if dark { 0.16 } else { 0.10 }),
+            colors.blue_link,
+        ),
+        "handoff" => (
+            "交接",
+            colors.diff_add.alpha(if dark { 0.16 } else { 0.10 }),
+            colors.diff_add,
+        ),
+        _ => ("同步", colors.hover, colors.secondary),
+    };
+
+    let collapsible = post.text.chars().count() > 360 || post.text.lines().count() > 10;
+    let collapse_key = ("swarm-post-collapsed", view.id.as_str(), post.seq);
+    let collapsed = collapsible && ui.local(collapse_key, || false);
+    let copied_key = ("swarm-post-copied", view.id.as_str(), post.seq);
+    let copied_at = ui.local(copied_key, || None::<std::time::Instant>);
+    let copied = copied_at.is_some_and(|at| at.elapsed() < std::time::Duration::from_secs(2));
+    let mut toggle_collapse = false;
+    let mut do_copy = false;
 
     ui.column()
         .w_fill()
-        .p(10.0)
-        .gap(5.0)
         .rounded(layout.card)
         .bg(colors.surface)
-        .border(1, colors.border_subtle)
+        .border(1, colors.border)
         .children(|ui| {
-            ui.row().w_fill().gap(6.0).items_center().children(|ui| {
-                ui.canvas(6.5, 6.5).passive().paint(move |p| {
-                    p.rounded(Rect::new(0.0, 0.0, 6.5, 6.5), 3.25, dot_col);
-                });
-                ui.text(from_label)
-                    .text_size(12.0)
-                    .font_medium()
-                    .text_color(colors.primary)
-                    .no_shrink();
-                let to_str = post
-                    .to
-                    .iter()
-                    .map(|t| {
-                        if t == "coordinator" {
-                            "@蜂后".into()
-                        } else {
-                            format!("@{t}")
-                        }
-                    })
-                    .collect::<Vec<_>>()
-                    .join(" ");
-                ui.text(format!("→ {to_str}"))
-                    .text_size(11.5)
-                    .text_color(colors.tertiary)
-                    .truncate()
-                    .w_fill();
-                ui.row()
-                    .px(5.0)
-                    .py(1.0)
-                    .rounded(4.0)
-                    .bg(colors.code)
-                    .children(|ui| {
-                        ui.text(intent_tag)
-                            .text_size(10.5)
-                            .text_color(colors.tertiary)
-                            .no_shrink();
+            // Crisp card header separated from Markdown body by a subtle hairline.
+            ui.row()
+                .w_fill()
+                .px(12.0)
+                .py(8.0)
+                .gap(6.0)
+                .items_center()
+                .children(|ui| {
+                    ui.canvas(7.0, 7.0).passive().paint(move |p| {
+                        p.rounded(Rect::new(0.0, 0.0, 7.0, 7.0), 3.5, dot_col);
                     });
-                if can_reply {
-                    let (_, reply) = ui
-                        .row()
+                    ui.text(from_label)
+                        .text_size(12.0)
+                        .font_semibold()
+                        .text_color(colors.primary)
+                        .no_shrink();
+                    if !post.to.is_empty() {
+                        let to_str = post
+                            .to
+                            .iter()
+                            .map(|t| {
+                                if t == "coordinator" {
+                                    "@蜂后".into()
+                                } else {
+                                    format!("@{t}")
+                                }
+                            })
+                            .collect::<Vec<_>>()
+                            .join(" ");
+                        ui.text(format!("→ {to_str}"))
+                            .text_size(11.5)
+                            .text_color(colors.tertiary)
+                            .truncate()
+                            .w_fill();
+                    } else {
+                        ui.spacer();
+                    }
+                    ui.row()
                         .px(6.0)
                         .py(1.5)
-                        .rounded(5.0)
-                        .bg(colors.hover)
-                        .hover(|s| s.bg(colors.selected))
-                        .children_with_response(|ui| {
-                            ui.text("@回复")
+                        .rounded(999.0)
+                        .bg(tag_bg)
+                        .children(|ui| {
+                            ui.text(intent_tag)
                                 .text_size(10.5)
-                                .text_color(colors.secondary)
+                                .font_medium()
+                                .text_color(tag_fg)
                                 .no_shrink();
                         });
-                    if reply.hovered() {
+                    let (_, copy_btn) = ui
+                        .row()
+                        .size(22.0, 22.0)
+                        .center()
+                        .rounded(5.0)
+                        .hover(|s| s.bg(colors.selected))
+                        .children_with_response(|ui| {
+                            ui.icon(if copied { IconName::Check } else { IconName::Copy })
+                                .size(12)
+                                .text_color(if copied {
+                                    colors.diff_add
+                                } else {
+                                    colors.tertiary
+                                })
+                                .passive();
+                        });
+                    if copy_btn.hovered() {
                         ui.set_cursor(CursorIcon::Pointer);
                     }
-                    if reply.clicked() {
-                        action = Some(SwarmUiAction::PrefillMention(post.from.clone()));
+                    if copy_btn.clicked() {
+                        do_copy = true;
                     }
+                    if collapsible {
+                        let (_, fold_btn) = ui
+                            .row()
+                            .px(5.0)
+                            .py(2.0)
+                            .rounded(5.0)
+                            .hover(|s| s.bg(colors.selected))
+                            .children_with_response(|ui| {
+                                ui.text(if collapsed { "展开" } else { "收起" })
+                                    .text_size(10.5)
+                                    .text_color(colors.tertiary)
+                                    .no_shrink();
+                            });
+                        if fold_btn.hovered() {
+                            ui.set_cursor(CursorIcon::Pointer);
+                        }
+                        if fold_btn.clicked() {
+                            toggle_collapse = true;
+                        }
+                    }
+                    if can_reply {
+                        let (_, reply) = ui
+                            .row()
+                            .px(6.0)
+                            .py(2.0)
+                            .rounded(5.0)
+                            .bg(colors.surface)
+                            .border(1, colors.border_subtle)
+                            .hover(|s| s.bg(colors.selected))
+                            .children_with_response(|ui| {
+                                ui.text("@回复")
+                                    .text_size(10.5)
+                                    .font_medium()
+                                    .text_color(colors.secondary)
+                                    .no_shrink();
+                            });
+                        if reply.hovered() {
+                            ui.set_cursor(CursorIcon::Pointer);
+                        }
+                        if reply.clicked() {
+                            action = Some(SwarmUiAction::PrefillMention(post.from.clone()));
+                        }
+                    }
+                });
+
+            crate::chat_ui::divider(ui, colors.border_subtle);
+
+            // Full Markdown body with smooth collapse/expand for long messages.
+            ui.reveal_height(
+                ("swarm-post-body", view.id.as_str(), post.seq),
+                !collapsed,
+                ease_out,
+                |ui| {
+                    ui.column()
+                        .w_fill()
+                        .min_w(0.0)
+                        .px(12.0)
+                        .py(10.0)
+                        .children(|ui| {
+                            crate::markdown::ui_streaming(
+                                ui,
+                                None,
+                                Some(&md_key),
+                                &post.text,
+                                false,
+                            );
+                        });
+                },
+            );
+            if collapsed {
+                let preview: String = post
+                    .text
+                    .lines()
+                    .find(|l| !l.trim().is_empty())
+                    .unwrap_or("")
+                    .trim()
+                    .chars()
+                    .take(80)
+                    .collect();
+                let (_, bar) = ui
+                    .row()
+                    .w_fill()
+                    .px(12.0)
+                    .py(7.0)
+                    .gap(6.0)
+                    .items_center()
+                    .hover(|s| s.bg(colors.hover))
+                    .children_with_response(|ui| {
+                        ui.text(preview)
+                            .text_size(12.0)
+                            .text_color(colors.tertiary)
+                            .truncate()
+                            .w_fill();
+                        ui.text("点击展开")
+                            .text_size(11.0)
+                            .text_color(colors.secondary)
+                            .no_shrink();
+                    });
+                if bar.hovered() {
+                    ui.set_cursor(CursorIcon::Pointer);
                 }
-            });
-            ui.text(&post.text)
-                .text_size(12.5)
-                .text_color(colors.secondary)
-                .w_fill()
-                .selectable();
+                if bar.clicked() {
+                    toggle_collapse = true;
+                }
+            }
         });
+
+    if do_copy {
+        ui.copy_text(&post.text);
+        ui.local_mut(copied_key, || None, |slot| {
+            *slot = Some(std::time::Instant::now());
+        });
+        ui.request_repaint_after(std::time::Duration::from_secs(2));
+    }
+    if toggle_collapse {
+        ui.local_mut(collapse_key, || false, |c| *c = !*c);
+    }
     action
 }
 
@@ -817,7 +1026,7 @@ fn render_landings(ui: &mut Ui<'_>, view: &SwarmView) -> Option<SwarmUiAction> {
                 }
             }
         });
-        tool_scroll::fade_edges_in_stack(ui, &scroll, layout.medium, colors.canvas, 0.0);
+        tool_scroll::fade_edges_in_stack(ui, &scroll, layout.medium, colors.stage_bg, 0.0);
     });
     action
 }

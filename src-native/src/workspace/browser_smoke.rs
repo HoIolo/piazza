@@ -60,10 +60,11 @@ fn loads_local_html_in_a_child_window() {
         "<title>Piazza loaded</title>",
     )
     .unwrap();
-    let url = browser
+    let resolved = browser
         .address
         .resolve(temp.path().to_str().unwrap(), "preview.html")
         .unwrap();
+    assert!(resolved.display_url.starts_with("file:///"));
     let rect = wry::Rect {
         position: LogicalPosition::new(25.0, 40.0).into(),
         size: LogicalSize::new(320.0, 270.0).into(),
@@ -73,11 +74,12 @@ fn loads_local_html_in_a_child_window() {
             &parent,
             &temp.path().join("profile"),
             cpui::Waker::new(|| {}),
-            &url,
+            &resolved.webview_url,
             rect,
+            (255, 255, 255, 255),
         )
         .unwrap();
-    let view = browser.view.as_ref().unwrap();
+    browser.initial_loading = Some(Instant::now());
     assert!(!unsafe { GetWindow(window.0, GW_CHILD) }.is_null());
     let deadline = Instant::now() + Duration::from_secs(12);
     loop {
@@ -88,14 +90,19 @@ fn loads_local_html_in_a_child_window() {
                 DispatchMessageW(&message);
             }
         }
-        if view.url().is_ok_and(|url| url.ends_with("/loaded.html")) {
+        browser.poll();
+        let view = browser.view.as_ref().unwrap();
+        if view.url().is_ok_and(|url| url.ends_with("/loaded.html"))
+            && browser.initial_loading.is_none()
+        {
             break;
         }
-        assert!(Instant::now() < deadline, "本地页面脚本未触发导航");
+        assert!(Instant::now() < deadline, "本地页面脚本未触发导航或未收到加载完成事件");
         std::thread::sleep(Duration::from_millis(10));
     }
-    view.set_visible(true).unwrap();
+    browser.view.as_ref().unwrap().set_visible(true).unwrap();
     browser.visible = true;
     browser.hide();
     assert!(!browser.visible);
+    assert!(browser.stable_rect.is_none());
 }

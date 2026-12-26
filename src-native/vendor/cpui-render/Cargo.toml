@@ -17,7 +17,7 @@ memmap2 = "0.9"
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
-[target.'cfg(not(any(target_vendor = "apple", target_arch = "wasm32")))'.dependencies]
+[target.'cfg(not(any(target_vendor = "apple", target_arch = "wasm32", windows)))'.dependencies]
 softbuffer = "0.4"
 
 [target.'cfg(target_os = "linux")'.dependencies]
@@ -26,7 +26,7 @@ yeslogic-fontconfig-sys = { version = "6.0", features = ["dlopen"] }
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_DirectWrite"] }
-windows-sys = { version = "0.59", features = ["Win32_Graphics_Gdi"] }
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Graphics_Gdi"] }
 
 [target.'cfg(target_vendor = "apple")'.dependencies]
 objc2 = "0.6"

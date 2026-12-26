@@ -21,6 +21,7 @@ mod panel_width;
 mod panel_width_pref;
 mod review_pane;
 mod side_chat;
+mod source_view;
 mod terminal_keys;
 mod terminal_pane;
 mod terminal_screen;
@@ -69,8 +70,11 @@ impl Panel {
 
     pub fn open_file_preview(&mut self, path: String) {
         self.open = true;
-        let tab = self.select_or_open(Kind::Files);
-        tab.open_file(path);
+        if file_pane::is_html(&path) {
+            self.select_or_open(Kind::Browser).navigate(path);
+        } else {
+            self.select_or_open(Kind::Files).open_file(path);
+        }
     }
 
     pub fn open_swarm(&mut self) {

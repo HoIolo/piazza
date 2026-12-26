@@ -10,6 +10,8 @@ use crate::{
 
 const KEEP: usize = 8;
 const BUDGET: usize = 64 * 1024 * 1024;
+const IDLE_KEEP: usize = 2;
+const IDLE_BUDGET: usize = 8 * 1024 * 1024;
 
 #[cfg(test)]
 #[path = "session_views_tests.rs"]
@@ -74,6 +76,17 @@ impl RecentViews {
         while self.0.len() > KEEP || self.0.iter().map(View::weight).sum::<usize>() > BUDGET {
             self.0.pop_back();
         }
+    }
+
+    /// Shrinks retained recent session views during minimize/idle while preserving
+    /// instant switching for the most recent sessions.
+    pub fn trim_for_idle(&mut self) {
+        while self.0.len() > IDLE_KEEP
+            || self.0.iter().map(View::weight).sum::<usize>() > IDLE_BUDGET
+        {
+            self.0.pop_back();
+        }
+        self.0.shrink_to_fit();
     }
 }
 

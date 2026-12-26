@@ -27,6 +27,11 @@ impl Piazza {
         self.projects.start_if_needed(waker);
         if self.projects.poll() {
             self.sidebar.order.invalidate_sessions();
+            if self.sidebar.order.remember_projects(&self.projects.groups)
+                && let Err(error) = self.sidebar.order.save()
+            {
+                self.projects.error = Some(format!("保存侧栏排序失败：{error}"));
+            }
             let startup = self.projects.startup.take();
             if self.cwd.is_empty()
                 && let Some(group) = self.projects.groups.first()
@@ -35,7 +40,7 @@ impl Piazza {
                 if let Some(worker) = startup.and_then(|boot| boot.take(&cwd)) {
                     self.cwd = cwd.clone();
                     self.refresh_branch(waker);
-                    self.chat.use_initial_worker(cwd, worker);
+                    self.chat.use_initial_worker(cwd, worker, waker.clone());
                 } else {
                     self.switch_to(cwd, None, String::new(), waker);
                 }
@@ -173,12 +178,14 @@ impl Piazza {
         let Some(err) = self.chat.error.clone() else {
             return;
         };
-        let fatal = !self.chat.connected;
+        let fatal = !self.chat.connected && !self.chat.sleeping;
         let (d, r) = ui
             .column()
             .w(width)
             .pt(crate::skin::layout().gutter)
-            .children(|ui| crate::timeline_footer::chat_error_banner(ui, &err, fatal));
+            .children(|ui| {
+                crate::timeline_footer::chat_error_banner(ui, &mut self.chat.ui, &err, fatal)
+            });
         if d {
             self.chat.error = None;
         } else if r {

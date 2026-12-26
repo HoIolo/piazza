@@ -11,8 +11,12 @@ thread_local! {
 }
 
 pub fn apply(config: &Customization) -> bool {
-    let map =
-        (config != &Customization::default()).then(|| [build(false, config), build(true, config)]);
+    let has_color_override = config.preset != "default"
+        || config.accent.is_some()
+        || config.contrast != 50
+        || config.custom_surface.is_some()
+        || config.custom_ink.is_some();
+    let map = has_color_override.then(|| [build(false, config), build(true, config)]);
     let active = map.is_some();
     ACTIVE.with(|current| *current.borrow_mut() = map);
     active

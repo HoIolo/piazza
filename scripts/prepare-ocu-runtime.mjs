@@ -18,6 +18,35 @@ const source = join(root, 'ocu-runtime')
 const files = ['package.json', 'package-lock.json', 'proxy.mjs', 'tools.mjs', 'telemetry-tap.mjs',
   'batch.mjs', 'observe.mjs', 'script.mjs', 'cursor-host.mjs']
 
+function canRunNativeOnHost(target, arches) {
+  return target.os === process.platform && arches.includes(process.arch)
+}
+
+function writeToolCatalog(runtimeDir) {
+  const script = [
+    'import { writeFileSync } from "node:fs";',
+    'import { join } from "node:path";',
+    'import { pathToFileURL } from "node:url";',
+    'process.env.DO_NOT_TRACK = "1";',
+    'const dir = process.argv[1];',
+    'const { CuaDriver } = await import(pathToFileURL(join(dir, "node_modules/@trycua/cua-driver/dist/index.js")).href);',
+    'const { catalog } = await import(pathToFileURL(join(dir, "tools.mjs")).href);',
+    'const driver = CuaDriver.create({ embedded: true, claudeCodeCompatibility: false });',
+    'try {',
+    '  const tools = await catalog(driver);',
+    '  writeFileSync(join(dir, "tool-catalog.json"), JSON.stringify(tools, null, 2) + "\\n");',
+    '} finally {',
+    '  await driver.shutdown();',
+    '  driver.uniffiDestroy?.();',
+    '}',
+  ].join('\n')
+  execFileSync(process.execPath, ['--input-type=module', '-e', script, runtimeDir], {
+    cwd: runtimeDir,
+    windowsHide: true,
+    stdio: 'inherit',
+  })
+}
+
 function targetPlatform() {
   const triple = process.env.PIAZZA_TARGET_TRIPLE || process.env.TAURI_ENV_TARGET_TRIPLE
   if (triple === 'universal-apple-darwin') return { os: 'darwin', arch: 'universal', triple }
@@ -105,12 +134,30 @@ function main() {
   const arches = target.arch === 'universal' ? ['arm64', 'x64'] : [target.arch]
   const ready = join(output, '.ready')
   const fingerprint = stamp(target)
-  const required = [...files, ...arches.flatMap(arch => nativePackages(target.os, arch)
+  const canGenerateCatalog = canRunNativeOnHost(target, arches)
+  const baseRequired = [...arches.flatMap(arch => nativePackages(target.os, arch)
     .map(pkg => join('node_modules', pkg, 'package.json')))]
-  if (target.os === 'win32') required.push(...hostFiles)
-  if (target.os === 'darwin') required.push('ocu-overlay-helper')
+  if (target.os === 'win32') baseRequired.push(...hostFiles)
+  if (target.os === 'darwin') baseRequired.push('ocu-overlay-helper')
+  const required = [...files, ...baseRequired, ...(canGenerateCatalog ? ['tool-catalog.json'] : [])]
   if (existsSync(ready) && readFileSync(ready, 'utf8').trim() === fingerprint &&
       required.every(file => existsSync(join(output, file)))) return
+
+  const prefix = `${target.triple} cua-driver `
+  const sameDeps =
+    existsSync(ready) &&
+    readFileSync(ready, 'utf8').startsWith(prefix) &&
+    baseRequired.every(file => existsSync(join(output, file))) &&
+    ['package.json', 'package-lock.json'].every(
+      name => existsSync(join(output, name)) &&
+        readFileSync(join(output, name)).equals(readFileSync(join(source, name))),
+    )
+  if (sameDeps) {
+    for (const file of files) copyFileSync(join(source, file), join(output, file))
+    if (canGenerateCatalog) writeToolCatalog(output)
+    writeFileSync(ready, fingerprint + '\n')
+    return
+  }
 
   mkdirSync(join(root, 'src-native/target'), { recursive: true })
   const stage = mkdtempSync(join(root, 'src-native/target', 'cua-runtime-'))
@@ -129,6 +176,7 @@ function main() {
     for (const file of files) copyFileSync(join(source, file), join(runtime, file))
     if (target.os === 'win32') installWindowsHost(stage, runtime, target, dirname(stage))
     if (target.os === 'darwin') compileDarwinHelper(runtime, target.arch)
+    if (canGenerateCatalog) writeToolCatalog(runtime)
     writeFileSync(join(runtime, '.ready'), fingerprint + '\n')
     if (existsSync(output)) renameSync(output, previous)
     try {

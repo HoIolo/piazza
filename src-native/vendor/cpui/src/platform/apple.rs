@@ -4,6 +4,8 @@
 // Scope: this module and its children. Every `unsafe` block has a `// SAFETY:` comment.
 #![allow(unsafe_code)] // Objective-C messaging and runtime
 
+#[cfg(target_os = "macos")]
+mod backdrop;
 mod clipboard;
 mod display_link;
 #[cfg(target_os = "macos")]
@@ -15,6 +17,8 @@ mod quit;
 #[cfg(target_os = "ios")]
 mod text_field;
 
+#[cfg(target_os = "macos")]
+pub(crate) use backdrop::apply as apply_backdrop;
 pub(crate) use clipboard::{set_text as set_clipboard_text, text as clipboard_text};
 pub(crate) use display_link::DisplayLink;
 #[cfg(target_os = "macos")]

@@ -3,12 +3,12 @@ use crate::{
     chat_ui::types::MessageImage,
 };
 
-/// A click on the cached composer is valid only for this exact session and input.
-/// The draft and attachments remain editable until the worker acknowledges both
-/// state and history. No prompt is sent to a worker still switching sessions.
+/// A click on the cached or sleeping composer is valid only for this exact session
+/// and input. The draft and attachments remain editable until the worker acknowledges
+/// both state and history. No prompt is sent to a worker still switching sessions.
 pub(crate) struct PendingSend {
-    path: String,
-    revision: String,
+    path: Option<String>,
+    revision: Option<String>,
     model: (String, String),
     text: String,
     images: Vec<MessageImage>,
@@ -16,10 +16,17 @@ pub(crate) struct PendingSend {
 
 impl PendingSend {
     fn matches(&self, chat: &Chat) -> bool {
-        chat.session_file
-            .as_deref()
-            .is_some_and(|p| same_path(p, &self.path))
-            && chat.history_token.as_ref() == Some(&self.revision)
+        let session_matches = match (&self.path, &self.revision) {
+            (Some(path), Some(revision)) => {
+                chat.session_file
+                    .as_deref()
+                    .is_some_and(|p| same_path(p, path))
+                    && chat.history_token.as_ref() == Some(revision)
+            }
+            (None, None) => chat.messages.is_empty(),
+            _ => false,
+        };
+        session_matches
             && chat
                 .model
                 .as_ref()
@@ -37,32 +44,48 @@ impl Chat {
             && self.model.is_some()
             && !self.images.loading()
             && ((self.connected && !self.loading_history)
+                || (self.sleeping && !self.has_pending_work())
                 || (self.cached_open
-                    && self.history_token.is_some()
                     && self.has_worker()
-                    && !self.has_pending_work()))
+                    && !self.has_pending_work()
+                    && (self.history_token.is_some()
+                        || (self.session.is_none() && self.messages.is_empty()))))
     }
 
     pub(crate) fn stage_send(&mut self) {
         if !self.composer_ready() || (self.draft.trim().is_empty() && !self.images.has_images()) {
             return;
         }
-        if let (Some(path), Some(revision), Some(model)) =
-            (&self.session, &self.history_token, &self.model)
-        {
-            self.pending_send = Some(PendingSend {
-                path: path.clone(),
-                revision: revision.clone(),
-                model: (model.provider.clone(), model.id.clone()),
-                text: self.draft.clone(),
-                images: self.images.message_images(),
-            });
-        }
+        let Some(model) = self.model.as_ref() else {
+            return;
+        };
+        let persisted = self
+            .session_path()
+            .zip(self.history_token.as_deref())
+            .filter(|_| self.session_persisted || self.session.is_some());
+        let (path, revision) = if let Some((path, revision)) = persisted {
+            (Some(path.to_owned()), Some(revision.to_owned()))
+        } else if self.sleeping && self.messages.is_empty() {
+            (None, None)
+        } else {
+            return;
+        };
+        self.pending_send = Some(PendingSend {
+            path,
+            revision,
+            model: (model.provider.clone(), model.id.clone()),
+            text: self.draft.clone(),
+            images: self.images.message_images(),
+        });
     }
 
     pub(crate) fn finish_cached_open(&mut self) {
-        if !self.cached_open || !self.connected || self.loading_history || self.switching.is_some()
-        {
+        if !self.connected || self.loading_history || self.switching.is_some() {
+            return;
+        }
+        self.waking_from_sleep = false;
+        self.flush_wake_commands();
+        if !self.cached_open {
             return;
         }
         self.cached_open = false;

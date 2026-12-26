@@ -1,12 +1,40 @@
 use cpui::{Color, CursorIcon, Font, FontWeight, Rect, Sizing, Stroke, Ui};
 
-use crate::{context_window, skin};
+use crate::{
+    chat::Chat, chat_ui::motion, composer_ring::compact_tokens, context_window, skin,
+    skin_tokens::px,
+};
 
-/// Exact React ModelControls context window segmented pills (200k / 500k / 1M) with sliding thumb.
-pub fn context_pills(ui: &mut Ui<'_>, current: u64) -> Option<u64> {
+/// Keep the runtime's native size selectable even when it falls between presets.
+fn sizes(chat: &Chat, current: u64) -> Vec<(u64, String)> {
+    let native = chat.model.as_ref().and_then(|m| {
+        chat.models
+            .iter()
+            .map(|(_, item)| item)
+            .find(|item| item.provider == m.provider && item.id == m.id)
+            .map(|item| item.context_window)
+    });
+    let mut sizes = context_window::CHOICES.map(|(n, _)| n).to_vec();
+    sizes.extend(
+        [current, native.unwrap_or_default()]
+            .into_iter()
+            .filter(|&n| n > 0),
+    );
+    sizes.sort_unstable();
+    sizes.dedup();
+    sizes.into_iter().map(|n| (n, compact_tokens(n))).collect()
+}
+
+pub fn context_pills(ui: &mut Ui<'_>, chat: &Chat, current: u64) -> Option<u64> {
     let dark = ui.theme().is_dark();
     let colors = skin::palette(dark);
-    let choices = context_window::CHOICES;
+    let choices = sizes(chat, current);
+    let policy = chat.active_context_policy();
+    let threshold = policy.and_then(|p| p.threshold());
+    let used = chat.context_usage.map(|(tokens, _)| tokens);
+    let over = used
+        .zip(threshold)
+        .is_some_and(|(used, limit)| used > limit);
     let active_idx = choices.iter().position(|&(v, _)| v == current);
     let target = active_idx.unwrap_or(0) as f32 / (choices.len() - 1) as f32;
     let slide = ui.animate("ctx-pill-slide", target);
@@ -14,8 +42,8 @@ pub fn context_pills(ui: &mut Ui<'_>, current: u64) -> Option<u64> {
         "ctx-pill-show",
         if active_idx.is_some() { 1.0 } else { 0.0 },
     );
-    let font = Font::ui(12.0).weight(FontWeight::MEDIUM);
-    let line_h = ui.line_height(12.0);
+    let font = Font::ui(px("fs-code")).weight(FontWeight::MEDIUM);
+    let line_h = ui.line_height(px("fs-code"));
     // Pre-composite against popover_bg so the rounded thumb stays opaque and corner-artifact-free.
     let track_bg = colors
         .popover_bg
@@ -33,14 +61,37 @@ pub fn context_pills(ui: &mut Ui<'_>, current: u64) -> Option<u64> {
             p.rect(Rect::new(0.0, 0.0, p.size().0, 1.0), colors.border);
         });
         ui.row().w_fill().px(4.0).items_center().children(|ui| {
-            ui.text("上下文")
-                .text_size(12.0)
-                .font_medium()
-                .text_color(colors.secondary);
+            ui.text(if current > 0 {
+                format!("上下文 {}", compact_tokens(current))
+            } else {
+                "上下文".into()
+            })
+            .text_size(px("fs-code"))
+            .font_medium()
+            .text_color(colors.secondary);
             ui.spacer();
-            ui.text("80% 自动压缩")
-                .text_size(12.0)
-                .text_color(colors.tertiary);
+            if policy.is_some() {
+                ui.text(threshold.map_or_else(
+                    || "自动压缩已关闭".into(),
+                    |limit| format!("超过 {} 自动压缩", compact_tokens(limit)),
+                ))
+                .text_size(px("fs-code"))
+                .text_color(if over {
+                    colors.orange_access
+                } else {
+                    colors.secondary
+                });
+            }
+        });
+        ui.reveal_height("context-warning", over, motion::ease, |ui| {
+            if let Some(used) = used {
+                ui.row().w_fill().px(skin::layout().tiny).children(|ui| {
+                    ui.text(format!("已用 {}，发送前将先压缩", compact_tokens(used)))
+                        .w_fill()
+                        .text_size(px("fs-code"))
+                        .text_color(colors.orange_access);
+                });
+            }
         });
         let resp = ui.canvas(Sizing::FILL, 32.0).paint(|p| {
             let (w, h) = p.size();
@@ -73,11 +124,11 @@ pub fn context_pills(ui: &mut Ui<'_>, current: u64) -> Option<u64> {
                 pointer_x.map(|px| {
                     ((px - p.response().rect().x - 3.0) / pill_w)
                         .floor()
-                        .clamp(0.0, 2.0) as usize
+                        .clamp(0.0, (choices.len() - 1) as f32) as usize
                 })
             });
             let hovered = hovered.flatten();
-            for (i, &(_, label)) in choices.iter().enumerate() {
+            for (i, (_, label)) in choices.iter().enumerate() {
                 let fg = if active_idx == Some(i) || hovered == Some(i) {
                     colors.primary
                 } else {
@@ -97,8 +148,8 @@ pub fn context_pills(ui: &mut Ui<'_>, current: u64) -> Option<u64> {
             let pill_w = (track_w - 6.0) / choices.len() as f32;
             let idx = ((px - resp.rect().x - 3.0) / pill_w)
                 .floor()
-                .clamp(0.0, 2.0) as usize;
-            picked = Some(choices[idx].0);
+                .clamp(0.0, (choices.len() - 1) as f32) as usize;
+            picked = (choices[idx].0 != current).then_some(choices[idx].0);
         }
     });
     picked

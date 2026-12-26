@@ -51,6 +51,14 @@ thread_local! {
     static IMAGE_CACHE: RefCell<HashMap<CacheKey, Slot>> = RefCell::new(HashMap::new());
 }
 
+pub fn trim_cache() {
+    IMAGE_CACHE.with(|cell| {
+        let mut cache = cell.borrow_mut();
+        cache.clear();
+        cache.shrink_to_fit();
+    });
+}
+
 static IMAGE_JOBS: LazyLock<mpsc::Sender<Job>> = LazyLock::new(|| {
     let (tx, rx) = mpsc::channel::<Job>();
     std::thread::Builder::new()

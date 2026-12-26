@@ -3,7 +3,7 @@ use crate::sidebar_icons::actions as icons;
 use crate::{
     chat_ui::motion::ease,
     skin,
-    skin_presets::{self, Customization},
+    skin_presets::{self, BackdropMode, Customization},
     skin_tokens::px,
 };
 use cpui::Ui;
@@ -48,16 +48,28 @@ impl Controls {
                     });
                 },
             );
-            #[cfg(target_os = "macos")]
-            {
-                primitives::divider(ui);
-                primitives::toggle_row(
-                    ui,
-                    "侧栏使用纯色背景",
-                    "关闭系统毛玻璃透底，让所选主题的侧栏配色更纯粹",
-                    &mut config.opaque_sidebar,
-                );
-            }
+            primitives::divider(ui);
+            let fallback = config.backdrop != BackdropMode::Solid
+                && ui.backdrop() == config.backdrop.to_cpui()
+                && !ui.backdrop_active();
+            let desc = if fallback {
+                "系统未开启透明效果或不支持当前材质，已自动回退为纯色"
+            } else {
+                "分层透光材质：外框与侧栏通透毛玻璃，主对话区微透护眼"
+            };
+            let options = if cfg!(target_os = "macos") {
+                [("solid", "纯色"), ("mica", "柔和"), ("acrylic", "毛玻璃")]
+            } else {
+                [("solid", "纯色"), ("mica", "云母"), ("acrylic", "毛玻璃")]
+            };
+            primitives::row(ui, "窗口背景材质", Some(desc), |ui| {
+                if let Some(choice) =
+                    primitives::segmented(ui, &options, config.backdrop.as_str())
+                    && let Some(mode) = BackdropMode::from_str_opt(choice)
+                {
+                    config.set_backdrop(mode);
+                }
+            });
             primitives::divider(ui);
             primitives::row(
                 ui,

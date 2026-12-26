@@ -196,6 +196,8 @@ fn right_tools(app: &mut Piazza, ui: &mut Ui<'_>, normal: bool) {
             if normal
                 && !app.cwd.is_empty()
                 && !app.chat.connected
+                && !app.chat.sleeping
+                && !app.chat.connecting()
                 && !app.chat.busy()
                 && ui.button("重新连接").small().ghost().clicked()
             {

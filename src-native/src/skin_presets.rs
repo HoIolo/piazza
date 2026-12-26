@@ -4,6 +4,42 @@ use cpui::Color;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum BackdropMode {
+    Solid,
+    Mica,
+    #[default]
+    Acrylic,
+}
+
+impl BackdropMode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Solid => "solid",
+            Self::Mica => "mica",
+            Self::Acrylic => "acrylic",
+        }
+    }
+
+    pub fn from_str_opt(raw: &str) -> Option<Self> {
+        match raw {
+            "solid" => Some(Self::Solid),
+            "mica" => Some(Self::Mica),
+            "acrylic" => Some(Self::Acrylic),
+            _ => None,
+        }
+    }
+
+    pub fn to_cpui(self) -> cpui::Backdrop {
+        match self {
+            Self::Solid => cpui::Backdrop::None,
+            Self::Mica => cpui::Backdrop::Mica,
+            Self::Acrylic => cpui::Backdrop::Acrylic,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Customization {
@@ -12,6 +48,7 @@ pub struct Customization {
     pub contrast: u32,
     pub custom_surface: Option<String>,
     pub custom_ink: Option<String>,
+    pub backdrop: BackdropMode,
     pub opaque_sidebar: bool,
 }
 
@@ -23,6 +60,7 @@ impl Default for Customization {
             contrast: 50,
             custom_surface: None,
             custom_ink: None,
+            backdrop: BackdropMode::default(),
             opaque_sidebar: false,
         }
     }
@@ -33,6 +71,16 @@ impl Customization {
         let preset = find(value["preset"].as_str().unwrap_or("default"))
             .id
             .clone();
+        let backdrop = value["backdrop"]
+            .as_str()
+            .and_then(BackdropMode::from_str_opt)
+            .unwrap_or_else(|| {
+                if value["opaqueSidebar"] == true {
+                    BackdropMode::Solid
+                } else {
+                    BackdropMode::default()
+                }
+            });
         Self {
             preset,
             accent: value["accent"].as_str().and_then(normalize_hex),
@@ -43,8 +91,14 @@ impl Customization {
                 .clamp(25.0, 85.0) as u32,
             custom_surface: value["customSurface"].as_str().and_then(normalize_hex),
             custom_ink: value["customInk"].as_str().and_then(normalize_hex),
-            opaque_sidebar: value["opaqueSidebar"] == true,
+            backdrop,
+            opaque_sidebar: backdrop == BackdropMode::Solid,
         }
+    }
+
+    pub fn set_backdrop(&mut self, backdrop: BackdropMode) {
+        self.backdrop = backdrop;
+        self.opaque_sidebar = backdrop == BackdropMode::Solid;
     }
 }
 
@@ -156,5 +210,15 @@ mod tests {
         assert_eq!(config.accent.as_deref(), Some("#aabbcc"));
         assert_eq!(config.contrast, 85);
         assert_eq!(config.custom_ink, None);
+        assert_eq!(config.backdrop, BackdropMode::Acrylic);
+
+        let legacy_solid = Customization::from_value(&json!({ "opaqueSidebar": true }));
+        assert_eq!(legacy_solid.backdrop, BackdropMode::Solid);
+        assert!(legacy_solid.opaque_sidebar);
+
+        let explicit_mica =
+            Customization::from_value(&json!({ "backdrop": "mica", "opaqueSidebar": true }));
+        assert_eq!(explicit_mica.backdrop, BackdropMode::Mica);
+        assert!(!explicit_mica.opaque_sidebar);
     }
 }

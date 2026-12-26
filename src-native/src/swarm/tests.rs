@@ -564,6 +564,67 @@ fn swarm_card_renders_inside_live_and_finished_assistant_responses() {
 }
 
 #[test]
+fn swarm_worker_mention_popup_appears_while_busy_and_supports_keyboard_pick() {
+    let mut app = Preview(swarm_conversation_fixture(true));
+    assert!(app.0.chat.busy(), "live Swarm turn must be busy");
+    app.0.chat.draft = "@".into();
+
+    // Unit-level collection: active workers appear first, retired excluded, skills omitted while busy.
+    let items = crate::composer_mention_list::MentionItems::collect(
+        &app.0.chat,
+        &[],
+        "",
+        true,
+        true,
+    );
+    let names: Vec<&str> = items.workers.iter().map(|w| w.name.as_str()).collect();
+    assert!(
+        names.contains(&"auth") && names.contains(&"api") && names.contains(&"all"),
+        "expected active workers + @all in mention list, got {names:?}"
+    );
+    assert!(
+        !names.contains(&"docs"),
+        "retired worker must not be offered in @ mention popup"
+    );
+    assert!(
+        items.skills.is_empty(),
+        "slash commands/skills should not clutter @ mention popup while busy"
+    );
+
+    // Offscreen UI render: typing `@` while busy renders the 蜂巢工蜂 popup and Down + Enter inserts `@api `.
+    let mut ctx = Context::new(Theme {
+        motion: 0.0,
+        ..skin::theme(false)
+    });
+    let mut target = Offscreen::new(1280.0, 820.0, 1.0).unwrap();
+    for _ in 0..4 {
+        ctx.frame(&mut target, &mut app);
+    }
+    let labels: Vec<String> = ctx
+        .accessibility()
+        .nodes
+        .iter()
+        .filter_map(|(_, n)| n.label().or_else(|| n.value()).map(str::to_owned))
+        .collect();
+    assert!(
+        labels.iter().any(|l| l.contains("蜂巢工蜂")),
+        "expected 蜂巢工蜂 section header in @ mention popup while busy, got: {labels:?}"
+    );
+    assert!(
+        labels.iter().any(|l| l == "@auth"),
+        "expected @auth worker item in @ mention popup, got: {labels:?}"
+    );
+
+    ctx.input.keys.push(cpui::Key::Down);
+    ctx.frame(&mut target, &mut app);
+    ctx.input.keys.clear();
+    ctx.input.keys.push(cpui::Key::Enter);
+    ctx.frame(&mut target, &mut app);
+    ctx.input.keys.clear();
+    assert_eq!(app.0.chat.draft, "@api ");
+}
+
+#[test]
 #[ignore = "captures high-DPI Swarm previews into PIAZZA_SWARM_PREVIEW"]
 fn capture_swarm_previews() {
     let dir = PathBuf::from(

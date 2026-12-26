@@ -20,6 +20,7 @@ pub struct UiState {
     pub timeline_revision: u64,
     pub live_order: Vec<String>,
     pub live_rounds: Vec<Message>,
+    pub compaction_errors: HashMap<u64, String>,
     pub live_segments: Vec<MessageSegment>,
     pub pending_steers: Vec<PendingSteer>,
     pub pending_follow_ups: Vec<(String, String)>,
@@ -32,8 +33,11 @@ pub struct UiState {
     pub turn_started_at: Option<Instant>,
     pub turn_started_ms: Option<u64>,
     pub last_turn_duration_ms: Option<u64>,
+    pub live_speed: super::token_metrics::LiveSpeed,
+    pub round_timings: HashMap<u64, super::token_metrics::RoundTiming>,
     pub expanded_exchanges: HashSet<usize>,
     pub expanded_groups: HashSet<String>,
+    pub expanded_errors: HashSet<String>,
     pub expanded_images: HashSet<String>,
     pub expanded_tools: HashSet<String>,
     pub expanded_files: HashSet<usize>,
@@ -117,10 +121,8 @@ impl UiState {
             .iter_mut()
             .find(|(k, _)| k.abs_diff(turn_key) <= 10_000)
         {
-            *existing = super::file_change_collect::merge_file_changes(
-                std::mem::take(existing),
-                &changes,
-            );
+            *existing =
+                super::file_change_collect::merge_file_changes(std::mem::take(existing), &changes);
         } else {
             self.turn_file_changes.push((turn_key, changes));
             if self.turn_file_changes.len() > 64 {

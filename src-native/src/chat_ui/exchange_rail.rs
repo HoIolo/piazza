@@ -117,9 +117,13 @@ pub fn render_ticks_in_stack(
     };
     let layout = skin::layout();
     let prev_hover = state.rail_hover;
+    // Tick count uses the previous frame's scroll rect. Keep those rows
+    // from imposing that height on the stack while the viewport shrinks.
     let (tick_hover, jump) = ui
         .column()
-        .self_center()
+        .h_fill()
+        .overflow_hidden()
+        .justify_center()
         .justify_self_start()
         .pl(layout.gutter + layout.tiny)
         .py(layout.small)

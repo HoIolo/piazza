@@ -879,3 +879,35 @@ fn cell_text_stays_in_its_cells() {
         "{left} {right} {middle}"
     );
 }
+
+#[test]
+fn translucent_background_outputs_premultiplied_alpha_and_stable_partial_damage() {
+    let bg = Color::hex(0x203040).alpha(0.5);
+    let mut renderer = Renderer::offscreen(24.0, 24.0, 1.0, bg).unwrap();
+    renderer.draw(|frame| {
+        frame.rounded(
+            Rect::new(6.0, 6.0, 12.0, 12.0),
+            4.0,
+            Color::hex(0xffffff).alpha(0.5),
+        );
+    });
+    let first = renderer.snapshot().unwrap().pixels.clone();
+    // Outside the card keeps the translucent premultiplied background.
+    let corner = first[0];
+    assert_eq!(corner >> 24, 128);
+    assert!(((corner >> 16) & 0xff) <= 128);
+    // Inside the card composites to ~75% alpha.
+    let center = first[12 * 24 + 12];
+    assert!((190..=194).contains(&(center >> 24)), "center={center:08x}");
+
+    // Partial-damage redraw of the same region must yield identical pixels (no alpha buildup).
+    renderer.damage_next_frame(Rect::new(4.0, 4.0, 16.0, 16.0));
+    renderer.draw(|frame| {
+        frame.rounded(
+            Rect::new(6.0, 6.0, 12.0, 12.0),
+            4.0,
+            Color::hex(0xffffff).alpha(0.5),
+        );
+    });
+    assert_eq!(renderer.snapshot().unwrap().pixels, first);
+}

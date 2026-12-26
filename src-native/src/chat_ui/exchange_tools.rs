@@ -109,14 +109,15 @@ pub fn was_paused(messages: &[Message]) -> bool {
 }
 
 pub fn build_live_assistant(chat: &Chat) -> Option<Message> {
-    let thinking = if chat.busy() && chat.ui.live_thinking_active {
+    let live_thinking = chat.busy() && chat.ui.live_thinking_active;
+    let thinking = if live_thinking {
         chat.thinking_stream.as_str()
     } else {
         ""
     };
     let has_content = !chat.ui.live_segments.is_empty()
         || !chat.stream.is_empty()
-        || !thinking.trim().is_empty()
+        || live_thinking
         || chat.tool.is_some();
     if !has_content {
         return None;
@@ -133,6 +134,7 @@ pub fn build_live_assistant(chat: &Chat) -> Option<Message> {
         role: "assistant".into(),
         text: chat.stream.clone(),
         thinking: thinking.into(),
+        live_thinking,
         segments,
         timestamp: chat.ui.turn_started_ms,
         ..Message::default()

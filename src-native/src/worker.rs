@@ -39,25 +39,36 @@ impl Worker {
         ephemeral: bool,
         waker: Waker,
     ) -> Result<Self, String> {
+        Self::start_with_model(cwd, session, ephemeral, None, waker)
+    }
+
+    pub fn start_with_model(
+        cwd: String,
+        session: Option<String>,
+        ephemeral: bool,
+        model: Option<(String, String)>,
+        waker: Waker,
+    ) -> Result<Self, String> {
         let mode = if ephemeral {
             Mode::Ephemeral
         } else {
             Mode::Chat
         };
-        Self::launch(cwd, session, mode, waker)
+        Self::launch(cwd, session, model, mode, waker)
     }
 
     pub fn start_accounts(waker: Waker) -> Result<Self, String> {
-        Self::launch(String::new(), None, Mode::Accounts, waker)
+        Self::launch(String::new(), None, None, Mode::Accounts, waker)
     }
 
     fn launch(
         cwd: String,
         session: Option<String>,
+        model: Option<(String, String)>,
         mode: Mode,
         waker: Waker,
     ) -> Result<Self, String> {
-        let (commands, inbox) = async_mpsc::channel(16);
+        let (commands, inbox) = async_mpsc::channel(32);
         let (send_event, events) = mpsc::channel();
         let (shutdown, stop) = oneshot::channel();
         let thread = thread::Builder::new()
@@ -74,7 +85,7 @@ impl Worker {
                     .map_err(|error| error.to_string())
                     .and_then(|runtime| {
                         runtime.block_on(worker_process::run(
-                            cwd, session, mode, inbox, stop, &publish,
+                            cwd, session, model, mode, inbox, stop, &publish,
                         ))
                     });
                 if let Err(error) = result {

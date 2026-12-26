@@ -3,6 +3,41 @@ use crate::{skin, visual::Preview, visual_fixture::fixture};
 use cpui::{Context, Key, Offscreen};
 
 #[test]
+fn bottom_terminal_reserves_its_height_after_opening() {
+    let mut app = Preview(fixture(true));
+    let pair = app.0.chat.messages[..2].to_vec();
+    app.0.chat.messages = pair.into_iter().cycle().take(100).collect();
+    app.0.terminal_height = 260.;
+    let mut ctx = Context::new(skin::theme(false));
+    let mut target = Offscreen::new(1200., 820., 1.).unwrap();
+    let start = std::time::Instant::now();
+    for i in 0..24 {
+        if i == 4 {
+            app.0.terminal_open = true;
+        }
+        ctx.input.time = Some(start + std::time::Duration::from_millis(i * 40));
+        ctx.frame(&mut target, &mut app);
+    }
+    if std::env::var_os("PIAZZA_NATIVE_PREVIEW").is_some() {
+        crate::settings::visual::save(&target, "terminal-check");
+    }
+    let tree = ctx.accessibility();
+    let b = tree
+        .nodes
+        .iter()
+        .find(|(_, n)| n.label() == Some("调整底部终端高度"))
+        .unwrap()
+        .1
+        .bounds()
+        .unwrap();
+    let expected = 820. - skin::layout().small - app.0.terminal_height;
+    assert!(
+        (b.y0 as f32 - expected).abs() < 2.,
+        "{b:?}, expected {expected}"
+    );
+}
+
+#[test]
 fn reuses_regular_tabs_and_closes_the_workspace_with_its_last_tab() {
     let mut panel = Panel::default();
     panel.open_files();
@@ -266,4 +301,286 @@ fn capture_side_chat_and_terminal_views() {
         &f3.pixels,
     )
     .unwrap();
+}
+#[test]
+fn html_preview_uses_browser_and_source_scrolls() {
+    let mut panel = Panel::default();
+    panel.open_file_preview("index.HTM".into());
+    assert!(panel.tabs[0].kind == Kind::Browser);
+    let dir = tempfile::tempdir().unwrap();
+    let name = "page.html";
+    let html = format!(
+        "<!doctype html>\n<html lang=\"zh-CN\">\n<div title=\"{}\">END_MARKER</div>\n{}",
+        "abcdef".repeat(25),
+        "<p>测试</p>\n".repeat(180)
+    );
+    std::fs::write(dir.path().join(name), html).unwrap();
+    let mut app = Preview(fixture(false));
+    app.0.cwd = dir.path().to_string_lossy().into_owned();
+    app.0.panel = Panel::default();
+    app.0.panel.open_files();
+    app.0.panel.tabs[0].open_file(name.into());
+    let mut ctx = Context::new(cpui::Theme {
+        motion: 0.,
+        ..skin::theme(false)
+    });
+    let mut target = Offscreen::new(1200., 820., 1.).unwrap();
+    let pump = |ctx: &mut Context, target: &mut Offscreen, app: &mut Preview| {
+        for _ in 0..10 {
+            ctx.frame(target, app);
+            std::thread::sleep(std::time::Duration::from_millis(8));
+        }
+    };
+    pump(&mut ctx, &mut target, &mut app);
+    let snapshot = |t: &Offscreen, n: &str| {
+        if std::env::var_os("PIAZZA_NATIVE_PREVIEW").is_some() {
+            crate::settings::visual::save(t, n);
+        }
+    };
+
+    let marker = |ctx: &Context| {
+        ctx.accessibility().nodes.iter().find_map(|(_, n)| {
+            (n.label() == Some("END_MARKER") || n.value() == Some("END_MARKER"))
+                .then(|| n.bounds())
+                .flatten()
+        })
+    };
+    snapshot(&target, "source-start");
+    // With both side panes open, the question stays on one line above the folder.
+    let title = ctx
+        .accessibility()
+        .nodes
+        .iter()
+        .find_map(|(_, n)| {
+            (n.label() == Some("今天想开发什么？") || n.value() == Some("今天想开发什么？"))
+                .then(|| n.bounds())
+                .flatten()
+        })
+        .expect("compact project heading");
+    assert!(title.y1 - title.y0 < 45. && title.x0 >= 275. && title.x1 <= 745.);
+    assert!(marker(&ctx).is_none_or(|b| b.x0 > 1200.));
+    ctx.input.pointer = Some((1000., 300.));
+    ctx.input.scroll_x = 1800.;
+    pump(&mut ctx, &mut target, &mut app);
+    snapshot(&target, "source-end");
+    assert!(
+        marker(&ctx).is_some_and(|b| b.x0 > 745. && b.x1 <= 1200.),
+        "{:?}",
+        marker(&ctx)
+    );
+    let b = ctx
+        .accessibility()
+        .nodes
+        .iter()
+        .find_map(|(_, n)| (n.label() == Some("换行")).then(|| n.bounds()).flatten())
+        .unwrap();
+    ctx.input.pointer = Some((((b.x0 + b.x1) * 0.5) as f32, ((b.y0 + b.y1) * 0.5) as f32));
+    ctx.frame(&mut target, &mut app);
+    ctx.input.down = true;
+    ctx.input.pressed = true;
+    ctx.frame(&mut target, &mut app);
+    ctx.input.down = false;
+    ctx.input.released = true;
+    ctx.frame(&mut target, &mut app);
+    pump(&mut ctx, &mut target, &mut app);
+    snapshot(&target, "source-wrap");
+    assert!(
+        marker(&ctx).is_some_and(|b| b.x0 > 745. && b.x1 <= 1200. && b.y0 > 190.),
+        "{:?}",
+        marker(&ctx)
+    );
+}
+
+#[test]
+fn browser_stays_hidden_with_clean_placeholder_while_panel_animates_open() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("demo.html"), "<h1>demo</h1>").unwrap();
+    let mut app = Preview(fixture(false));
+    app.0.cwd = dir.path().to_string_lossy().into_owned();
+    app.0.panel = Panel::default();
+    let mut theme = skin::theme(false);
+    theme.motion = 0.28;
+    let mut ctx = Context::new(theme);
+    let mut target = Offscreen::new(1200.0, 820.0, 1.0).unwrap();
+    let start = std::time::Instant::now();
+
+    // Frame 0: panel is closed so the open transition animates from 0 -> 1.
+    ctx.input.time = Some(start);
+    ctx.frame(&mut target, &mut app);
+    app.0.panel.open_file_preview("demo.html".into());
+
+    // Mid-animation (~80ms into 280ms slide-in): panel width is not yet settled,
+    // so Browser must keep the native WebView hidden and paint its loading placeholder.
+    for step in 1..=2 {
+        ctx.input.time = Some(start + std::time::Duration::from_millis(step * 40));
+        ctx.frame(&mut target, &mut app);
+    }
+    assert!(
+        !app.0.panel.sizing.settled(),
+        "panel should still be animating at 80ms"
+    );
+    let labels: Vec<String> = ctx
+        .accessibility()
+        .nodes
+        .iter()
+        .filter_map(|(_, n)| n.label().or_else(|| n.value()).map(str::to_owned))
+        .collect();
+    assert!(
+        labels.iter().any(|l| l.contains("正在加载页面")),
+        "expected browser placeholder while panel animates open, got: {labels:?}"
+    );
+    assert!(
+        labels.iter().any(|l| l.contains("在默认浏览器中打开")),
+        "expected external browser open button in toolbar, got: {labels:?}"
+    );
+}
+
+#[test]
+fn wide_unwrapped_source_pins_vertical_scrollbar_at_visible_right_edge() {
+    let dir = tempfile::tempdir().unwrap();
+    let name = "wide.html";
+    let html = format!(
+        "<!doctype html>\n<div data-wide=\"{}\">WIDE</div>\n{}",
+        "abcdef1234567890".repeat(20),
+        "<p>line</p>\n".repeat(160)
+    );
+    std::fs::write(dir.path().join(name), html).unwrap();
+    let mut app = Preview(fixture(false));
+    app.0.cwd = dir.path().to_string_lossy().into_owned();
+    app.0.panel = Panel::default();
+    app.0.panel.open_files();
+    app.0.panel.tabs[0].open_file(name.into());
+    let mut ctx = Context::new(cpui::Theme {
+        motion: 0.0,
+        ..skin::theme(false)
+    });
+    let mut target = Offscreen::new(1200.0, 820.0, 1.0).unwrap();
+    // Hover over the right source viewer pane without scrolling horizontally.
+    ctx.input.pointer = Some((950.0, 320.0));
+    for _ in 0..8 {
+        ctx.frame(&mut target, &mut app);
+        std::thread::sleep(std::time::Duration::from_millis(8));
+    }
+    let snap = target.snapshot();
+    // Locate the right edge of the code card and verify the vertical scrollbar thumb is drawn
+    // inside the visible right strip (x in 1170..1195) rather than offscreen at x ~ 2400.
+    let bg = snap.pixels[(200 * snap.width + 950) as usize];
+    let mut thumb_pixels = 0usize;
+    for y in 120..300 {
+        for x in 1172..1190 {
+            if snap.pixels[(y * snap.width + x) as usize] != bg {
+                thumb_pixels += 1;
+            }
+        }
+    }
+    assert!(
+        thumb_pixels > 40,
+        "expected visible vertical scrollbar thumb near right edge of code card at scroll_x=0, found only {thumb_pixels} non-bg pixels"
+    );
+}
+
+#[test]
+fn browser_toolbar_tooltips_render_above_buttons_never_over_webview() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("demo.html"), "<h1>demo</h1>").unwrap();
+    let mut app = Preview(fixture(false));
+    app.0.cwd = dir.path().to_string_lossy().into_owned();
+    app.0.panel = Panel::default();
+    app.0.panel.open_file_preview("demo.html".into());
+    let mut ctx = Context::new(cpui::Theme {
+        motion: 0.0,
+        ..skin::theme(false)
+    });
+    let mut target = Offscreen::new(1200.0, 820.0, 1.0).unwrap();
+    let start = std::time::Instant::now();
+    ctx.input.time = Some(start);
+    for _ in 0..4 {
+        ctx.frame(&mut target, &mut app);
+    }
+
+    for btn_label in ["在默认浏览器中打开", "源码"] {
+        let btn_bounds = ctx
+            .accessibility()
+            .nodes
+            .iter()
+            .find_map(|(_, n)| {
+                (n.role() == cpui::accesskit::Role::Button && n.label() == Some(btn_label))
+                    .then(|| n.bounds())
+                    .flatten()
+            })
+            .unwrap_or_else(|| panic!("missing browser toolbar button {btn_label}"));
+        let cx = ((btn_bounds.x0 + btn_bounds.x1) / 2.0) as f32;
+        let cy = ((btn_bounds.y0 + btn_bounds.y1) / 2.0) as f32;
+
+        ctx.input.pointer = Some((cx, cy));
+        ctx.input.time = Some(start + std::time::Duration::from_millis(50));
+        ctx.frame(&mut target, &mut app);
+        ctx.input.time = Some(start + std::time::Duration::from_millis(250));
+        ctx.frame(&mut target, &mut app);
+
+        let tip_bounds = ctx
+            .accessibility()
+            .nodes
+            .iter()
+            .find_map(|(_, n)| {
+                (n.role() == cpui::accesskit::Role::Tooltip)
+                    .then(|| n.bounds())
+                    .flatten()
+            })
+            .unwrap_or_else(|| panic!("tooltip did not appear for {btn_label}"));
+        assert!(
+            tip_bounds.y1 <= btn_bounds.y0 + 0.5,
+            "tooltip for {btn_label} must sit ABOVE toolbar button so native WebView never occludes it (tip={tip_bounds:?}, btn={btn_bounds:?})"
+        );
+        assert!(
+            tip_bounds.x1 <= 1200.0 - 3.5 && tip_bounds.x0 >= 3.5,
+            "tooltip for {btn_label} must stay clamped inside window bounds (tip={tip_bounds:?})"
+        );
+    }
+}
+
+#[test]
+fn popup_overlaps_reports_open_popover_and_occluding_overlay_same_frame() {
+    struct ProbeApp {
+        show_overlay: bool,
+        overlapped: bool,
+    }
+    impl cpui::App for ProbeApp {
+        fn ui(&mut self, ui: &mut cpui::Ui<'_>) {
+            let webview_rect = cpui::Rect::new(700.0, 100.0, 480.0, 680.0);
+            self.overlapped = ui.popup_overlaps(webview_rect);
+            if self.show_overlay {
+                ui.overlay(cpui::Place::Exact(850.0, 120.0))
+                    .occludes_native()
+                    .size(300.0, 200.0)
+                    .children(|ui| {
+                        ui.text("floating preview");
+                    });
+            }
+        }
+    }
+    let mut app = ProbeApp {
+        show_overlay: false,
+        overlapped: false,
+    };
+    let mut ctx = Context::new(cpui::Theme {
+        motion: 0.0,
+        ..skin::theme(false)
+    });
+    let mut target = Offscreen::new(1200.0, 820.0, 1.0).unwrap();
+    ctx.frame(&mut target, &mut app);
+    assert!(!app.overlapped);
+
+    // Same frame the occluding overlay appears, relayout re-runs pass 2 so popup_overlaps is true immediately.
+    app.show_overlay = true;
+    ctx.frame(&mut target, &mut app);
+    assert!(
+        app.overlapped,
+        "popup_overlaps must report true on the exact opening frame of an overlapping overlay"
+    );
+
+    // Closing clears overlap on the same frame too.
+    app.show_overlay = false;
+    ctx.frame(&mut target, &mut app);
+    assert!(!app.overlapped);
 }

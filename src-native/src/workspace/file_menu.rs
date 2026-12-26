@@ -6,14 +6,26 @@ use crate::files::WorkspaceEntry;
 pub enum FileAction {
     ToggleDir(String),
     OpenFile(String),
+    OpenSource(String),
     OpenExternal(String),
     Reveal(String),
     OpenCurrentDir,
     CopyRelative(String),
     CopyAbsolute(String),
-    PromptCreate { parent: String, directory: bool },
-    PromptRename { path: String, name: String, directory: bool },
-    PromptDelete { path: String, name: String, directory: bool },
+    PromptCreate {
+        parent: String,
+        directory: bool,
+    },
+    PromptRename {
+        path: String,
+        name: String,
+        directory: bool,
+    },
+    PromptDelete {
+        path: String,
+        name: String,
+        directory: bool,
+    },
     RefreshDir(String),
     CollapseAll,
 }
@@ -61,6 +73,11 @@ pub fn entry_context_menu(
                     action = Some(FileAction::RefreshDir(entry.path.clone()));
                 }
             } else {
+                if super::file_pane::is_html(&entry.path)
+                    && ui.menu_item("查看源码").icon(IconName::FileCode).clicked()
+                {
+                    action = Some(FileAction::OpenSource(entry.path.clone()));
+                }
                 if ui.menu_item("打开预览").icon(IconName::FileText).clicked() {
                     action = Some(FileAction::OpenFile(entry.path.clone()));
                 }
@@ -73,7 +90,11 @@ pub fn entry_context_menu(
                 }
             }
             ui.menu_separator();
-            if ui.menu_item(reveal_label()).icon(IconName::FolderOpen).clicked() {
+            if ui
+                .menu_item(reveal_label())
+                .icon(IconName::FolderOpen)
+                .clicked()
+            {
                 action = Some(FileAction::Reveal(entry.path.clone()));
             }
             if ui.menu_item("复制相对路径").icon(IconName::Copy).clicked() {
@@ -90,7 +111,12 @@ pub fn entry_context_menu(
                     directory: entry.directory,
                 });
             }
-            if ui.menu_item("删除…").icon(IconName::Trash).danger().clicked() {
+            if ui
+                .menu_item("删除…")
+                .icon(IconName::Trash)
+                .danger()
+                .clicked()
+            {
                 action = Some(FileAction::PromptDelete {
                     path: entry.path.clone(),
                     name: entry.name.clone(),

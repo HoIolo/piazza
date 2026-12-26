@@ -105,8 +105,6 @@ fn context_window_persists_settings_and_uses_pi_sync_prompt() {
         "deepseek",
         "deepseek-chat",
         500_000,
-        true,
-        true,
     )
     .unwrap();
     let saved: serde_json::Value =
@@ -116,7 +114,7 @@ fn context_window_persists_settings_and_uses_pi_sync_prompt() {
     assert_eq!(saved["theme"], "dark");
     assert_eq!(saved["compaction"]["enabled"], true);
     assert_eq!(saved["compaction"]["keepRecentTokens"], 8000);
-    assert_eq!(saved["compaction"]["reserveTokens"], 100_000);
+    assert!(saved["compaction"].get("reserveTokens").is_none());
     assert_eq!(
         saved["compaction"]["modelOverrides"]["deepseek/deepseek-chat"]["reserveTokens"],
         100_000

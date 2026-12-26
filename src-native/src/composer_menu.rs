@@ -187,6 +187,68 @@ pub fn hairline(ui: &mut Ui<'_>) {
     });
 }
 
+/// Clean native single-line command palette row with a colored status dot (for Swarm workers).
+pub fn dot_row(
+    ui: &mut Ui<'_>,
+    dot: cpui::Color,
+    title: &str,
+    subtitle: Option<&str>,
+    meta: Option<&str>,
+    selected: bool,
+) -> cpui::Response {
+    let dark = ui.theme().is_dark();
+    let (layout, colors) = (skin::layout(), skin::palette(dark));
+    let active_bg = if dark {
+        colors.selected
+    } else {
+        colors.sidebar_hover
+    };
+    let (_, resp) = ui
+        .row()
+        .w_fill()
+        .h(32.0)
+        .px(8.0)
+        .gap(9.0)
+        .rounded(layout.item_radius)
+        .items_center()
+        .when(selected, |c| c.bg(active_bg))
+        .hover(|s| s.bg(active_bg))
+        .children_with_response(|ui| {
+            ui.row().size(16.0, 16.0).center().children(|ui| {
+                ui.canvas(7.0, 7.0).passive().paint(move |p| {
+                    p.rounded(Rect::new(0.0, 0.0, 7.0, 7.0), 3.5, dot);
+                });
+            });
+            ui.row().max_w(220.0).children(|ui| {
+                ui.text(title)
+                    .text_size(13.0)
+                    .font_medium()
+                    .text_color(colors.primary)
+                    .truncate()
+                    .no_shrink();
+            });
+            if let Some(sub) = subtitle.filter(|s| !s.trim().is_empty()) {
+                ui.text(sub)
+                    .text_size(12.0)
+                    .text_color(colors.tertiary)
+                    .truncate()
+                    .w_fill();
+            } else {
+                ui.spacer();
+            }
+            if let Some(label) = meta.filter(|t| !t.is_empty()) {
+                ui.text(label)
+                    .text_size(11.0)
+                    .text_color(colors.tertiary)
+                    .no_shrink();
+            }
+        });
+    if resp.hovered() {
+        ui.set_cursor(CursorIcon::Pointer);
+    }
+    resp
+}
+
 /// Clean native single-line command palette row:
 /// bare 16×16 1px-stroke monochrome glyph + uncrushed title + muted description + optional quiet meta.
 pub fn row(

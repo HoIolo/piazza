@@ -47,6 +47,8 @@ pub(super) struct Runner<A: App> {
     style: Style,
     /// Synced like `style`.
     keymap: Arc<Keymap>,
+    /// Next scheduled `App::idle_tick` deadline; `None` once idle maintenance has no pending timer.
+    app_idle_at: Option<Instant>,
     /// Unread in a browser, where `run` returns before the loop starts.
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     pub(super) error: Option<Error>,
@@ -65,6 +67,7 @@ impl<A: App> Runner<A> {
             options.themes.1,
             options.appearance,
             options.locale,
+            options.backdrop,
         );
         let fonts = std::mem::take(&mut options.fonts);
         let keymap = Arc::new(std::mem::take(&mut options.keymap));
@@ -77,6 +80,7 @@ impl<A: App> Runner<A> {
             fonts,
             style,
             keymap,
+            app_idle_at: None,
             error: None,
         }
     }
@@ -107,6 +111,10 @@ impl<A: App> Runner<A> {
         }
         let view = &mut self.views[index];
         view.ctx.set_system_dark(platform::system_dark(&window));
+        let backdrop = view.ctx.backdrop();
+        let backdrop_active = platform::apply_backdrop(&window, backdrop);
+        view.backdrop = backdrop;
+        view.ctx.set_backdrop_active(backdrop_active);
         let background = view.ctx.theme().background;
         let shared = (self.views.iter()).find_map(|v| v.surface.as_ref().map(|s| &s.renderer));
         let renderer = match shared {
@@ -158,6 +166,7 @@ impl<A: App> Runner<A> {
             view.ctx.themes().1,
             view.ctx.appearance(),
             view.ctx.locale(),
+            view.ctx.backdrop(),
         );
         let touched = std::mem::take(&mut view.touched);
         let keymap = Arc::clone(view.ctx.shared_keymap());
@@ -174,6 +183,7 @@ impl<A: App> Runner<A> {
                 other.ctx.set_themes(style.0, style.1);
                 other.ctx.set_appearance(style.2);
                 other.ctx.set_locale(style.3);
+                other.ctx.set_backdrop(style.4);
             }
             self.redraw_all();
         }
@@ -184,6 +194,10 @@ impl<A: App> Runner<A> {
                     other.redraw();
                 }
             }
+        }
+        // Schedule an idle check after any frame so newly started workers/caches get tracked.
+        if self.app_idle_at.is_none() {
+            self.app_idle_at = Some(Instant::now() + std::time::Duration::from_secs(1));
         }
         if output.quit {
             event_loop.exit();
@@ -258,7 +272,15 @@ impl<A: App> ApplicationHandler<Event> for Runner<A> {
     fn user_event(&mut self, event_loop: &ActiveEventLoop, event: Event) {
         let trace = self.shared.trace;
         match event {
-            Event::Wake => self.views.iter().for_each(View::queue_frame),
+            Event::Wake => {
+                for view in &mut self.views {
+                    if view.minimized || view.occluded {
+                        view.idle_dirty = true;
+                    } else {
+                        view.queue_frame();
+                    }
+                }
+            }
             Event::Appearance => {
                 self.views.iter_mut().for_each(View::system_appearance_changed);
             }
@@ -357,7 +379,23 @@ impl<A: App> ApplicationHandler<Event> for Runner<A> {
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         let now = Instant::now();
-        let wake = (self.views.iter_mut()).filter_map(|view| view.poll(now)).min();
+        let mut wake = (self.views.iter_mut()).filter_map(|view| view.poll(now)).min();
+        let dirty = self
+            .views
+            .iter_mut()
+            .fold(false, |acc, v| acc | std::mem::take(&mut v.idle_dirty));
+        if dirty || self.app_idle_at.is_some_and(|at| now >= at) {
+            let all_hidden = !self.views.is_empty()
+                && self.views.iter().all(|v| v.minimized || v.occluded);
+            let any_focused = self.views.iter().any(|v| v.focused && !v.minimized && !v.occluded);
+            self.app_idle_at = self
+                .app
+                .idle_tick(all_hidden, any_focused)
+                .map(|delay| now + delay);
+        }
+        if let Some(at) = self.app_idle_at {
+            wake = Some(wake.map_or(at, |w| w.min(at)));
+        }
         event_loop.set_control_flow(wake.map_or(ControlFlow::Wait, ControlFlow::WaitUntil));
     }
 }

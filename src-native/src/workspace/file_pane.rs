@@ -5,12 +5,12 @@ use std::{
 
 use cpui::Ui;
 
+pub use super::file_view::is_html;
 use super::{
     file_dialogs::{self, FileModal, Mutation},
     file_menu::FileAction,
     file_view::{self, HeaderEvent},
 };
-pub use super::file_view::is_html;
 use crate::{
     background::Job,
     external,
@@ -27,6 +27,7 @@ struct FilePreview {
 pub struct Files {
     cwd: String,
     query: String,
+    wrap: bool,
     root_entries: Option<Vec<WorkspaceEntry>>,
     children: HashMap<String, Vec<WorkspaceEntry>>,
     expanded: HashSet<String>,
@@ -90,6 +91,7 @@ impl Files {
                     cwd,
                     &preview.path,
                     &preview.text,
+                    &mut self.wrap,
                     &mut self.error,
                 );
             } else if self.pending_preview.is_none()
@@ -112,7 +114,13 @@ impl Files {
             self.handle_header(ui, ev);
         }
         if let Some(act) = action {
-            self.apply_action(ui, act);
+            if let FileAction::OpenFile(path) = &act
+                && is_html(path)
+            {
+                open_browser = Some(path.clone());
+            } else {
+                self.apply_action(ui, act);
+            }
         }
         if let Some(mutation) = file_dialogs::render(ui, cwd, &mut self.modal) {
             self.apply_mutation(ui, mutation);
@@ -162,7 +170,7 @@ impl Files {
                     }
                 }
             }
-            FileAction::OpenFile(path) => self.load_file(ui, path),
+            FileAction::OpenFile(path) | FileAction::OpenSource(path) => self.load_file(ui, path),
             FileAction::OpenExternal(path) => {
                 if let Err(err) = open::that(Path::new(&self.cwd).join(&path)) {
                     self.error = Some(err.to_string());
@@ -276,7 +284,9 @@ impl Files {
         self.error = None;
         let cwd = self.cwd.clone();
         let req = path.clone();
-        let job = Job::run(ui.waker(), move || files::preview_workspace_file(&cwd, &req));
+        let job = Job::run(ui.waker(), move || {
+            files::preview_workspace_file(&cwd, &req)
+        });
         self.pending_preview = Some((path, job));
     }
 

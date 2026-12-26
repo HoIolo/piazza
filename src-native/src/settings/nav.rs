@@ -19,27 +19,37 @@ pub(super) enum NavAction {
 pub(super) fn sidebar(ui: &mut Ui<'_>, query: &mut String, current: Section) -> Option<NavAction> {
     let layout = skin::layout();
     let colors = skin::palette(ui.theme().is_dark());
-    let mut action = None;
-    ui.scroll()
+    ui.column()
         .w(layout.settings_sidebar)
         .h_fill()
+        .children(|ui| {
+            window_chrome::drag_titlebar(ui, layout.titlebar, |ui| {
+                if cfg!(not(target_os = "macos")) {
+                    ui.row()
+                        .fill()
+                        .px(layout.gutter)
+                        .items_center()
+                        .children(|ui| {
+                            ui.text("Piazza")
+                                .text_size(px("fs-nav"))
+                                .font_medium()
+                                .text_color(colors.sidebar_text);
+                        });
+                }
+            });
+            navigation(ui, query, current)
+        })
+}
+
+fn navigation(ui: &mut Ui<'_>, query: &mut String, current: Section) -> Option<NavAction> {
+    let layout = skin::layout();
+    let colors = skin::palette(ui.theme().is_dark());
+    let mut action = None;
+    ui.scroll()
+        .fill()
         .px(layout.small)
         .pb(layout.gutter)
         .children(|ui| {
-            ui.row()
-                .w_fill()
-                .h(layout.titlebar)
-                .px(layout.small)
-                .items_center()
-                .children(|ui| {
-                    if cfg!(not(target_os = "macos")) {
-                        ui.text("Piazza")
-                            .text_size(px("fs-nav"))
-                            .font_medium()
-                            .text_color(colors.sidebar_text);
-                    }
-                    window_chrome::drag_spacer(ui);
-                });
             let (_, back) = ui
                 .row()
                 .w_fill()

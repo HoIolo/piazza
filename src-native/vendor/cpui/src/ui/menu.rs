@@ -137,7 +137,11 @@ impl<'a> Ui<'a> {
         f: impl FnOnce(&mut Ui<'a>) -> R,
     ) -> (R, bool) {
         let radius = self.ctx.theme.radius;
-        let style = style(self.panel_style(4.0).gap(0).rounded(radius));
+        let overlay = self.peek_id(Kind::Overlay);
+        let shown = self.ctx.fade(overlay, 200, true, 1.0);
+        let style = style(self.panel_style(4.0).gap(0).rounded(radius))
+            .opacity(shown.max(0.01))
+            .offset(0.0, (1.0 - shown) * -4.0);
         let outer = std::mem::take(&mut self.chosen);
         // Whether an item has an icon is known once the items are declared: the others then keep
         // room for one, so that every text starts at the same place.

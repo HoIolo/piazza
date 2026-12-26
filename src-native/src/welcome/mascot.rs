@@ -2,7 +2,7 @@ use std::{sync::OnceLock, time::Duration};
 
 use cpui::{CursorIcon, Ui};
 
-use super::sprites::{Clip, Frames};
+use super::sprites::{self, Clip};
 use crate::skin_tokens::{px, token};
 
 pub(super) const LABEL: &str = "和小熊猫栗栗打招呼";
@@ -80,9 +80,7 @@ pub(super) fn show(ui: &mut Ui<'_>, size: f32, visible: bool) {
     }
     let (clip, index, delay) = player.sample(now);
     let pixels = (size * ui.scale()).round().clamp(1.0, 200.0) as usize;
-    let image = ui.local_mut("panda-frames", Frames::default, |f| {
-        f.get(clip, index, pixels)
-    });
+    let image = sprites::panda_frame(clip, index, pixels);
     let Some(image) = image else { return };
     if !moving {
         ui.image(&image)

@@ -13,7 +13,7 @@ pub(super) fn execution_and_data_cards(ui: &mut Ui<'_>, settings: &mut Value) ->
         if primitives::toggle_row(
             ui,
             "自动压缩上下文",
-            "当对话接近当前模型设定的上下文上限（80%）时，自动总结早期历史以防溢出",
+            "超过当前模型的压缩阈值时，自动总结早期对话。可在输入框的模型菜单查看阈值。",
             &mut compact,
         ) {
             ensure_obj(settings, "compaction")["enabled"] = json!(compact);

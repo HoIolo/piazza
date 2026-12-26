@@ -3,7 +3,9 @@
 
 #![allow(unsafe_code)]
 
-use super::{lerp, mix};
+#[cfg(test)]
+use super::lerp;
+use super::{lerp_premul, mix};
 
 /// Defines a span function in both builds.
 macro_rules! wide {
@@ -40,8 +42,28 @@ wide! {
 }
 
 wide! {
+    /// Writes `src` pixels tinted by non-premultiplied `color` at alpha `sa` into `out`.
+    fn mix_from(out: &mut [u32], src: &[u32], color: u32, sa: u32) {
+        for (p, &s) in out.iter_mut().zip(src) {
+            *p = mix(s, color, sa);
+        }
+    }
+}
+
+wide! {
+    /// Moves every premultiplied pixel of `row` toward premultiplied `target` by weight `a`
+    /// (1/256 units, 0..=256). Bit-exact identity when `*p == target`.
+    fn lerp_to_premul(row: &mut [u32], target: u32, a: u32) {
+        for p in row {
+            *p = lerp_premul(*p, target, a);
+        }
+    }
+}
+
+wide! {
     /// Sets each pixel of `out` to the matching pixel of `src` moved toward `color` by weight `a`;
     /// see [`lerp`].
+    #[cfg(test)]
     fn lerp_to_color(out: &mut [u32], src: &[u32], color: u32, a: u32) {
         for (p, &s) in out.iter_mut().zip(src) {
             *p = lerp(s, color, a);
@@ -50,10 +72,11 @@ wide! {
 }
 
 wide! {
-    /// Sets each pixel of `out` to `first` moved toward `second` by weight `a`.
+    /// Sets each pixel of `out` to `first` moved toward `second` by weight `a`;
+    /// see [`lerp_premul`].
     fn lerp_rows(out: &mut [u32], first: &[u32], second: &[u32], a: u32) {
         for ((p, &f), &s) in out.iter_mut().zip(first).zip(second) {
-            *p = lerp(f, s, a);
+            *p = lerp_premul(f, s, a);
         }
     }
 }
@@ -62,7 +85,7 @@ wide! {
     /// Moves each pixel of `row` toward the matching pixel of `top` by weight `a`.
     fn lerp_onto(row: &mut [u32], top: &[u32], a: u32) {
         for (p, &t) in row.iter_mut().zip(top) {
-            *p = lerp(*p, t, a);
+            *p = lerp_premul(*p, t, a);
         }
     }
 }
@@ -77,7 +100,7 @@ wide! {
         a: u32,
     ) {
         for (((p, &f), &s), &w) in row.iter_mut().zip(first).zip(second).zip(weights) {
-            *p = lerp(*p, lerp(f, s, w), a);
+            *p = lerp_premul(*p, lerp_premul(f, s, w), a);
         }
     }
 }

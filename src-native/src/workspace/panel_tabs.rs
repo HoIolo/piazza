@@ -133,7 +133,7 @@ impl Tab {
             Content::Review(review) => review.view(ui, cwd),
             Content::Side(chat) => chat.ui(ui, cwd, session, width, trust, self.id),
             #[cfg(any(windows, target_os = "macos"))]
-            Content::Browser(browser) => browser.view(ui, cwd, covered),
+            Content::Browser(browser) => return (browser.view(ui, cwd, covered), None),
             #[cfg(not(any(windows, target_os = "macos")))]
             Content::Browser => {
                 ui.text("当前平台不支持嵌入浏览器。");

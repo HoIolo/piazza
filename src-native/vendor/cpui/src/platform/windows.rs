@@ -4,8 +4,10 @@
 #![allow(unsafe_code)] // Win32 clipboard, dialog and registry APIs
 
 pub(crate) mod appearance;
+mod backdrop;
 mod file_dialog;
 
+pub(crate) use backdrop::apply as apply_backdrop;
 pub(crate) use file_dialog::{raise as raise_file_dialog, show as show_file_dialog};
 
 use windows_sys::Win32::Foundation::GlobalFree;

@@ -39,7 +39,7 @@ fn fade_in_stack(ui: &mut Ui<'_>, height: f32, bg: Color, inset_x: f32, top: boo
                 let progress = (i as f32 + 0.5) / height;
                 let u = if top { 1.0 - progress } else { progress };
                 let alpha = u * u * (3.0 - 2.0 * u);
-                p.rect(Rect::new(0.0, i as f32, w, 1.0), bg.alpha(alpha));
+                p.fade_rect(Rect::new(0.0, i as f32, w, 1.0), bg, alpha);
             }
         });
     });

@@ -462,3 +462,46 @@ fn layered_fill_matches_filling_then_drawing_each_rect() {
     }
     canvas(&mut [], 0, 4).fill_layered(0x123456, &rects);
 }
+
+#[test]
+fn premultiplied_source_over_preserves_valid_alpha_and_channels() {
+    assert_eq!(premul(0x00ff_8040), 0);
+    assert_eq!(premul(0xffff_8040), 0xffff_8040);
+    let half_white = premul(0x80ff_ffff);
+    assert_eq!(half_white >> 24, 0x80);
+    assert_eq!((half_white >> 16) & 0xff, 0x80);
+
+    // Source-over onto transparent background equals premultiplied source.
+    let over_clear = blend(0x0000_0000, 0x80ff_8000, 255);
+    assert_eq!(over_clear, premul(0x80ff_8000));
+
+    // Source-over of semi-transparent white over semi-transparent mid-gray keeps valid premul.
+    for da in [0u32, 64, 128, 200, 255] {
+        for sa in [0u32, 32, 128, 200, 255] {
+            let dst = premul((da << 24) | 0x4080_c0);
+            let out = mix(dst, 0x00ff_c040, sa);
+            let oa = out >> 24;
+            let or = (out >> 16) & 0xff;
+            let og = (out >> 8) & 0xff;
+            let ob = out & 0xff;
+            assert!(
+                or <= oa && og <= oa && ob <= oa,
+                "invalid premul out={out:08x} for da={da} sa={sa}"
+            );
+            let want_a = sa + div255(da * (255 - sa));
+            assert_eq!(oa, want_a, "da={da} sa={sa}");
+        }
+    }
+}
+
+#[test]
+fn clear_rect_replaces_translucent_pixels_without_accumulating_alpha() {
+    let mut px = vec![premul(0x8040_80c0); 6 * 6];
+    let bg = premul(0x4010_2030);
+    canvas(&mut px, 6, 6).clear_rect(IRect::new(1, 1, 4, 4), bg, ALL, None);
+    assert_eq!(px[0], premul(0x8040_80c0));
+    assert_eq!(px[2 * 6 + 2], bg);
+    // Repeated clears do not darken or raise alpha.
+    canvas(&mut px, 6, 6).clear_rect(IRect::new(1, 1, 4, 4), bg, ALL, None);
+    assert_eq!(px[2 * 6 + 2], bg);
+}

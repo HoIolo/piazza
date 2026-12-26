@@ -35,6 +35,7 @@ impl Exchange {
                     || !m.tools.is_empty()
                     || !m.text.trim().is_empty()
                     || !m.thinking.is_empty()
+                    || m.live_thinking
             });
         ExchangeMeta {
             has_process,
@@ -62,6 +63,27 @@ fn is_visible(seg: &MessageSegment) -> bool {
     seg.kind != "text" || !seg.text.trim().is_empty()
 }
 
+/// Only combine consecutive, empty failed attempts. A partial reply, tool,
+/// cancellation or a different error must keep its own place in the turn.
+fn bare_error(m: &Message) -> Option<&str> {
+    if m.role != "assistant"
+        || m.stop_reason.as_deref() == Some("aborted")
+        || !m.thinking.trim().is_empty()
+        || m.live_thinking
+        || !m.tools.is_empty()
+        || !m.images.is_empty()
+        || m.segments.iter().any(is_visible)
+    {
+        return None;
+    }
+    let reason = m
+        .error_message
+        .as_deref()
+        .or_else(|| m.is_error.then_some(m.text.as_str()))?
+        .trim();
+    (!reason.is_empty() && (m.text.trim().is_empty() || m.text.trim() == reason)).then_some(reason)
+}
+
 /// Merges adjacent tool-only rounds
 /// (ignoring whitespace-only text blocks) and trailing thinking-only rounds.
 pub fn merge_tool_rounds(messages: &[Message], live_thinking: bool) -> Vec<Message> {
@@ -79,6 +101,15 @@ pub fn merge_tool_rounds(messages: &[Message], live_thinking: bool) -> Vec<Messa
         if msg.role != "assistant" {
             continue;
         }
+        if idx > 0
+            && let Some(reason) = bare_error(msg)
+            && bare_error(&messages[idx - 1]) == Some(reason)
+            && let Some(previous) = result.last_mut()
+        {
+            previous.repeated_errors += 1 + msg.repeated_errors;
+            previous.completed_at.clone_from(&msg.completed_at);
+            continue;
+        }
         let mut segs = effective_segments(msg);
         super::phase::classify(&mut segs, msg.stop_reason.as_deref(), idx != last_idx);
         let vis: Vec<&MessageSegment> = segs.iter().filter(|s| is_visible(s)).collect();
@@ -87,7 +118,7 @@ pub fn merge_tool_rounds(messages: &[Message], live_thinking: bool) -> Vec<Messa
             && idx == last_idx
             && !has_err_or_abort(msg)
             && vis.is_empty()
-            && !msg.thinking.is_empty();
+            && (!msg.thinking.is_empty() || msg.live_thinking);
         if can_merge_prev && (only_tools || thinking_only) {
             if let Some(prev) = result.last_mut() {
                 prev.segments.extend(segs);
@@ -97,6 +128,13 @@ pub fn merge_tool_rounds(messages: &[Message], live_thinking: bool) -> Vec<Messa
                 prev.stop_reason = msg.stop_reason.clone().or(prev.stop_reason.take());
                 prev.error_message = msg.error_message.clone().or(prev.error_message.take());
                 prev.is_error |= msg.is_error;
+                prev.live_thinking |= msg.live_thinking;
+                prev.usage = super::token_metrics::merge_usage(prev.usage, msg.usage);
+                if let Some(ts) = msg.timestamp
+                    && prev.timestamp != Some(ts)
+                {
+                    prev.merged_timestamps.push(ts);
+                }
                 if !msg.thinking.is_empty() {
                     if !prev.thinking.is_empty() {
                         prev.thinking.push_str("\n\n");
@@ -141,6 +179,9 @@ pub fn split_tool_rounds(
     if live_thinking && !segments[last_process + 1..].iter().any(is_visible) {
         final_m.segments = segments;
         summary.thinking.clear();
+        summary.live_thinking = false;
+        summary.usage = None;
+        summary.merged_timestamps.clear();
     } else {
         summary.segments = segments.split_off(last_process + 1);
         summary.text = super::phase::joined_text(&summary.segments);
@@ -148,6 +189,9 @@ pub fn split_tool_rounds(
         final_m.tools.clear();
         final_m.text.clear();
         final_m.thinking.clear();
+        final_m.live_thinking = false;
+        final_m.usage = None;
+        final_m.merged_timestamps.clear();
         (final_m.error_message, final_m.is_error) = (None, false);
     }
     intermediate.push(final_m);

@@ -138,12 +138,18 @@ impl Presenter {
     /// Releases the buffer after [`RELEASE_IDLE`].
     pub(crate) fn make_idle_purgeable(&mut self) {
         if self.purgeable_at().is_some_and(|at| Instant::now() >= at) {
-            self.surface = None;
-            self.presented = None;
+            self.release_now();
         }
     }
 
+    pub(crate) fn release_now(&mut self) {
+        self.surface = None;
+        self.presented = None;
+    }
+
     pub(crate) fn set_foreground(&mut self, _foreground: bool) {}
+
+    pub(crate) fn set_opaque(&mut self, _opaque: bool) {}
 
     /// Always 0: the system never reclaims these buffers.
     pub(crate) fn take_reclaimed(&mut self) -> u32 {

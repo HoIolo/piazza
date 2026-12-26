@@ -13,10 +13,52 @@ import { recordBackgroundUsage } from './usage-log.mjs'
 
 const SWARM_COORDINATOR_POLICY = [
   'Piazza 蜂巢协作（Swarm）约定：',
-  '- 当用户以 `/swarm` 或 `/蜂巢` 发起复杂多模块任务，或明确要求用蜂巢/多工蜂并行协作时，你自动扮演蜂后（`@coordinator`），使用 `swarm_spawn` 派出多名工蜂并行分工，并用 `swarm_tasks` 维护用户可见的任务进度。',
+  '- 当用户以 `/swarm` 或 `/蜂巢` 发起任务，或明确要求用蜂巢/多工蜂并行协作时，你自动扮演蜂后（`@coordinator`），使用 `swarm_spawn` 派出多名工蜂并行分工，并用 `swarm_tasks` 维护用户可见的任务进度。',
   '- 代码修改默认 `workspace: "copy"`（每位 `general` 工蜂在独立工作副本中编辑；核实时派 `verifier` 工蜂并填 `targetWorker` 指向被核实工蜂名称，它会自动挂载到该工蜂的独立副本进行审查与验证，通过后再由你用 `swarm_land` 逐个合回主目录）；仅在多文档/互不重叠文件时选用 `workspace: "shared"` 并为每位 `general` 工蜂指定互不重叠的 `paths`。',
   '- 成员之间可通过 `board_post`（`question` 会唤醒对方，`inform` 仅告知）与 `board_read` 协同；全部完成并落地后调用 `swarm_end` 总结收尾。',
 ].join('\n')
+
+const EXPLICIT_SWARM_DIRECTIVE = [
+  '【当前用户已显式输入 `/swarm` 触发蜂巢模式（最高优先级）】',
+  '- 此指令优先级高于「简单任务直接作答」：即便是单文件或独立任务，也必须作为蜂后拆解出清晰的并行分工（例如视觉/结构设计与动画/交互逻辑、或调研与实现等），立即调用 `swarm_spawn` 派出至少 2 名工蜂协作完成，禁止绕过 `swarm_spawn` 自己单干。',
+  '- 严格尊重用户的附加要求：若用户明确说明「不测试 / 不验证 / 跳过检查」，则跳过 `verifier` 工蜂与测试步骤，待实现工蜂完成后直接用 `swarm_land` 落地并用 `swarm_end` 汇总交付；否则正常派 `verifier` 核实后再落地收尾。',
+].join('\n')
+
+const EXPLICIT_SWARM_RE = /^\/(swarm|蜂巢)(\s|$)/i
+const CONTINUATION_RE = /^(继续|继续吧|请继续|接着|接着做|接着来|往下|往下做|continue|go on|keep going|resume)[！!。.\s]*$/i
+
+export function isExplicitSwarmPrompt(text) {
+  return EXPLICIT_SWARM_RE.test(String(text ?? '').trim())
+}
+
+export function isSwarmContinuation(prompt, event) {
+  if (event?.message?.customType === 'piazza-resume') return true
+  return CONTINUATION_RE.test(String(prompt ?? '').trim())
+}
+
+export function branchAwaitingExplicitSwarm(session) {
+  const entries = session?.sessionManager?.getBranch?.()
+  if (!Array.isArray(entries) || entries.length === 0) return false
+  for (let i = entries.length - 1; i >= 0; i -= 1) {
+    const entry = entries[i]
+    if (entry?.type !== 'message' || !entry.message) continue
+    const msg = entry.message
+    if (msg.role === 'toolResult' && msg.toolName === 'swarm_spawn') return false
+    if (msg.role === 'assistant' && Array.isArray(msg.content)) {
+      if (msg.content.some((b) => b?.type === 'toolCall' && b.name === 'swarm_spawn')) {
+        return false
+      }
+    }
+    if (msg.role === 'user') {
+      const text = extractMessageText(msg)
+      if (!text) continue
+      if (isExplicitSwarmPrompt(text)) return true
+      if (CONTINUATION_RE.test(text)) continue
+      return false
+    }
+  }
+  return false
+}
 
 function extractMessageText(message) {
   if (!message) return ''
@@ -115,6 +157,7 @@ export function createSwarmExtension({
   const workerQueues = new Map()
   let landChain = Promise.resolve()
   let explicitSwarmPending = false
+  let awaitingExplicitSpawn = false
 
   function abortAllWorkers() {
     for (const ctrl of activeAborts.values()) {
@@ -595,6 +638,8 @@ export function createSwarmExtension({
 
   return (pi) => {
     pi.on('session_start', () => {
+      explicitSwarmPending = false
+      awaitingExplicitSpawn = false
       const sid = getSession?.()?.sessionManager?.getSessionId?.() ?? ''
       kernel.setSessionId(sid)
     })
@@ -613,12 +658,16 @@ export function createSwarmExtension({
     })
     pi.on('input', (event) => {
       const text = typeof event?.text === 'string' ? event.text.trim() : ''
-      if (!/^\/(swarm|蜂巢)(\s|$)/i.test(text)) return undefined
+      if (!isExplicitSwarmPrompt(text)) return undefined
       explicitSwarmPending = true
       const cleaned = text.replace(/^\/(swarm|蜂巢)\s*/i, '').trim()
+      if (cleaned) {
+        // 保留用户原始的 `/swarm ...` 前缀，既让历史气泡可见，也让模型确认是用户显式触发。
+        return undefined
+      }
       return {
         action: 'transform',
-        text: cleaned || '请启动蜂巢模式：先简明询问我本次要并行拆解的目标，或根据上下文给出分工建议。',
+        text: `${text} 请启动蜂巢模式：先简明询问我本次要并行拆解的目标，或根据上下文给出分工建议。`,
         ...(event.images ? { images: event.images } : {}),
       }
     })
@@ -627,14 +676,22 @@ export function createSwarmExtension({
       if (sid) kernel.setSessionId(sid)
       if (event.messageType !== 'user' && event.message?.customType !== 'piazza-resume') return
       const prompt = typeof event.prompt === 'string' ? event.prompt.trim() : ''
-      const explicitSwarm = explicitSwarmPending || /^\/(swarm|蜂巢)(\s|$)/i.test(prompt)
+      const triggeredNow = explicitSwarmPending || isExplicitSwarmPrompt(prompt)
       explicitSwarmPending = false
+      const continuing = isSwarmContinuation(prompt, event)
+      if (triggeredNow) {
+        awaitingExplicitSpawn = true
+      } else if (!continuing) {
+        awaitingExplicitSpawn = false
+      }
+      const explicitSwarm = triggeredNow
+        || (continuing && (awaitingExplicitSpawn || branchAwaitingExplicitSwarm(getSession?.())))
       let nextSystem = typeof event.systemPrompt === 'string' ? event.systemPrompt : ''
       if (!nextSystem.includes(SWARM_COORDINATOR_POLICY)) {
         nextSystem = `${nextSystem}\n\n${SWARM_COORDINATOR_POLICY}`
       }
-      if (explicitSwarm) {
-        nextSystem += '\n\n【当前用户显式触发了蜂巢模式】请作为蜂后将本次任务合理拆解，立即调用 `swarm_spawn` 派出并行工蜂协作完成，并在完成后派 `verifier` 核实、用 `swarm_land` 落地并用 `swarm_end` 汇总。'
+      if (explicitSwarm && !nextSystem.includes(EXPLICIT_SWARM_DIRECTIVE)) {
+        nextSystem = `${nextSystem}\n\n${EXPLICIT_SWARM_DIRECTIVE}`
       }
       return { systemPrompt: nextSystem }
     })
@@ -689,6 +746,7 @@ export function createSwarmExtension({
         required: ['goal', 'workers'],
       },
       async execute(_id, params, signal, onUpdate) {
+        awaitingExplicitSpawn = false
         const sid = getSession?.()?.sessionManager?.getSessionId?.() ?? ''
         if (sid) kernel.setSessionId(sid)
         const state = kernel.ensureSwarm({ goal: params.goal, workspace: params.workspace })

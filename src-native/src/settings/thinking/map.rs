@@ -78,6 +78,20 @@ pub fn raw_text(map: Option<&LevelMap>) -> String {
         .join(", ")
 }
 
+pub fn valid_raw(text: &str) -> bool {
+    if text.trim().is_empty() {
+        return true;
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    text.split(',').all(|entry| {
+        let Some((level, value)) = entry.split_once('=') else {
+            return false;
+        };
+        let level = level.trim();
+        LEVELS.contains(&level) && seen.insert(level) && !value.trim().is_empty()
+    })
+}
+
 pub fn parse_raw(text: &str) -> Option<LevelMap> {
     let mut map = LevelMap::new();
     for part in text.split(',') {
@@ -119,6 +133,9 @@ mod tests {
 
     #[test]
     fn matches_presets_and_toggles_extended_levels() {
+        assert!(valid_raw("high=high, xhigh=null"));
+        assert!(!valid_raw("high=high, high=null"));
+        assert!(!valid_raw("typo=medium"));
         let (name, map) = match_preset("DeepSeek Flash").expect("deepseek preset");
         assert_eq!(name, "DeepSeek");
         assert!(is_available("low", Some(&map)));

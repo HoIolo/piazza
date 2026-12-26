@@ -9,6 +9,7 @@ import { createSwarmExtension } from './swarm.mjs'
 import { nativeHistoryReply, nativeImageReply } from './native-history.mjs'
 import { isNativeImage } from './native-images.mjs'
 import { installNativeResume } from './native-resume.mjs'
+import { configurePiHttp } from './system-proxy.mjs'
 
 /*
  * 在任何模块改写 process.stdout.write 之前，先把真正的 stdout 写入函数留下来。
@@ -80,7 +81,7 @@ const {
   SessionManager,
   SettingsManager,
 } = await import(bundle)
-const { applyHttpProxySettings, configureHttpDispatcher } = await import(new URL('./core/http-dispatcher.js', sdk))
+const httpDispatcher = await import(new URL('./core/http-dispatcher.js', sdk))
 const { resolveProjectTrusted } = await import(new URL('./core/project-trust.js', sdk))
 
 let idleGcTimer = null
@@ -206,8 +207,7 @@ const trustOverride = ['ask', 'always', 'never'].includes(values['project-trust'
 const trustStore = new ProjectTrustStore(agentDir)
 const trustByCwd = new Map()
 const bootstrapSettings = SettingsManager.create(cwd, agentDir, { projectTrusted: false })
-applyHttpProxySettings(bootstrapSettings.getGlobalSettings().httpProxy)
-configureHttpDispatcher(bootstrapSettings.getHttpIdleTimeoutMs())
+const refreshProxy = configurePiHttp(bootstrapSettings, httpDispatcher, agentDir)
 
 if (values.accounts) {
   const { runAccounts } = await import('./accounts.mjs')
@@ -217,7 +217,7 @@ if (values.accounts) {
     signal: AbortSignal.timeout(15_000),
   })
   scheduleIdleGc(1000)
-  await runAccounts(models, bootstrapSettings)
+  await runAccounts(models, bootstrapSettings, agentDir, refreshProxy)
 } else {
   await runSession()
 }
@@ -231,7 +231,7 @@ async function runSession() {
   const autoTitle = Boolean(values['auto-title'])
   const [
     builtInExtensions,
-    { applySavedContextWindow, createContextWindowExtension },
+    { applySavedContextWindow, createContextWindowExtension, installContextPolicy },
     ocuMod,
     memoryMod,
     resumeMod,
@@ -355,6 +355,7 @@ async function runSession() {
     created.session._piazzaMemoryController = memoryController
     created.session._piazzaSwarmController = swarmController
     applySavedContextWindow(created.session, settingsManager)
+    installContextPolicy(created.session, settingsManager)
     if (titleMod) {
       titleMod.nameNewSession(created.session, modelRuntime, () => runtime.session === created.session, (pending) => {
         writeRawStdout(JSON.stringify({ type: 'piazza_title_pending', pending }) + '\n')
@@ -371,6 +372,11 @@ async function runSession() {
 
   for (const { message } of runtime.takeUnreportedDiagnostics()) console.error(message)
   installCustomCommands(runtime)
+  if (values['auto-title'] && !values['no-session'] && process.env.PI_OFFLINE === undefined) {
+    // The initial RPC snapshot stays local. Refresh public metadata only after
+    // boot, without making the chat UI wait or starting a second session.
+    setTimeout(() => void updateSessionCatalog(runtime), 1500).unref()
+  }
   scheduleIdleGc(1500)
   await runRpcMode(runtime)
 }
@@ -382,6 +388,8 @@ function findCustomHandler(type) {
       return respondNativeHistory
     case 'get_native_image':
       return respondNativeImage
+    case 'get_context_policy':
+      return respondContextPolicy
     case 'refresh_models':
       return respondModelRefresh
     case 'rewind_before':
@@ -456,6 +464,11 @@ function installCustomCommands(runtime) {
     const decoder = new StringDecoder('utf8')
     let buffer = ''
     const forward = (line) => {
+      if (line.includes('"piazza_refresh_proxy"')) {
+        let command
+        try { command = JSON.parse(line) } catch { /* handled by Pi below */ }
+        if (command?.type === 'piazza_refresh_proxy') return refreshProxy(command.system)
+      }
       if (line.includes('"switch_session"')) {
         let command
         try { command = JSON.parse(line) } catch { /* handled by Pi below */ }
@@ -467,6 +480,7 @@ function installCustomCommands(runtime) {
       if (
         line.includes('"get_native_history"') ||
         line.includes('"get_native_image"') ||
+        line.includes('"get_context_policy"') ||
         line.includes('"refresh_models"') ||
         line.includes('"rewind_before"') ||
         line.includes('"get_branch_fork_messages"') ||
@@ -528,6 +542,20 @@ function sendRpcReply(command, body) {
   writeRawStdout(
     JSON.stringify({ id: command.id, type: 'response', command: command.type, ...body }) + '\n',
   )
+}
+
+function respondContextPolicy(runtime, command) {
+  try {
+    const { model, settingsManager } = runtime.session
+    if (!model) return sendRpcReply(command, { success: true, data: null })
+    const { enabled, reserveTokens } = settingsManager.getCompactionSettings(model)
+    sendRpcReply(command, { success: true, data: {
+      provider: model.provider, modelId: model.id, contextWindow: model.contextWindow,
+      enabled, reserveTokens,
+    } })
+  } catch (error) {
+    sendRpcReply(command, { success: false, error: formatFatalError(error) })
+  }
 }
 
 function respondNativeHistory(runtime, command) {
@@ -649,7 +677,7 @@ function projectNativeMessage({ entry: { id, timestamp: entryTimestamp, message 
     ...(message.role === 'assistant' && { segments }),
     ...(message.toolCallId ? { toolCallId: message.toolCallId } : {}),
     ...(message.toolName ? { toolName: message.toolName } : {}),
-    ...(message.errorMessage ? { errorMessage: nativeTextPreview(message.errorMessage, 2_000) } : {}),
+    ...(message.errorMessage ? { errorMessage: nativeTextPreview(message.errorMessage, 2_000) } : message.stopReason === "length" && message.rawStopReason ? { errorMessage: message.rawStopReason } : {}),
     ...(message.stopReason ? { stopReason: message.stopReason } : {}),
     ...(message.isError ? { isError: true } : {}),
     ...(steered ? { steered: true } : {}),
@@ -664,7 +692,20 @@ function projectNativeMessage({ entry: { id, timestamp: entryTimestamp, message 
     }),
     ...(typeof message.timestamp === 'number' ? { timestamp: message.timestamp } : {}),
     ...(typeof entryTimestamp === 'string' && entryTimestamp ? { completedAt: entryTimestamp } : {}),
+    ...(message.role === 'assistant' ? projectNativeUsage(message.usage) : {}),
   }
+}
+
+function projectNativeUsage(usage) {
+  if (!usage || typeof usage !== 'object') return {}
+  const num = (v) => (Number.isSafeInteger(v) && v >= 0 ? v : 0)
+  const input = num(usage.input ?? usage.inputTokens ?? usage.promptTokens)
+  const output = num(usage.output ?? usage.outputTokens ?? usage.completionTokens)
+  const cacheRead = num(usage.cacheRead ?? usage.cacheReadInputTokens)
+  const cacheWrite = num(usage.cacheWrite ?? usage.cacheCreationInputTokens)
+  const reasoning = num(usage.reasoning ?? usage.reasoningTokens)
+  if (input + output + cacheRead + cacheWrite === 0) return {}
+  return { usage: { input, output, cacheRead, cacheWrite, reasoning } }
 }
 
 function extractEntryText(content) {
@@ -699,6 +740,27 @@ function resolveActiveUserEntry(entries, userIndex, rawText) {
     if (exact) return exact
   }
   return typeof userIndex === 'number' ? entries[userIndex] : undefined
+}
+
+async function updateSessionCatalog(runtime) {
+  let nextCheck = 5 * 60_000
+  try {
+    const { syncCatalog } = await import('./model-catalog.mjs')
+    const status = await syncCatalog(agentDir)
+    nextCheck = status.nextCheck
+    if (!status.refreshed) return
+    const models = runtime.services.modelRuntime
+    await models.refresh({ allowNetwork: false })
+    if (models === runtime.services.modelRuntime) {
+      sendRpcReply({ type: 'get_available_models', id: 'catalog-update' }, {
+        success: true, data: { models: models.getAvailableSnapshot() },
+      })
+    }
+  } catch {
+    // Keep a working local snapshot when offline. Manual refresh reports errors.
+  } finally {
+    setTimeout(() => void updateSessionCatalog(runtime), nextCheck).unref()
+  }
 }
 
 async function respondModelRefresh(runtime, command) {

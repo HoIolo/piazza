@@ -1,12 +1,12 @@
 mod mascot;
 pub(crate) mod pet;
-mod sprites;
+pub(crate) mod sprites;
 #[cfg(test)]
 mod tests;
 
 use std::path::Path;
 
-use cpui::{CursorIcon, IconName, Rect, Sizing, Ui};
+use cpui::{CursorIcon, Font, IconName, Ui};
 
 use crate::{app::Piazza, skin};
 
@@ -47,7 +47,7 @@ pub fn ui(app: &mut Piazza, ui: &mut Ui<'_>, width: f32) {
         .children(|ui| {
             let visible = !app.settings.open && !crate::dialogs::covered(ui);
             mascot::show(ui, mascot_size, visible);
-            hero_title(ui, project.as_deref(), palette.primary);
+            project_heading(ui, width, project.as_deref(), false);
             if project.is_none() {
                 if ui
                     .button("打开项目")
@@ -96,26 +96,70 @@ pub fn ui(app: &mut Piazza, ui: &mut Ui<'_>, width: f32) {
         });
 }
 
-fn hero_title(ui: &mut Ui<'_>, project: Option<&str>, color: cpui::Color) {
-    let Some(name) = project else {
-        ui.title("想让 Piazza 做什么？")
-            .font_normal()
-            .text_align(cpui::Align::Center);
-        return;
+pub(crate) fn project_heading(ui: &mut Ui<'_>, width: f32, project: Option<&str>, parallel: bool) {
+    use crate::skin_tokens::px;
+    let layout = skin::layout();
+    let palette = skin::palette(ui.theme().is_dark());
+    let size = ui.theme().font_size_title;
+    let suffix = if parallel {
+        "并行完成什么？"
+    } else {
+        "内开发什么？"
     };
-    ui.row()
-        .justify_center()
-        .items_center()
-        .gap(6.0)
-        .pb(skin::layout().small)
-        .children(|ui| {
-            ui.title("要在").font_normal();
-            ui.column().gap(1.0).children(|ui| {
-                ui.title(name).font_normal().truncate();
-                ui.canvas(Sizing::FILL, 1.5).paint(|p| {
-                    p.rect(Rect::new(0.0, 0.0, p.size().0, 1.2), color);
-                });
-            });
-            ui.title("内开发什么？").font_normal();
-        });
+    let full = project.map_or_else(
+        || "想让 Piazza 做什么？".to_owned(),
+        |name| format!("要在 {name} {suffix}"),
+    );
+    let compact =
+        ui.text_width(Font::ui(size), &full) + layout.gutter > width || width < size * 15.;
+    let title = match (project, compact, parallel) {
+        (Some(_), true, true) => "想并行完成什么？",
+        (Some(_), true, false) => "今天想开发什么？",
+        _ => &full,
+    };
+    let font = if compact {
+        px("fs-settings-page").min(size)
+    } else {
+        size
+    };
+    let scale = ((width - layout.small) / ui.text_width(Font::ui(font), title).max(1.)).min(1.);
+    ui.column().w(width).items_center().children(|ui| {
+        ui.text(title)
+            .font_normal()
+            .text_size(font * scale)
+            .text_align(cpui::Align::Center)
+            .w_fill()
+            .text_color(palette.primary);
+        if let Some(name) = project {
+            ui.reveal_height(
+                "welcome-project",
+                compact,
+                crate::chat_ui::motion::ease,
+                |ui| {
+                    let label = px("fs-body");
+                    let name_width = ui
+                        .text_width(Font::ui(label), name)
+                        .min((width - layout.gutter * 2. - label).max(0.));
+                    ui.row()
+                        .w_fill()
+                        .pt(layout.small)
+                        .items_center()
+                        .justify_center()
+                        .gap(layout.tiny)
+                        .children(|ui| {
+                            ui.icon(IconName::Folder)
+                                .size(label)
+                                .text_color(palette.secondary)
+                                .passive();
+                            ui.text(name)
+                                .text_size(label)
+                                .w(name_width + layout.tiny)
+                                .truncate()
+                                .text_color(palette.secondary)
+                                .tooltip(name);
+                        });
+                },
+            );
+        }
+    });
 }

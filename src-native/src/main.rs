@@ -3,6 +3,7 @@
 mod app;
 mod app_actions;
 mod background;
+mod bitmap_sample;
 mod boot_splash;
 mod bottom_terminal;
 mod bottom_terminal_tabs;
@@ -10,6 +11,7 @@ mod chat;
 mod chat_actions;
 mod chat_events;
 mod chat_pool;
+mod chat_sleep;
 mod chat_start;
 mod chat_sync;
 mod chat_ui;
@@ -52,6 +54,7 @@ mod markdown_syntax;
 #[cfg(test)]
 mod markdown_tests;
 mod markdown_tokens;
+mod mem_trim;
 mod mention_search;
 mod model_form;
 mod palette_actions;

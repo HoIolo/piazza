@@ -141,7 +141,7 @@ impl Locale {
             ok: "确定",
             cancel: "取消",
             cut: "剪切",
-            copy: "拷贝",
+            copy: "复制",
             paste: "粘贴",
             select_all: "全选",
             decrease: "减少",

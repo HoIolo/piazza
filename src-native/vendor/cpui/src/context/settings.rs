@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use super::Context;
 use crate::action::Keymap;
-use crate::app::{Appearance, Waker};
+use crate::app::{Appearance, Backdrop, Waker};
 use crate::locale::Locale;
 use crate::theme::Theme;
 use crate::window::Window;
@@ -160,6 +160,34 @@ impl Context {
     pub fn set_system_dark(&mut self, dark: bool) {
         self.system_dark = dark;
         self.resolve_theme();
+    }
+
+    /// Returns the requested window backdrop material.
+    pub fn backdrop(&self) -> Backdrop {
+        self.backdrop
+    }
+
+    /// Sets the requested window backdrop material.
+    pub fn set_backdrop(&mut self, backdrop: Backdrop) {
+        if self.backdrop != backdrop {
+            self.backdrop = backdrop;
+            self.settle = true;
+        }
+    }
+
+    /// Returns whether the platform compositor currently renders a translucent backdrop for this
+    /// window. False on unsupported platforms, in offscreen contexts unless set, or when system
+    /// transparency is disabled.
+    pub fn backdrop_active(&self) -> bool {
+        self.backdrop_active
+    }
+
+    /// Records whether the platform window has an active translucent backdrop.
+    pub fn set_backdrop_active(&mut self, active: bool) {
+        if self.backdrop_active != active {
+            self.backdrop_active = active;
+            self.settle = true;
+        }
     }
 
     /// A change during a build triggers another pass.

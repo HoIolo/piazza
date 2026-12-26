@@ -2,6 +2,9 @@ use std::{path::PathBuf, process::Stdio};
 
 use tokio::process::Command;
 
+#[path = "pi_system_proxy.rs"]
+pub(crate) mod system_proxy;
+
 #[derive(Clone)]
 pub(crate) struct Runtime {
     directory: PathBuf,
@@ -32,6 +35,12 @@ impl Runtime {
         .map_err(|error| format!("无法设置内置运行时路径：{error}"))?;
         let mut command = Command::new(node);
         crate::win_console::hide_console_tokio(&mut command);
+        if matches!(
+            entry,
+            "worker.mjs" | "orchestration-worker.mjs" | "proxy-check.mjs"
+        ) {
+            system_proxy::attach(&mut command);
+        }
         command
             .args([
                 "--optimize-for-size",

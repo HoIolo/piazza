@@ -16,6 +16,7 @@ pub struct Width {
     drag: Option<(f32, f32)>,
     current: f32,
     max: f32,
+    settled: bool,
     persist: bool,
     changed: bool,
 }
@@ -31,6 +32,10 @@ impl Width {
 
     pub fn dragging(&self) -> bool {
         self.drag.is_some()
+    }
+
+    pub fn settled(&self) -> bool {
+        self.settled
     }
 
     pub fn update(&mut self, ui: &mut Ui<'_>, open: bool, sidebar: f32) -> f32 {
@@ -58,6 +63,7 @@ impl Width {
             motion_factor("dur-slow"),
             ease,
         );
+        self.settled = open && (self.dragging() || shown >= 0.999);
         self.current * if self.dragging() { 1.0 } else { shown }
     }
 

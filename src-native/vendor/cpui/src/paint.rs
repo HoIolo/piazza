@@ -231,6 +231,7 @@ fn paint_node<A: App>(ctx: &Context, frame: &mut Frame<'_>, app: &mut A, i: usiz
             advance,
             placeholder,
             focused,
+            caret_alpha,
             size,
         } => {
             let area = clip.intersect(inner);
@@ -315,10 +316,20 @@ fn paint_node<A: App>(ctx: &Context, frame: &mut Frame<'_>, app: &mut A, i: usiz
                     frame.text_line(face, (x0, baseline), s, dir, color, area);
                 }
             }
-            if *focused {
+            if *focused && *caret_alpha > 0.01 {
                 let y = inner.y + caret_at.1;
-                let bar = Rect::new(caret_x, y + (line - m.ascent - m.descent) / 2.0, 1.5, line);
-                frame.rect_clipped(bar, 0.0, theme.accent, area);
+                let bar = Rect::new(
+                    caret_x,
+                    y + (line - m.ascent - m.descent) / 2.0,
+                    1.6,
+                    line,
+                );
+                frame.rect_clipped(
+                    bar,
+                    0.8,
+                    theme.accent.alpha(theme.accent.a * *caret_alpha),
+                    area,
+                );
             }
         }
         Content::Check {
@@ -539,6 +550,18 @@ fn replay(
                 Rect::new(rect.x + ox, rect.y + oy, rect.w, rect.h),
                 radius,
                 color,
+                clip,
+            );
+        }
+        Cmd::FadeRect {
+            rect,
+            surface,
+            strength,
+        } => {
+            frame.fade_to_surface(
+                Rect::new(rect.x + ox, rect.y + oy, rect.w, rect.h),
+                surface,
+                strength,
                 clip,
             );
         }

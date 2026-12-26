@@ -6,11 +6,10 @@ use std::ops::Range;
 use cpui_render::Font;
 
 use super::{Element, IconName, Kind, Response, Size, Ui, Widget};
-use crate::context::ImeTarget;
+use crate::context::{ImeTarget, touch::EditCommand};
 use crate::edit::Cursor;
 use crate::element::Content;
-use crate::input::CursorIcon;
-use crate::input::KeySet;
+use crate::input::{CursorIcon, KeySet, Shortcut};
 use crate::style::{Sizing, Style};
 
 mod editor;
@@ -479,6 +478,17 @@ impl Widget for TextInput<'_> {
             |(x, y): (f32, f32)| (x - last.x - inset + scroll.0, y - last.y - pad.1 + scroll.1);
         if let Some(at) = ctx.input.pointer.map(to_text).filter(|_| !disabled) {
             editor.pointer(ctx, id, at);
+            if response.secondary_clicked {
+                ctx.focus = Some(id);
+                ctx.focus_claimed = true;
+                ctx.focus_visible = false;
+                if !editor.cursor.has_selection() {
+                    editor.cursor.move_to(editor.offset(at), false);
+                }
+            }
+        }
+        if !disabled && ctx.menus.contains_key(&id) && ctx.focus == Some(id) {
+            ctx.focus_claimed = true;
         }
         if !disabled {
             ctx.editables.push(id);
@@ -488,7 +498,17 @@ impl Widget for TextInput<'_> {
         {
             editor.long_press(ctx, id, at);
         }
+        if !disabled
+            && let Some((_, cmd)) = ctx.edit_command.take_if(|(target, _)| *target == id)
+        {
+            let (edited, pasted) = editor.apply_command(ctx, cmd);
+            response.changed |= edited;
+            response.pasted |= pasted;
+            ctx.focus = Some(id);
+            ctx.focus_claimed = true;
+        }
         let focused = ctx.focus == Some(id) && !disabled;
+        response.focused = focused;
         if focused && ctx.touch.owner == Some(id) {
             response.changed |= editor.touch(ctx, to_text);
         }
@@ -561,9 +581,19 @@ impl Widget for TextInput<'_> {
         } else {
             framed(Style::default()).py(pad.1)
         };
+        let caret_reset = response.changed
+            || response.pressed
+            || response.secondary_clicked
+            || kept.is_none_or(|(c, _)| c != cursor)
+            || !ui.ctx.input.keys.is_empty()
+            || !ui.ctx.input.text.is_empty()
+            || !ui.ctx.input.preedit.is_empty();
+        let caret_steady = cursor.has_selection() || !ui.ctx.input.preedit.is_empty();
+        let caret_alpha = ui.ctx.caret_alpha(id, focused, caret_reset, caret_steady);
+        let (has_selection, has_text) = (cursor.has_selection(), !editor.value.is_empty());
         let (element, text, placeholder_shown, caret) =
-            editor.element(ui, placeholder, focused, caret_point, scroll);
-        let filled = !editor.value.is_empty();
+            editor.element(ui, placeholder, focused, caret_alpha, caret_point, scroll);
+        let filled = has_text;
         let muted = theme.muted_foreground;
         let glyph = size + 2.0;
         if grouped {
@@ -655,6 +685,59 @@ impl Widget for TextInput<'_> {
             access.value = text;
         }
         (access.disabled, access.read_only) = (disabled, read_only);
+        if !disabled {
+            let menu_cmd = ui.key(id, |ui| {
+                let locale = ui.ctx.locale();
+                let can_cut = !read_only && !password && has_selection;
+                let can_copy = !password && has_selection;
+                let can_paste = !read_only;
+                let can_select_all = has_text;
+                ui.context_menu(&response).children(|ui| {
+                    let mut cmd = None;
+                    if ui
+                        .menu_item(locale.cut)
+                        .shortcut(Shortcut::command('x'))
+                        .disabled(!can_cut)
+                        .clicked()
+                    {
+                        cmd = Some(EditCommand::Cut);
+                    }
+                    if ui
+                        .menu_item(locale.copy)
+                        .shortcut(Shortcut::command('c'))
+                        .disabled(!can_copy)
+                        .clicked()
+                    {
+                        cmd = Some(EditCommand::Copy);
+                    }
+                    if ui
+                        .menu_item(locale.paste)
+                        .shortcut(Shortcut::command('v'))
+                        .disabled(!can_paste)
+                        .clicked()
+                    {
+                        cmd = Some(EditCommand::Paste);
+                    }
+                    ui.menu_separator();
+                    if ui
+                        .menu_item(locale.select_all)
+                        .shortcut(Shortcut::command('a'))
+                        .disabled(!can_select_all)
+                        .clicked()
+                    {
+                        cmd = Some(EditCommand::SelectAll);
+                    }
+                    cmd
+                })
+            });
+            if let Some(Some(cmd)) = menu_cmd {
+                ui.ctx.edit_command = Some((id, cmd));
+                ui.ctx.focus = Some(id);
+                ui.ctx.focus_claimed = true;
+                ui.ctx.focus_visible = false;
+                ui.ctx.relayout = true;
+            }
+        }
         response
     }
 }

@@ -27,31 +27,24 @@ pub fn error_banner(ui: &mut Ui<'_>, error: &str) {
 }
 
 /// Top-of-chat error notice matching React `ErrorBanner.tsx` & `ErrorBanner.module.css`.
-pub fn chat_error_banner(ui: &mut Ui<'_>, error: &str, fatal: bool) -> (bool, bool) {
+pub fn chat_error_banner(
+    ui: &mut Ui<'_>,
+    state: &mut crate::chat_ui::state::UiState,
+    error: &str,
+    fatal: bool,
+) -> (bool, bool) {
     let colors = skin::palette(ui.theme().is_dark());
     let layout = skin::layout();
     let (mut dismiss, mut reconnect) = (false, false);
     ui.row()
         .w_fill()
-        .p(layout.gutter)
+        .p(layout.tiny)
         .gap(layout.medium)
         .items_start()
-        .rounded(16.0)
-        .bg(colors.danger_surface)
-        .border(1, colors.danger_surface)
         .children(|ui| {
-            ui.row().pt(2.0).children(|ui| {
-                ui.icon(IconName::Alert)
-                    .size(16)
-                    .text_color(colors.danger_text)
-                    .passive();
+            ui.column().fill().children(|ui| {
+                crate::chat_ui::error_block::render(ui, state, "chat-banner", error, 0)
             });
-            ui.text(error)
-                .text_size(14.0)
-                .font_medium()
-                .text_color(colors.danger_text)
-                .w_fill()
-                .selectable();
             if fatal {
                 let (_, btn) = ui
                     .row()

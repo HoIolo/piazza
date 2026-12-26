@@ -22,15 +22,6 @@ pub fn session_row(
     let key = format!("sess:{path}");
     let show_hover = state.is_active_row(&key);
     let menu_open = state.open_menu.as_deref() == Some(key.as_str());
-    let highlighted = selected || show_hover || menu_open;
-    let row_bg = if highlighted {
-        colors.sidebar.mix(
-            colors.sidebar_highlight.alpha(1.0),
-            colors.sidebar_highlight.a,
-        )
-    } else {
-        colors.sidebar
-    };
     let mut pin_clicked = false;
     let mut control_pressed = false;
     let mut more_resp = None;
@@ -54,7 +45,7 @@ pub fn session_row(
             if pinned {
                 icons::PIN.show(ui, colors.tertiary);
             }
-            sidebar_title::session_title(&mut state.marquee, ui, &key, title, show_hover, row_bg);
+            sidebar_title::session_title(&mut state.marquee, ui, &key, title, show_hover);
             if show_hover {
                 ui.row().gap(2.0).items_center().children(|ui| {
                     let pin = sidebar_menus::pin_action(ui);

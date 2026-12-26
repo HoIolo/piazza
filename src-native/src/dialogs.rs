@@ -23,20 +23,24 @@ pub fn ui(app: &mut Piazza, ui: &mut Ui<'_>) {
 }
 
 pub fn covered(ui: &Ui<'_>) -> bool {
-    [
-        MODELS,
-        "sessions-search",
-        "preferences",
-        "task-patch",
-        "close-side-chat",
-        "file-pane-modal",
-        "rename-session",
-        "settings-provider",
-        "settings-model",
-        "settings-memory",
-        "settings-skill",
-        "settings-mcp",
-    ]
-    .iter()
-    .any(|key| ui.is_dialog_open(*key))
+    crate::image_lightbox::is_active()
+        || [
+            MODELS,
+            "sessions-search",
+            "preferences",
+            "task-patch",
+            "close-side-chat",
+            "file-pane-modal",
+            "rename-session",
+            "settings-provider",
+            "settings-model",
+            "settings-remove",
+            "settings-account",
+            "settings-logout",
+            "settings-memory",
+            "settings-skill",
+            "settings-mcp",
+        ]
+        .iter()
+        .any(|key| ui.is_dialog_open(*key))
 }

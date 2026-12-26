@@ -8,16 +8,18 @@ use crate::style::Align;
 use crate::ui::Bitmap;
 use crate::ui::IconName;
 
-/// Streaming text fade parameters in character coordinates of a `Content::Text` node.
+/// Streaming text and clip-edge fade parameters of a `Content::Text` node.
 ///
 /// Characters at index `<= solid` render at full opacity, characters in `solid..tip` dissolve
 /// smoothly into a translucent misty edge, and characters past `tip` stay hidden. When `left_px`
-/// is positive, the leading `left_px` logical pixels inside the clip rect also fade softly in.
+/// or `right_px` is positive, the corresponding clipped edges fade softly to transparent via
+/// per-glyph alpha (seamless over frosted glass and highlights without painting a solid mask).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct TextFade {
     pub solid: f32,
     pub tip: f32,
     pub left_px: f32,
+    pub right_px: f32,
 }
 
 impl TextFade {
@@ -26,11 +28,26 @@ impl TextFade {
             solid,
             tip,
             left_px: 0.0,
+            right_px: 0.0,
+        }
+    }
+
+    pub const fn edges(left_px: f32, right_px: f32) -> Self {
+        Self {
+            solid: f32::MAX,
+            tip: f32::MAX,
+            left_px,
+            right_px,
         }
     }
 
     pub const fn with_left(mut self, left_px: f32) -> Self {
         self.left_px = left_px;
+        self
+    }
+
+    pub const fn with_right(mut self, right_px: f32) -> Self {
+        self.right_px = right_px;
         self
     }
 }
@@ -81,6 +98,7 @@ pub(crate) enum Content {
         advance: f32,
         placeholder: bool,
         focused: bool,
+        caret_alpha: f32,
         size: f32,
     },
     /// `checked` is the fill progress, `mixed` the check-to-dash progress and `hover` the
@@ -120,6 +138,11 @@ pub(crate) enum Cmd {
         rect: Rect,
         color: Color,
         radius: f32,
+    },
+    FadeRect {
+        rect: Rect,
+        surface: Color,
+        strength: f32,
     },
     Line {
         from: (f32, f32),

@@ -189,6 +189,12 @@ impl StrokeCache {
         }
     }
 
+    pub(crate) fn clear(&mut self) {
+        self.masks.clear();
+        self.scratch.clear();
+        self.scratch.shrink_to_fit();
+    }
+
     /// Returns the mask of `shapes` at pen `width` and its canvas position in physical pixels.
     ///
     /// `None` (stroke directly) if `shapes` is empty or too large for `STROKE_CACHE_MAX_PIXELS`.

@@ -49,7 +49,7 @@ pub fn render(ui: &mut Ui<'_>, view: &SwarmView, collapsed: bool) -> Option<Swar
 
     // Collapsed 1-line bar for finished swarms.
     if collapsed && view.phase == SwarmPhase::Ended {
-        ui.column().w_fill().pt(2.0).pb(layout.message_gap).children(|ui| {
+        ui.column().w_fill().children(|ui| {
             ui.row()
                 .w_fill()
                 .px(12.0)
@@ -84,7 +84,7 @@ pub fn render(ui: &mut Ui<'_>, view: &SwarmView, collapsed: bool) -> Option<Swar
         return action;
     }
 
-    ui.column().w_fill().pt(2.0).pb(layout.message_gap).children(|ui| {
+    ui.column().w_fill().children(|ui| {
         motion::rise_in(ui, ("swarm-card", &view.id), |ui| {
             ui.column()
                 .w_fill()

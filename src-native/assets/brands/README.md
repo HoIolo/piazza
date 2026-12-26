@@ -1,0 +1,1 @@
+The 80 px PNGs are bundled from [Lobe Icons](https://github.com/lobehub/lobe-icons), package `@lobehub/icons-static-png` 2.13.0, under the included MIT license. Each mark uses the color variant where available. Identical dark and light assets are shared. Trademarks belong to their respective owners.

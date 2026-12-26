@@ -68,6 +68,16 @@ pub struct MessageImage {
     pub history_ref: Option<std::sync::Arc<String>>,
 }
 
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct MessageUsage {
+    pub input: u64,
+    pub output: u64,
+    pub cache_read: u64,
+    pub cache_write: u64,
+    pub reasoning: u64,
+}
+
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Message {
@@ -75,12 +85,19 @@ pub struct Message {
     pub text: String,
     pub images: Vec<MessageImage>,
     pub thinking: String,
+    /// True while this live assistant message is actively reasoning (even if the provider,
+    /// such as OpenAI Responses without reasoning summaries, emits no thinking text deltas).
+    #[serde(skip)]
+    pub live_thinking: bool,
     pub tools: Vec<ToolSummary>,
     pub segments: Vec<MessageSegment>,
     pub tool_call_id: Option<String>,
     pub tool_name: Option<String>,
     pub is_error: bool,
     pub error_message: Option<String>,
+    /// Presentation only. The original retry messages stay in the session.
+    #[serde(skip)]
+    pub repeated_errors: usize,
     pub stop_reason: Option<String>,
     pub completed_at: Option<String>,
     pub steered: bool,
@@ -90,6 +107,10 @@ pub struct Message {
     pub details: Option<ToolDetailsMeta>,
     pub timestamp: Option<u64>,
     pub context_tokens: Option<u64>,
+    pub usage: Option<MessageUsage>,
+    /// Timestamps of subsequent assistant rounds folded into this message by `merge_tool_rounds`.
+    #[serde(skip)]
+    pub merged_timestamps: Vec<u64>,
 }
 
 #[derive(Clone, Debug, Default)]

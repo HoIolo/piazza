@@ -21,7 +21,9 @@ pub fn toolbar(
 ) -> Option<&'static str> {
     let (layout, colors) = (skin::layout(), skin::palette(ui.theme().is_dark()));
     let (busy, side_chat, compact) = (chat.busy(), chat.is_ephemeral(), width <= 380.0);
-    let model_disabled = !chat.connected || chat.cached_open || chat.models.is_empty();
+    let model_disabled = (!chat.connected && !chat.sleeping && !chat.waking_from_sleep)
+        || (chat.cached_open && !chat.waking_from_sleep)
+        || chat.models.is_empty();
     let paused = !side_chat && chat.ui.paused && chat.prompt.is_none();
     let action = match (busy, has_text, paused) {
         _ if chat.pending_send.is_some() => Primary::Stop,
@@ -33,10 +35,10 @@ pub fn toolbar(
     let primary_enabled = match action {
         Primary::Stop => true,
         Primary::Resume => {
-            chat.connected
+            (chat.connected || chat.sleeping || chat.waking_from_sleep)
                 && !chat.ui.compacting
                 && chat.requests.is_empty()
-                && !chat.loading_history
+                && (!chat.loading_history || chat.waking_from_sleep)
         }
         _ => can_send,
     };

@@ -51,8 +51,15 @@ pub fn render(app: &mut Piazza, ui: &mut Ui<'_>, allowed: bool) {
         .w_fill()
         .h((height - gap).max(0.0))
         .rounded(layout.surface)
-        .border(1, colors.border_subtle)
-        .bg(colors.canvas)
+        .border(
+            1,
+            if colors.glass_active {
+                colors.stage_border
+            } else {
+                colors.border_subtle
+            },
+        )
+        .bg(colors.stage_bg)
         .overflow_hidden()
         .opacity(shown)
         .disabled(!open || app.terminal_dragging)

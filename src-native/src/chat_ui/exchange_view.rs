@@ -164,6 +164,9 @@ pub fn render(
                             responded: meta.responded,
                             expandable: meta.expandable,
                             expanded,
+                            live_tps: active
+                                .then(|| state.live_speed.current_tps())
+                                .flatten(),
                         },
                     )
                 });
@@ -171,6 +174,19 @@ pub fn render(
                 state.expanded_exchanges.insert(index);
             }
         }
+        let live_tools = state.live_tools.clone();
+        let swarm_view = resolve_turn_swarm(
+            ex,
+            tools,
+            &live_tools,
+            live_swarm,
+            is_last,
+            any_turn_owns_swarm,
+        );
+        let has_final_body = ex
+            .final_msg
+            .as_ref()
+            .is_some_and(|m| !active || assistant::has_process_body(m));
         if meta.has_process {
             ui.reveal(("proc", index), meta.keep_open || expanded, |ui| {
                 process_area::render(
@@ -181,28 +197,29 @@ pub fn render(
                     is_last && ex.trailing_steers.is_empty(),
                     tools,
                     active,
-                    ex.final_msg
-                        .as_ref()
-                        .is_some_and(|m| !active || assistant::has_process_body(m)),
+                    swarm_view.is_some() || has_final_body,
                     inner_width,
                 );
             });
         }
-        let live_tools = state.live_tools.clone();
-        if let Some(swarm_view) = resolve_turn_swarm(
-            ex,
-            tools,
-            &live_tools,
-            live_swarm,
-            is_last,
-            any_turn_owns_swarm,
-        ) {
+        if let Some(swarm_view) = swarm_view {
             let collapsed = collapsed_swarm_id == Some(swarm_view.id.as_str());
-            if let Some(swarm_act) = crate::swarm::turn_card::render(ui, swarm_view, collapsed) {
+            let pb = if has_final_body || !ex.trailing_steers.is_empty() {
+                layout.message_gap
+            } else {
+                0.0
+            };
+            let swarm_act = ui.column().w_fill().pb(pb).children(|ui| {
+                crate::swarm::turn_card::render(ui, swarm_view, collapsed)
+            });
+            if let Some(swarm_act) = swarm_act {
                 action = Some(ExchangeAction::Swarm(swarm_act));
             }
         }
         if let Some(fin) = &ex.final_msg {
+            let turn_metrics = (!active)
+                .then(|| super::token_metrics::TurnTokenSummary::summarize_exchange(ex, &state.round_timings))
+                .flatten();
             match motion::rise_in(ui, "a", |ui| {
                 assistant::render(
                     ui,
@@ -215,6 +232,7 @@ pub fn render(
                     active,
                     active,
                     forkable && ex.user_index.is_some(),
+                    turn_metrics.as_ref(),
                 )
             }) {
                 Some(AssistantAction::Fork) => {

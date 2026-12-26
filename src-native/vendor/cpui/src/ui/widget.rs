@@ -40,6 +40,7 @@ pub struct Response {
     pub(crate) ring: f32,
     pub(crate) changed: bool,
     pub(crate) submitted: bool,
+    pub(crate) pasted: bool,
 }
 
 impl Response {
@@ -221,6 +222,11 @@ impl Response {
         self.submitted
     }
 
+    /// A paste action was triggered on this text input via its context menu this frame.
+    pub fn pasted(&self) -> bool {
+        self.pasted
+    }
+
     /// Marks the value as changed. For custom widgets.
     ///
     /// # Examples
@@ -290,6 +296,8 @@ pub struct Element<'u, 'a, W: Widget> {
     pub(super) tooltip: Option<Range<u32>>,
     /// The shortcut shown after the tooltip.
     pub(super) tooltip_key: Option<Shortcut>,
+    /// Preferred side of the target for the tooltip (`None` defaults to below).
+    pub(super) tooltip_side: Option<crate::Side>,
     /// The accessible name, a range of `strings`.
     label: Option<Range<u32>>,
     /// What assistive technology is told the widget is and holds, where set.
@@ -315,6 +323,7 @@ impl<'u, 'a, W: Widget> Element<'u, 'a, W> {
             disabled: false,
             tooltip: None,
             tooltip_key: None,
+            tooltip_side: None,
             label: None,
             role: None,
             value: None,
@@ -405,6 +414,13 @@ impl<'u, 'a, W: Widget> Element<'u, 'a, W> {
     pub fn tooltip(mut self, text: impl Display) -> Self {
         self.tooltip = Some(self.ui.push_text(text));
         self.tooltip_key = None;
+        self
+    }
+
+    /// Places the tooltip on `side` of the widget (e.g. [`Side::Top`](crate::Side::Top) above
+    /// native child surfaces such as embedded WebViews).
+    pub fn tooltip_side(mut self, side: crate::Side) -> Self {
+        self.tooltip_side = Some(side);
         self
     }
 
@@ -844,7 +860,8 @@ impl<'u, 'a, W: Widget> Element<'u, 'a, W> {
         }
         self.describe(response.id, described, first);
         if let Some(text) = self.tooltip.take() {
-            self.ui.tooltip_range(&response, text, self.tooltip_key);
+            self.ui
+                .tooltip_range(&response, text, self.tooltip_key, self.tooltip_side);
         }
         response
     }

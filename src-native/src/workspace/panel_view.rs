@@ -76,8 +76,15 @@ impl Panel {
                 ui.column()
                     .fill()
                     .rounded(layout.surface)
-                    .bg(colors.canvas)
-                    .border(1, colors.border_subtle)
+                    .bg(colors.stage_bg)
+                    .border(
+                        1,
+                        if colors.glass_active {
+                            colors.stage_border
+                        } else {
+                            colors.border_subtle
+                        },
+                    )
                     .overflow_hidden()
                     .disabled(self.sizing.dragging())
                     .children(|ui| {
@@ -85,8 +92,9 @@ impl Panel {
                             .fill()
                             .p(if pad_surface { layout.small } else { 0.0 })
                             .children(|ui| {
-                                swarm_action = self
-                                    .body(ui, cwd, session, trust, surface_w, covered, swarm);
+                                swarm_action = self.body(
+                                    ui, cwd, session, trust, surface_w, covered, shown, swarm,
+                                );
                             });
                     });
             });
@@ -121,24 +129,36 @@ impl Panel {
         trust: &str,
         surface_w: f32,
         covered: bool,
+        shown: f32,
         swarm: &mut crate::swarm::SwarmState,
     ) -> Option<crate::swarm::SwarmUiAction> {
         let mut preview = None;
         let mut swarm_action = None;
-        let covered = covered || !self.open || self.sizing.dragging() || dialogs::covered(ui);
+        // Keep native child webviews hidden while the panel slides in/out, fades, or resizes,
+        // preventing uninitialized child HWNDs from clipping CPUI's surface with stale pixels.
+        let covered = covered
+            || !self.open
+            || !self.sizing.settled()
+            || shown < 0.999
+            || self.sizing.dragging()
+            || dialogs::covered(ui);
         for tab in &mut self.tabs {
             if self.selected == Some(tab.id) {
                 ui.key(tab.id, |ui| {
                     let (p, a) = tab.ui(ui, cwd, session, trust, surface_w, covered, swarm);
-                    preview = p;
+                    preview = p.map(|path| (tab.kind, path));
                     swarm_action = a;
                 });
             } else {
                 tab.hide();
             }
         }
-        if let Some(path) = preview {
-            self.select_or_open(Kind::Browser).navigate(path);
+        if let Some((kind, path)) = preview {
+            if kind == Kind::Browser {
+                self.select_or_open(Kind::Files).open_file(path);
+            } else {
+                self.select_or_open(Kind::Browser).navigate(path);
+            }
         } else if self.selected.is_none() {
             if let Some(kind) = panel_launcher::new_tab_launcher(ui) {
                 self.select_or_open(kind);

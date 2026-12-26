@@ -7,7 +7,7 @@ use std::sync::Arc;
 use winit::window::Window;
 
 use crate::cache::StrokeCache;
-use crate::draw::canvas::{Canvas, IRect, Scratch, Wall, unblend};
+use crate::draw::canvas::{Canvas, IRect, Scratch, Wall, premul, unblend};
 use crate::draw::frame::Pending;
 use crate::parallel;
 use crate::present::{self, Presenter};
@@ -422,7 +422,8 @@ impl Renderer {
         background: Color,
         fonts: FontSystem,
     ) -> Result<Renderer, Error> {
-        let presenter = Presenter::new(&window).map_err(Error::Surface)?;
+        let mut presenter = Presenter::new(&window).map_err(Error::Surface)?;
+        presenter.set_opaque(background.a >= 1.0);
         let scale = window.scale_factor() as f32;
         Ok(Self::with_target(
             Target::Window(window, presenter),
@@ -563,6 +564,9 @@ impl Renderer {
         self.background = background.argb();
         self.gamma = gamma_for(background);
         self.dark = is_dark(background);
+        if let Target::Window(_, presenter) = &mut self.target {
+            presenter.set_opaque(background.a >= 1.0);
+        }
     }
 
     /// Returns the scale factor: physical pixels per logical pixel, including the zoom.
@@ -675,6 +679,22 @@ impl Renderer {
         if let Target::Window(_, presenter) = &mut self.target {
             presenter.make_idle_purgeable();
         }
+    }
+
+    /// Immediately releases backing buffers and transient raster caches when minimized or occluded.
+    pub fn release_idle_caches(&mut self) {
+        if let Target::Window(_, presenter) = &mut self.target {
+            presenter.release_now();
+        }
+        self.strokes.clear();
+        self.fonts.0.borrow_mut().trim_idle();
+        self.wall_rects.clear();
+        self.wall_rects.shrink_to_fit();
+        self.row.clear();
+        self.row.shrink_to_fit();
+        self.base.clear();
+        self.base.shrink_to_fit();
+        self.stale = true;
     }
 
     /// Returns and resets the count of presentation buffers whose content the system reclaimed
@@ -835,7 +855,11 @@ impl Renderer {
                     let mut canvas = canvas.limited(rect);
                     canvas.threads = threads_for(rect.pixels());
                     let fill = tinted(background);
-                    canvas.rect(rect, background | 0xff00_0000, rect, cover, fill);
+                    if let Some(fill) = fill {
+                        canvas.rect(rect, background | 0xff00_0000, rect, cover, Some(fill));
+                    } else {
+                        canvas.clear_rect(rect, premul(background), rect, cover);
+                    }
                     for &(area, color) in based {
                         canvas.rect(area, color, rect, None, tinted(color));
                     }
@@ -879,9 +903,9 @@ impl Renderer {
                     canvas.wall_layered(wall, k, wall_rects, row);
                 }
             } else if based.is_empty() {
-                canvas.fill_except(background, cover);
+                canvas.clear_except(premul(background), cover);
             } else {
-                canvas.fill_layered(background, based);
+                canvas.clear_layered(premul(background), based);
             }
             let mut frame = Frame {
                 pending: (canvas.threads > 1).then_some(pending),

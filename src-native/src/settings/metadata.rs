@@ -51,8 +51,8 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                 section: Section::Models,
                 label: "模型与账号",
                 icon: icons::LAYERS,
-                subtitle: "连接厂商账号和 API Key，管理自定义服务商与模型",
-                keywords: "provider|api|key|模型|上下文|endpoint|baseurl",
+                subtitle: "连接服务商后，可在聊天输入框中选择模型。",
+                keywords: "provider|api|key|模型|上下文|endpoint|baseurl|服务商|账号|订阅|自定义|密钥|oauth|推理",
             },
             Item {
                 section: Section::Usage,
@@ -106,7 +106,7 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                 label: "运行时与系统",
                 icon: icons::MONITOR,
                 subtitle: "内置 Pi SDK、网络代理、执行容错与配置数据目录",
-                keywords: "pi|路径|运行时|代理|proxy|http|配置目录|数据|压缩|上下文|重试|图片|桌面控制|computer use|ocu|录屏|辅助功能|光标",
+                keywords: "pi|路径|运行时|代理|proxy|http|socks5|网络|连接测试|跟随系统|自定义代理|配置目录|数据|压缩|上下文|重试|图片|桌面控制|computer use|ocu|录屏|辅助功能|光标",
             },
             Item {
                 section: Section::About,

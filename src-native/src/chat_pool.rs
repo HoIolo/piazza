@@ -138,6 +138,10 @@ impl BackgroundPool {
         false
     }
 
+    pub fn has_entries(&self) -> bool {
+        !self.entries.is_empty()
+    }
+
     #[cfg(test)]
     pub fn len(&self) -> usize {
         self.entries.len()

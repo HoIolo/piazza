@@ -59,17 +59,35 @@ impl Order {
         config::write_json(&path, &data)
     }
 
+    /// Assign a rank once. A rescan is sorted by activity and must not
+    /// implicitly reorder folders when a session receives another message.
+    pub(crate) fn remember_projects(&mut self, groups: &[ProjectGroup]) -> bool {
+        let start = self.projects.len();
+        let mut next = self
+            .projects
+            .values()
+            .max()
+            .map_or(0, |n| n.saturating_add(1));
+        for group in groups {
+            if !self.projects.contains_key(&group.cwd) {
+                self.projects.insert(group.cwd.clone(), next);
+                next = next.saturating_add(1);
+            }
+        }
+        start != self.projects.len()
+    }
+
     pub(crate) fn projects(&self, groups: &[ProjectGroup], hidden: &HashSet<String>) -> Vec<usize> {
         let mut indices: Vec<_> = (0..groups.len())
             .filter(|&i| !hidden.contains(&groups[i].cwd))
             .collect();
         if !self.projects.is_empty() || !self.pinned_projects.is_empty() {
-            // New entries have no rank and stay in scan order before the saved ones.
+            // Unranked folders follow manually ordered ones.
             indices.sort_by_cached_key(|&i| {
                 let cwd = &groups[i].cwd;
                 (
                     !self.pinned_projects.contains(cwd),
-                    self.projects.get(cwd).copied(),
+                    self.projects.get(cwd).copied().unwrap_or(usize::MAX),
                 )
             });
         }

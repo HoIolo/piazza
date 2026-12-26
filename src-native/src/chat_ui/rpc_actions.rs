@@ -16,6 +16,7 @@ pub fn apply_stream_event(chat: &mut Chat, event: Event) -> Option<Event> {
                 chat.ui.live_segments.clear(),
             );
             chat.ui.live_thinking_active = false;
+            chat.ui.live_speed.begin_round();
         }
         Event::AssistantEnd(mut msg) => {
             if msg.stop_reason.as_deref() == Some("aborted")
@@ -40,6 +41,13 @@ pub fn apply_stream_event(chat: &mut Chat, event: Event) -> Option<Event> {
                 chat.context_usage = Some((tokens, window));
             }
             chat.ui.live_thinking_active = false;
+            let timing = chat
+                .ui
+                .live_speed
+                .finish_round(msg.usage.map(|u| u.output));
+            if let Some(ts) = msg.timestamp {
+                super::token_metrics::record_timing(&mut chat.ui.round_timings, ts, timing);
+            }
             chat.ui.live_rounds.push(msg);
         }
         Event::UserEnd(msg) => crate::chat_ui::live_steer::apply_user_end(chat, msg),
@@ -60,12 +68,28 @@ pub fn apply_stream_event(chat: &mut Chat, event: Event) -> Option<Event> {
         Event::CompactionEnd(err) => {
             chat.ui.compacting = false;
             if let Some(error) = err {
-                chat.error = Some(error);
+                // The worker reloads history after settling. Anchor the diagnostic
+                // to the same assistant turn through that reload.
+                if let Some(ts) = chat
+                    .ui
+                    .live_rounds
+                    .last()
+                    .filter(|m| m.role == "assistant" && m.stop_reason.as_deref() == Some("length"))
+                    .and_then(|m| m.timestamp)
+                {
+                    chat.ui.compaction_errors.insert(ts, error);
+                } else {
+                    chat.error = Some(error);
+                }
             } else {
                 chat.context_usage = None;
             }
         }
         Event::Text(delta) => {
+            if !delta.is_empty() {
+                chat.ui.live_thinking_active = false;
+                chat.ui.live_speed.on_delta(&delta);
+            }
             chat.tool = None;
             chat.stream.push_str(&delta);
             chat.ui.push_live_text(&delta);
@@ -73,6 +97,7 @@ pub fn apply_stream_event(chat: &mut Chat, event: Event) -> Option<Event> {
         Event::ThinkingStart => chat.ui.live_thinking_active = true,
         Event::Thinking(delta) => {
             chat.ui.live_thinking_active = true;
+            chat.ui.live_speed.on_delta(&delta);
             chat.thinking_stream.push_str(&delta);
         }
         Event::ThinkingEnd => chat.ui.live_thinking_active = false,
@@ -106,7 +131,7 @@ pub fn apply_stream_event(chat: &mut Chat, event: Event) -> Option<Event> {
 }
 
 pub fn edit_and_resend(chat: &mut Chat, user_index: usize, raw_text: &str, next_prompt: String) {
-    if !chat.connected || chat.loading_history || chat.busy() {
+    if (!chat.connected && !chat.sleeping) || chat.loading_history || chat.busy() {
         return;
     }
     if chat.send_command(json!({
@@ -120,7 +145,7 @@ pub fn edit_and_resend(chat: &mut Chat, user_index: usize, raw_text: &str, next_
 }
 
 pub fn fork_from_turn(chat: &mut Chat, user_index: usize) {
-    if !chat.connected || chat.loading_history || chat.busy() || chat.is_ephemeral() {
+    if (!chat.connected && !chat.sleeping) || chat.loading_history || chat.busy() || chat.is_ephemeral() {
         return;
     }
     if chat.send_command(crate::protocol::command("get_branch_fork_messages")) {

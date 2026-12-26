@@ -21,7 +21,7 @@ pub fn theme_with_scale(dark: bool, font_size: f32) -> Theme {
         / 1000.0;
     Theme {
         dark_mode: Some(dark),
-        background: tokens.sidebar,
+        background: tokens.window_bg,
         foreground: tokens.primary,
         surface: tokens.surface,
         muted: tokens.sidebar.mix(selected.alpha(1.0), selected.a),

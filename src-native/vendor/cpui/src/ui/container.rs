@@ -43,6 +43,7 @@ pub struct Container<'u, 'a> {
     hover: Look,
     active: Look,
     focus: Look,
+    occludes_native: bool,
     placed: bool,
 }
 
@@ -78,6 +79,7 @@ impl<'u, 'a> Container<'u, 'a> {
             hover: Look::default(),
             active: Look::default(),
             focus: Look::default(),
+            occludes_native: false,
             placed: false,
         }
     }
@@ -562,6 +564,13 @@ impl<'u, 'a> Container<'u, 'a> {
         self
     }
 
+    /// Marks an overlay so [`Ui::popup_overlaps`] reports its laid-out bounds, allowing embedded
+    /// native child views (e.g. WebViews) to hide instead of painting over it.
+    pub fn occludes_native(mut self) -> Self {
+        self.occludes_native = true;
+        self
+    }
+
     /// The container takes the pointer if `respond` or it has an interaction look.
     fn place<R>(&mut self, f: impl FnOnce(&mut Ui<'a>) -> R, respond: bool) -> (R, Response) {
         self.placed = true;
@@ -634,11 +643,17 @@ impl<'u, 'a> Container<'u, 'a> {
                 )
             }
             Mode::Overlay(place) => {
-                let (result, id, _) = ui.float_layer(place, self.style, true, f);
+                let (result, id, node) = ui.float_layer(place, self.style, true, f);
+                if self.occludes_native {
+                    ui.ctx.panel_nodes.push(node);
+                }
                 (result, ui.respond(id))
             }
             Mode::PassiveOverlay(place) => {
-                let (result, id, _) = ui.float_layer(place, self.style, false, f);
+                let (result, id, node) = ui.float_layer(place, self.style, false, f);
+                if self.occludes_native {
+                    ui.ctx.panel_nodes.push(node);
+                }
                 (result, ui.respond(id))
             }
         };

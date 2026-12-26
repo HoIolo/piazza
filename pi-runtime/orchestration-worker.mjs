@@ -7,6 +7,7 @@ import { receiveTaskRequest } from './orchestration-inbox.mjs'
 import { collectPatch, openTaskWorkspace } from './orchestration-workspace.mjs'
 import { checkChanges } from './orchestration-verify.mjs'
 import { runLocalTest } from './orchestration-local-test.mjs'
+import { configurePiHttp } from './system-proxy.mjs'
 
 const writeReport = process.stdout.write.bind(process.stdout)
 process.stdout.write = process.stderr.write.bind(process.stderr)
@@ -108,9 +109,7 @@ async function execute(request, inbox) {
     SessionManager,
     SettingsManager,
   } = await import(new URL('./bundle/index.js', sdk))
-  const { applyHttpProxySettings, configureHttpDispatcher } = await import(
-    new URL('./core/http-dispatcher.js', sdk)
-  )
+  const httpDispatcher = await import(new URL('./core/http-dispatcher.js', sdk))
   const source = process.cwd()
   const agentDir = getAgentDir()
   const copy = request.access === 'workspaceCopy'
@@ -124,8 +123,7 @@ async function execute(request, inbox) {
     { ...globalSettings, packages: [], extensions: [] },
     { projectTrusted: false },
   )
-  applyHttpProxySettings(globalSettings.httpProxy)
-  configureHttpDispatcher(settingsManager.getHttpIdleTimeoutMs())
+  configurePiHttp(settingsManager, httpDispatcher, agentDir)
   const services = await createAgentSessionServices({
     cwd,
     agentDir,

@@ -1,4 +1,4 @@
-use cpui::{CursorIcon, IconName, Rect, Sizing, Ui};
+use cpui::{CursorIcon, IconName, Ui};
 
 use super::{
     chrome,
@@ -56,33 +56,21 @@ pub fn render(ui: &mut Ui<'_>, cwd: &str, width: f32) -> Option<String> {
         .gap(22.0)
         .children(|ui| {
             // Clean centered header harmonized with Piazza Developer Chat
-            ui.column().w_fill().items_center().gap(10.0).children(|ui| {
-                ui.row().rounded(28.0).shadow_sm().children(|ui| {
-                    portraits::circle(ui, AgentRole::Commander, 54.0);
-                });
-                ui.row()
-                    .justify_center()
-                    .items_center()
-                    .gap(6.0)
-                    .children(|ui| {
-                        ui.title("要在").font_normal();
-                        ui.column().gap(1.0).children(|ui| {
-                            ui.title(&project).font_normal().truncate();
-                            ui.canvas(Sizing::FILL, 1.5).paint(|p| {
-                                p.rect(
-                                    Rect::new(0.0, 0.0, p.size().0, 1.2),
-                                    colors.primary,
-                                );
-                            });
-                        });
-                        ui.title("并行完成什么？").font_normal();
+            ui.column()
+                .w_fill()
+                .items_center()
+                .gap(10.0)
+                .children(|ui| {
+                    ui.row().rounded(28.0).shadow_sm().children(|ui| {
+                        portraits::circle(ui, AgentRole::Commander, 54.0);
                     });
-                ui.text("可一次交代多件事，后台隔离并行执行，只在需要你拍板或交付时提醒")
-                    .text_size(13.0)
-                    .text_color(colors.secondary)
-                    .text_align(cpui::Align::Center)
-                    .w_fill();
-            });
+                    crate::welcome::project_heading(ui, deck_w, Some(&project), true);
+                    ui.text("可一次交代多件事，后台隔离并行执行，只在需要你拍板或交付时提醒")
+                        .text_size(13.0)
+                        .text_color(colors.secondary)
+                        .text_align(cpui::Align::Center)
+                        .w_fill();
+                });
 
             // Clean 2x2 starter grid (minimal icon + title + 1-line summary)
             let gap = layout.medium;
@@ -114,16 +102,10 @@ pub fn render(ui: &mut Ui<'_>, cwd: &str, width: f32) -> Option<String> {
                                 .bg(card_bg)
                                 .border(1, colors.border)
                                 .shadow_sm()
-                                .hover(|s| {
-                                    s.bg(colors.hover)
-                                        .border(1, colors.border_strong)
-                                })
+                                .hover(|s| s.bg(colors.hover).border(1, colors.border_strong))
                                 .children_with_response(|ui| {
                                     ui.row().w_fill().items_center().gap(8.0).children(|ui| {
-                                        ui.icon(item.icon)
-                                            .size(17)
-                                            .text_color(icon_col)
-                                            .passive();
+                                        ui.icon(item.icon).size(17).text_color(icon_col).passive();
                                         ui.text(item.title)
                                             .text_size(13.5)
                                             .font_medium()

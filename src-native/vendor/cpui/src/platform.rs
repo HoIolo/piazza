@@ -152,6 +152,23 @@ pub(crate) fn watch_appearance(changed: impl Fn() + Send + 'static) {
     windows::appearance::watch(changed);
 }
 
+/// Applies the system translucent backdrop material to `window` and returns whether it is active.
+#[cfg_attr(not(any(windows, target_os = "macos")), allow(unused_variables))]
+pub(crate) fn apply_backdrop(window: &Window, backdrop: crate::Backdrop) -> bool {
+    #[cfg(windows)]
+    {
+        windows::apply_backdrop(window, backdrop)
+    }
+    #[cfg(target_os = "macos")]
+    {
+        apple::apply_backdrop(window, backdrop)
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
+    {
+        false
+    }
+}
+
 /// Calls `request` when the user quits the application rather than closing a window: the Quit
 /// menu item, Command + Q or the Dock (macOS). Elsewhere quitting closes the windows.
 #[cfg_attr(not(target_os = "macos"), allow(unused_variables))]

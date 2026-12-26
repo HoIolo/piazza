@@ -164,7 +164,36 @@ fn div255(x: u32) -> u32 {
     (x + 128 + ((x + 128) >> 8)) >> 8
 }
 
-/// Blends the non-premultiplied `src` over `dst` with coverage `cov` (0–255); opaque result.
+/// Converts a non-premultiplied `0xAARRGGBB` color to premultiplied `0xAARRGGBB`.
+#[inline(always)]
+pub(crate) fn premul(argb: u32) -> u32 {
+    let a = argb >> 24;
+    if a == 255 {
+        return argb;
+    }
+    if a == 0 {
+        return 0;
+    }
+    let rb = (argb & 0x00ff_00ff) * a + 0x0080_0080;
+    let rb = ((rb + ((rb >> 8) & 0x00ff_00ff)) >> 8) & 0x00ff_00ff;
+    let g = div255(((argb >> 8) & 0xff) * a);
+    (a << 24) | rb | (g << 8)
+}
+
+/// Composites non-premultiplied `src` (`0xAARRGGBB`) over premultiplied `dst` (`0xAARRGGBB`).
+#[inline(always)]
+pub(crate) fn mix_premul_color(dst: u32, src: u32) -> u32 {
+    let sa = src >> 24;
+    if sa == 0 {
+        return dst;
+    }
+    if sa >= 255 {
+        return src | 0xff00_0000;
+    }
+    mix(dst, src, sa)
+}
+
+/// Blends the non-premultiplied `src` over premultiplied `dst` with coverage `cov` (0–255).
 #[inline(always)]
 fn blend(dst: u32, src: u32, cov: u32) -> u32 {
     let a = (src >> 24) & 0xff;
@@ -181,7 +210,9 @@ fn blend(dst: u32, src: u32, cov: u32) -> u32 {
     mix(dst, src, sa)
 }
 
-/// Blends the color of `src` over `dst` with alpha `sa` (0–255), ignoring its own alpha.
+/// Blends the non-premultiplied color of `src` over premultiplied `dst` with alpha `sa` (0–255),
+/// ignoring `src`'s own alpha. Returns a premultiplied `0xAARRGGBB` pixel (identical to opaque
+/// blending whenever `dst >> 24 == 0xff`).
 ///
 /// Red and blue share one multiplication in 16-bit lanes. A lane peaks at 65025 and cannot
 /// overflow with the carry, so results equal per-channel [`div255`].
@@ -191,7 +222,8 @@ fn mix(dst: u32, src: u32, sa: u32) -> u32 {
     let rb = (src & 0x00ff_00ff) * sa + (dst & 0x00ff_00ff) * da + 0x0080_0080;
     let rb = ((rb + ((rb >> 8) & 0x00ff_00ff)) >> 8) & 0x00ff_00ff;
     let g = div255(((src >> 8) & 0xff) * sa + ((dst >> 8) & 0xff) * da);
-    0xff00_0000 | rb | (g << 8)
+    let a = sa + div255((dst >> 24) * da);
+    (a << 24) | rb | (g << 8)
 }
 
 /// Moves the opaque `d` toward `s` by weight `a` (1/256 units, 0–256).
@@ -199,11 +231,22 @@ fn mix(dst: u32, src: u32, sa: u32) -> u32 {
 /// Red and blue share one multiplication in 16-bit lanes that peak at 65280, so results equal
 /// per-channel arithmetic.
 #[inline(always)]
+#[cfg(test)]
 fn lerp(d: u32, s: u32, a: u32) -> u32 {
     let da = 256 - a;
     let rb = ((d & 0x00ff_00ff) * da + (s & 0x00ff_00ff) * a) >> 8;
     let g = ((d & 0x0000_ff00) * da + (s & 0x0000_ff00) * a) >> 8;
     0xff00_0000 | (rb & 0x00ff_00ff) | (g & 0x0000_ff00)
+}
+
+/// Moves premultiplied `d` toward premultiplied `s` by weight `a` (1/256 units, 0–256),
+/// interpolating all four channels. Matches [`lerp`] bit-for-bit when both inputs are opaque.
+#[inline(always)]
+fn lerp_premul(d: u32, s: u32, a: u32) -> u32 {
+    let da = 256 - a;
+    let rb = ((d & 0x00ff_00ff) * da + (s & 0x00ff_00ff) * a) >> 8;
+    let ag = (((d >> 8) & 0x00ff_00ff) * da + ((s >> 8) & 0x00ff_00ff) * a) >> 8;
+    (rb & 0x00ff_00ff) | ((ag & 0x00ff_00ff) << 8)
 }
 
 /// Recovers a premultiplied pixel from the same content drawn on black and on white.
@@ -572,17 +615,28 @@ impl<'b> StrokeRaster<'b> {
 impl Canvas<'_> {
     /// Fills the canvas, forcing opacity.
     pub(crate) fn fill(&mut self, color: u32) {
+        self.clear(color | 0xff00_0000);
+    }
+
+    /// Fills the canvas with the premultiplied `0xAARRGGBB` pixel verbatim.
+    pub(crate) fn clear(&mut self, color: u32) {
         let n = (self.stride * self.height).min(self.px.len());
-        let (color, stride, threads) = (color | 0xff00_0000, self.stride, self.threads);
+        let (stride, threads) = (self.stride, self.threads);
         parallel::bands(&mut self.px[..n], stride, threads, n, |_, band| {
             band.fill(color);
         });
     }
 
     /// Like [`Self::fill`], skipping `covered`.
+    #[cfg(test)]
     pub(crate) fn fill_except(&mut self, color: u32, covered: Option<Covered>) {
+        self.clear_except(color | 0xff00_0000, covered);
+    }
+
+    /// Like [`Self::clear`], skipping `covered`.
+    pub(crate) fn clear_except(&mut self, color: u32, covered: Option<Covered>) {
         let Some(covered) = covered else {
-            return self.fill(color);
+            return self.clear(color);
         };
         let all = IRect {
             x0: 0,
@@ -592,9 +646,39 @@ impl Canvas<'_> {
         };
         for y in 0..self.height as i32 {
             for (a, b) in uncovered(all, Some(covered), y) {
-                self.span(y, a, b).fill(color | 0xff00_0000);
+                self.span(y, a, b).fill(color);
             }
         }
+    }
+
+    /// Overwrites `area` (clipped to `clip`, skipping `covered`) with premultiplied `color`.
+    /// Unlike [`Self::rect`], this replaces pixels rather than blending, even when `color` is
+    /// translucent, so partial-damage clears do not accumulate alpha.
+    pub(crate) fn clear_rect(
+        &mut self,
+        area: IRect,
+        color: u32,
+        clip: IRect,
+        covered: Option<Covered>,
+    ) {
+        let Some(v) = self.visible(area, clip) else {
+            return;
+        };
+        let (stride, threads) = (self.stride, self.threads);
+        parallel::bands(
+            self.lines(v.y0, v.y1),
+            stride,
+            threads,
+            v.pixels(),
+            |first, band| {
+                for (i, line) in band.chunks_mut(stride).enumerate() {
+                    let y = v.y0 + (first + i) as i32;
+                    for (a, b) in uncovered(v, covered, y) {
+                        line[a as usize..b as usize].fill(color);
+                    }
+                }
+            },
+        );
     }
 
     /// Fills `background`, then `rects` in order, forcing opacity.
@@ -602,6 +686,11 @@ impl Canvas<'_> {
     /// Writes in address order: rows between rectangle edges are identical, so one is built and
     /// copied.
     pub(crate) fn fill_layered(&mut self, background: u32, rects: &[(IRect, u32)]) {
+        self.clear_layered(background | 0xff00_0000, rects);
+    }
+
+    /// Clears with premultiplied `background`, then fills opaque `rects` in order.
+    pub(crate) fn clear_layered(&mut self, background: u32, rects: &[(IRect, u32)]) {
         let (stride, threads, w) = (self.stride, self.threads, self.width as i32);
         if stride == 0 {
             return;
@@ -618,7 +707,7 @@ impl Canvas<'_> {
                 let from = (y as usize - first) * stride;
                 let to = ((end as usize - first) * stride).min(band.len());
                 let (head, rest) = band[from..to].split_at_mut(stride.min(to - from));
-                head.fill(background | 0xff00_0000);
+                head.fill(background);
                 for &(r, color) in rects {
                     let last = (w as usize).min(head.len());
                     let (a, b) = (r.x0.clamp(0, w) as usize, r.x1.clamp(0, w) as usize);
@@ -632,6 +721,36 @@ impl Canvas<'_> {
                 y = end;
             }
         });
+    }
+
+    /// Moves existing premultiplied pixels inside `area` toward premultiplied `target` by
+    /// `weight` (0..=256). Leaves pixels already equal to `target` bit-for-bit unchanged.
+    pub(crate) fn fade_to(&mut self, area: IRect, target: u32, weight: u32, clip: IRect) {
+        if weight == 0 {
+            return;
+        }
+        let Some(v) = self.visible(area, clip) else {
+            return;
+        };
+        let (stride, threads) = (self.stride, self.threads);
+        let full = weight >= 256;
+        let work = v.pixels() * if full { 1 } else { BLEND_COST };
+        parallel::bands(
+            self.lines(v.y0, v.y1),
+            stride,
+            threads,
+            work,
+            |_, band| {
+                for line in band.chunks_mut(stride) {
+                    let row = &mut line[v.x0 as usize..v.x1 as usize];
+                    if full {
+                        row.fill(target);
+                    } else {
+                        wide::lerp_to_premul(row, target, weight);
+                    }
+                }
+            },
+        );
     }
 
     /// Draws a rectangle, blending unless opaque, and skips `covered`. With `tint` it writes the
@@ -938,6 +1057,11 @@ impl Canvas<'_> {
                     )
                 };
                 let dst = *p;
+                if dst >> 24 < 0xff {
+                    let avg = (ar + ag + ab + 1) / 3;
+                    *p = mix(dst, color, avg);
+                    continue;
+                }
                 let dr = u32::from(lut.to_lin[((dst >> 16) & 0xff) as usize]);
                 let dg = u32::from(lut.to_lin[((dst >> 8) & 0xff) as usize]);
                 let db = u32::from(lut.to_lin[(dst & 0xff) as usize]);

@@ -40,7 +40,8 @@ impl BootSplash {
     }
 
     pub fn render_app(&mut self, ui: &mut Ui<'_>, projects: &Projects, chat: &Chat, cwd: &str) {
-        let ready = !projects.groups.is_empty() || chat.connected || chat.error.is_some();
+        let ready =
+            !projects.groups.is_empty() || chat.connected || chat.sleeping || chat.error.is_some();
         self.render(ui, projects.loading(), projects.settled_empty(), chat.connecting(), ready, cwd);
     }
 

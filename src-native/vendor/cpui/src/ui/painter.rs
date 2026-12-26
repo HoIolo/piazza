@@ -210,6 +210,16 @@ impl<'p> Painter<'p> {
         });
     }
 
+    /// Dissolves drawn content inside `rect` toward `surface` (composited over the window
+    /// background) by `strength` (0–1), leaving empty surface pixels bit-for-bit unchanged.
+    pub fn fade_rect(&mut self, rect: Rect, surface: Color, strength: f32) {
+        self.cmds.push(Cmd::FadeRect {
+            rect,
+            surface,
+            strength,
+        });
+    }
+
     /// Draws a line `width` wide with round ends.
     ///
     /// # Examples

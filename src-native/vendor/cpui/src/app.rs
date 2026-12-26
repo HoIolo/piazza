@@ -70,6 +70,15 @@ pub trait App: 'static {
         let _ = window;
         true
     }
+
+    /// Called from the event loop while waiting (including when minimized or occluded) so the app
+    /// can run low-frequency idle maintenance such as trimming caches or sleeping idle workers.
+    /// Return the next `Duration` after which `idle_tick` should run again, or `None` to stay
+    /// asleep until the next UI/window event.
+    fn idle_tick(&mut self, minimized: bool, focused: bool) -> Option<std::time::Duration> {
+        let _ = (minimized, focused);
+        None
+    }
 }
 
 /// Requests redraws from any thread, such as when background work finishes. See [`Ui::waker`].
@@ -152,6 +161,18 @@ pub enum Appearance {
     Dark,
 }
 
+/// System translucent window backdrop material (Windows 11 DWM / macOS vibrancy).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Backdrop {
+    /// Solid opaque window.
+    #[default]
+    None,
+    /// Soft wallpaper-sampled translucency (Windows 11 Mica Alt / macOS UnderWindowBackground).
+    Mica,
+    /// Frosted behind-window blur (Windows 11 Acrylic / macOS Sidebar vibrancy).
+    Acrylic,
+}
+
 /// Window options. Fields may be added: use the methods or `..Options::default()`.
 ///
 /// # Examples
@@ -190,6 +211,8 @@ pub struct Options {
     pub icon: Option<Bitmap>,
     /// Appearance.
     pub appearance: Appearance,
+    /// System window backdrop material.
+    pub backdrop: Backdrop,
     /// Light and dark themes.
     pub themes: (Theme, Theme),
     /// The fonts and their weights; what is left empty uses the platform's.
@@ -215,6 +238,7 @@ impl Default for Options {
             fullscreen: false,
             icon: None,
             appearance: Appearance::System,
+            backdrop: Backdrop::None,
             themes: (Theme::light(), Theme::dark()),
             fonts: FontSet::default(),
             keymap: Keymap::new(),
@@ -383,6 +407,13 @@ impl Options {
     #[must_use]
     pub fn appearance(mut self, appearance: Appearance) -> Options {
         self.appearance = appearance;
+        self
+    }
+
+    /// Sets the system translucent backdrop material.
+    #[must_use]
+    pub fn backdrop(mut self, backdrop: Backdrop) -> Options {
+        self.backdrop = backdrop;
         self
     }
 

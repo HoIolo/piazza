@@ -47,11 +47,15 @@ fn capture(name: &str, dark: bool, scale: f32) {
         ("dialog", Some("新建记忆")),
         ("", Some("取消")),
         ("providers", None),
-        ("provider", Some("编辑 Provider")),
+        ("add-provider", Some("添加自定义服务商")),
+        ("", Some("关闭抽屉")),
+        ("provider", Some("编辑服务商")),
         ("", Some("显示密码")),
         ("", Some("隐藏密码")),
-        ("", Some("取消")),
+        ("", Some("关闭抽屉")),
         ("model", Some("编辑模型")),
+        ("thinking", Some("自定义思考档位")),
+        ("", Some("自定义思考档位")),
         ("", Some("保存")),
     ]
     .into_iter()
@@ -78,7 +82,7 @@ fn capture(name: &str, dark: bool, scale: f32) {
     assert!(app.0.settings.take_runtime_change(true));
 }
 
-fn button_center(ctx: &mut Context, label: &str) -> (f32, f32) {
+pub(super) fn button_center(ctx: &mut Context, label: &str) -> (f32, f32) {
     let tree = ctx.accessibility();
     let (_, node) = tree
         .nodes

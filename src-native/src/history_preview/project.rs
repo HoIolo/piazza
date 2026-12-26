@@ -64,7 +64,16 @@ pub(super) fn message(raw: &Value, id: &str) -> Option<Message> {
         tool_name: raw["toolName"].as_str().map(str::to_owned),
         timestamp: raw["timestamp"].as_u64(),
         is_error: raw["isError"] == true,
-        error_message: raw["errorMessage"].as_str().map(|s| short(s, 2000)),
+        error_message: raw["errorMessage"]
+            .as_str()
+            .or_else(|| {
+                if raw["stopReason"] == "length" {
+                    raw["rawStopReason"].as_str()
+                } else {
+                    None
+                }
+            })
+            .map(|s| short(s, 2000)),
         stop_reason: raw["stopReason"].as_str().map(str::to_owned),
         details: raw
             .get("details")

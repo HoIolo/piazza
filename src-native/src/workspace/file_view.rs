@@ -9,7 +9,7 @@ use super::{
     file_icons::{entry_visual_expanded, format_size, reveal_label},
     file_menu::{self, FileAction},
 };
-use crate::{external, files::WorkspaceEntry, markdown_syntax, skin};
+use crate::{external, files::WorkspaceEntry, skin};
 
 const INDENT_STEP: f32 = 16.0;
 
@@ -34,11 +34,7 @@ enum TreeRow<'a> {
     },
 }
 
-pub fn header_bar(
-    ui: &mut Ui<'_>,
-    cwd: &str,
-    preview_path: Option<&str>,
-) -> Option<HeaderEvent> {
+pub fn header_bar(ui: &mut Ui<'_>, cwd: &str, preview_path: Option<&str>) -> Option<HeaderEvent> {
     let (layout, colors) = (skin::layout(), skin::palette(ui.theme().is_dark()));
     let mut event = None;
     let root_label = super::basename_or(cwd, "项目根目录");
@@ -165,13 +161,9 @@ pub fn tree_rows(
             "没有匹配的文件或目录"
         };
         let colors = skin::palette(ui.theme().is_dark());
-        let (_, empty_area) = ui
-            .column()
-            .fill()
-            .center()
-            .children_with_response(|ui| {
-                ui.text(msg).text_size(13.0).text_color(colors.tertiary);
-            });
+        let (_, empty_area) = ui.column().fill().center().children_with_response(|ui| {
+            ui.text(msg).text_size(13.0).text_color(colors.tertiary);
+        });
         return file_menu::area_context_menu(ui, &empty_area, "", !expanded.is_empty());
     }
 
@@ -258,7 +250,15 @@ fn flatten_tree<'a>(
                 && let Some(sub) = children.get(&entry.path)
             {
                 let sub_query = if name_matches { "" } else { query };
-                flatten_tree(sub, children, expanded, loading, sub_query, depth + 1, &mut sub_rows);
+                flatten_tree(
+                    sub,
+                    children,
+                    expanded,
+                    loading,
+                    sub_query,
+                    depth + 1,
+                    &mut sub_rows,
+                );
             }
             if name_matches || !sub_rows.is_empty() {
                 out.push(TreeRow::Entry {
@@ -281,13 +281,15 @@ fn indent_guides(ui: &mut Ui<'_>, depth: usize) {
     }
     let guide_color = skin::palette(ui.theme().is_dark()).border_subtle;
     let w = depth as f32 * INDENT_STEP;
-    ui.canvas(w, skin::layout().nav_row).passive().paint(move |p| {
-        let (_, h) = p.size();
-        for level in 0..depth {
-            let x = level as f32 * INDENT_STEP + 7.5;
-            p.rect(Rect::new(x, 0.0, 1.0, h), guide_color);
-        }
-    });
+    ui.canvas(w, skin::layout().nav_row)
+        .passive()
+        .paint(move |p| {
+            let (_, h) = p.size();
+            for level in 0..depth {
+                let x = level as f32 * INDENT_STEP + 7.5;
+                p.rect(Rect::new(x, 0.0, 1.0, h), guide_color);
+            }
+        });
 }
 
 fn entry_row(
@@ -414,59 +416,82 @@ pub fn text_preview(
     cwd: &str,
     path: &str,
     text: &str,
+    wrap: &mut bool,
     error: &mut Option<String>,
 ) -> Option<String> {
     let layout = skin::layout();
-    let colors = skin::palette(ui.theme().is_dark());
     let mut open_browser = None;
     let abs = Path::new(cwd).join(path);
-    ui.row().w_fill().gap(layout.tiny).children(|ui| {
-        if ui
-            .button("复制内容")
-            .icon(IconName::Copy)
-            .small()
-            .ghost()
-            .clicked()
-        {
-            ui.copy_text(text);
-        }
-        if is_html(path)
-            && ui
-                .button("浏览器预览")
-                .icon(IconName::Globe)
+    ui.row()
+        .w_fill()
+        .items_center()
+        .gap(layout.tiny)
+        .children(|ui| {
+            if is_html(path)
+                && ui
+                    .button("预览")
+                    .icon(IconName::Globe)
+                    .small()
+                    .ghost()
+                    .tooltip("浏览器预览")
+                    .clicked()
+            {
+                open_browser = Some(path.to_owned());
+            }
+            if ui
+                .button("换行")
+                .small()
+                .when(!*wrap, |b| b.ghost())
+                .when(*wrap, |b| b.outline())
+                .tooltip(if *wrap {
+                    "关闭自动换行"
+                } else {
+                    "开启自动换行"
+                })
+                .clicked()
+            {
+                *wrap = !*wrap;
+            }
+            ui.spacer();
+            if ui
+                .button("复制内容")
+                .icon(IconName::Copy)
+                .icon_only()
                 .small()
                 .ghost()
+                .tooltip("复制内容")
                 .clicked()
-        {
-            open_browser = Some(abs.to_string_lossy().into_owned());
-        }
-        if ui
-            .button(reveal_label())
-            .icon(IconName::FolderOpen)
-            .small()
-            .ghost()
-            .clicked()
-            && let Err(err) = external::reveal_in_file_manager(&abs.to_string_lossy())
-        {
-            *error = Some(err);
-        }
-        if ui
-            .button("系统打开")
-            .icon(IconName::ExternalLink)
-            .small()
-            .ghost()
-            .clicked()
-            && let Err(err) = open::that(&abs)
-        {
-            *error = Some(err.to_string());
-        }
+            {
+                ui.copy_text(text);
+            }
+            if ui
+                .button(reveal_label())
+                .icon(IconName::FolderOpen)
+                .icon_only()
+                .small()
+                .ghost()
+                .tooltip(reveal_label())
+                .clicked()
+                && let Err(err) = external::reveal_in_file_manager(&abs.to_string_lossy())
+            {
+                *error = Some(err);
+            }
+            if ui
+                .button("系统打开")
+                .icon(IconName::ExternalLink)
+                .icon_only()
+                .small()
+                .ghost()
+                .tooltip("系统打开")
+                .clicked()
+                && let Err(err) = open::that(&abs)
+            {
+                *error = Some(err.to_string());
+            }
+        });
+    ui.key((path, *wrap), |ui| {
+        super::source_view::render(ui, text, is_html(path), *wrap)
     });
-    ui.scroll()
-        .fill()
-        .p(layout.small)
-        .rounded(layout.item_radius)
-        .bg(colors.code)
-        .children(|ui| markdown_syntax::render_code(ui, text, false, None));
     open_browser
 }
 

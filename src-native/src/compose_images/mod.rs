@@ -95,10 +95,11 @@ impl Images {
         ui: &Ui<'_>,
         busy: bool,
         focused: bool,
+        pasted: bool,
         draft: &mut String,
         before: String,
     ) {
-        let paste = ui.input().shortcuts.contains(&Shortcut::command('v'));
+        let paste = pasted || ui.input().shortcuts.contains(&Shortcut::command('v'));
         if !focused || !paste || !self.can_add(busy) {
             return;
         }

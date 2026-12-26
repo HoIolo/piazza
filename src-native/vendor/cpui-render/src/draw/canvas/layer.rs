@@ -2,7 +2,7 @@
 
 use std::ops::Range;
 
-use super::{Canvas, IRect, lerp, wide};
+use super::{Canvas, IRect, lerp_premul, wide};
 
 impl Canvas<'_> {
     /// Copies the pixels of `area` within the writable region into `out`, row by row, reusing its
@@ -30,16 +30,16 @@ impl Canvas<'_> {
         }
     }
 
-    /// Like [`Self::paste`], moving each pixel toward `tint` (non-premultiplied `0xAARRGGBB`) by
-    /// its alpha, in the same pass.
+    /// Like [`Self::paste`], blending `tint` (non-premultiplied `0xAARRGGBB`) over each pixel, in
+    /// the same pass.
     pub(crate) fn paste_tinted(&mut self, area: IRect, px: &[u32], tint: u32) {
-        let a = (tint >> 24) * 256 / 255;
-        if a == 0 {
+        let sa = tint >> 24;
+        if sa == 0 {
             self.paste(area, px);
             return;
         }
         for (dst, src) in self.paste_rows(area, px) {
-            wide::lerp_to_color(&mut self.px[dst], &px[src], tint, a);
+            wide::mix_from(&mut self.px[dst], &px[src], tint, sa);
         }
     }
 
@@ -154,7 +154,7 @@ impl Canvas<'_> {
             let sample = |x: usize| {
                 if scaled {
                     let (x0, x1, fx) = xs[x];
-                    lerp(source[x0], source[x1], fx)
+                    lerp_premul(source[x0], source[x1], fx)
                 } else {
                     source[x]
                 }
@@ -181,7 +181,7 @@ impl Canvas<'_> {
                 }
                 let a = edge(px, py);
                 if a > 0 {
-                    row[x] = lerp(row[x], sample(x), a);
+                    row[x] = lerp_premul(row[x], sample(x), a);
                 }
             }
         }

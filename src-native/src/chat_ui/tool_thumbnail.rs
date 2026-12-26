@@ -25,6 +25,14 @@ thread_local! {
     static PREVIEWS: RefCell<HashMap<usize, (Weak<String>, Thumb)>> = RefCell::new(HashMap::new());
 }
 
+pub(crate) fn trim_cache() {
+    PREVIEWS.with(|cache| {
+        let mut cache = cache.borrow_mut();
+        cache.clear();
+        cache.shrink_to_fit();
+    });
+}
+
 static JOBS: LazyLock<mpsc::Sender<Job>> = LazyLock::new(|| {
     let (send, receive) = mpsc::channel::<Job>();
     std::thread::Builder::new()

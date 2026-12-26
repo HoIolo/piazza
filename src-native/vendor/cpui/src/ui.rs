@@ -340,6 +340,21 @@ impl<'a> Ui<'a> {
         self.ctx.set_appearance(appearance);
     }
 
+    /// Returns the requested system backdrop material.
+    pub fn backdrop(&self) -> crate::Backdrop {
+        self.ctx.backdrop()
+    }
+
+    /// Sets the system backdrop material (Windows 11 DWM / macOS vibrancy).
+    pub fn set_backdrop(&mut self, backdrop: crate::Backdrop) {
+        self.ctx.set_backdrop(backdrop);
+    }
+
+    /// Returns whether the platform window currently renders a translucent backdrop.
+    pub fn backdrop_active(&self) -> bool {
+        self.ctx.backdrop_active()
+    }
+
     /// Returns the framework's own text ([`Locale`](crate::Locale)).
     ///
     /// # Examples
@@ -627,6 +642,14 @@ impl<'a> Ui<'a> {
         self.ctx.now().saturating_duration_since(self.ctx.epoch)
     }
 
+    /// Whether any open popover, menu, or dialog panel from the last layout intersects `rect`.
+    pub fn popup_overlaps(&self, rect: cpui_render::Rect) -> bool {
+        self.ctx.popup_rects.iter().any(|r| {
+            let inter = r.intersect(rect);
+            inter.w > 0.0 && inter.h > 0.0
+        })
+    }
+
     /// Keeps redrawing at the display's refresh rate after this frame.
     ///
     /// # Examples
@@ -742,7 +765,10 @@ impl<'a> Ui<'a> {
             padding: Default::default(),
             ..style
         };
-        self.float_layer(place, panel, true, |ui| ui.scroll_area(body, f))
+        let (result, id, node) =
+            self.float_layer(place, panel, true, |ui| ui.scroll_area(body, f));
+        self.ctx.panel_nodes.push(node);
+        (result, id, node)
     }
 
     /// Returns the content width of the current container, to choose a layout by available space.
@@ -1115,7 +1141,7 @@ impl<'a> Ui<'a> {
     /// ```
     pub fn tooltip(&mut self, response: &Response, text: impl Display) {
         let text = self.push_text(text);
-        self.tooltip_range(response, text, None);
+        self.tooltip_range(response, text, None, None);
     }
 
     /// Returns whether `key` was pressed and not handled by the focused widget or an open popup.
@@ -1172,6 +1198,7 @@ impl<'a> Ui<'a> {
             ring: 0.0,
             changed: false,
             submitted: false,
+            pasted: false,
         }
     }
 

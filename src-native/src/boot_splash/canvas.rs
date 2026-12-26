@@ -7,7 +7,7 @@ use crate::{skin::Palette, skin_tokens::SyntaxColors};
 /// Subtle engineering dot-grid with a calm radial pulse centered behind the emblem.
 pub(super) fn paint_backdrop(p: &mut Painter<'_>, t: f32, palette: Palette, dark: bool) {
     let (w, h) = p.size();
-    p.rect(Rect::new(0.0, 0.0, w, h), palette.canvas);
+    p.rect(Rect::new(0.0, 0.0, w, h), palette.canvas.alpha(1.0));
     let (cx, cy) = (w * 0.5, h * 0.5 - 24.0);
     let step = 28.0;
     let max_r = (w.min(h) * 0.44).clamp(160.0, 340.0);

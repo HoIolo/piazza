@@ -172,6 +172,15 @@ impl GlyphCache {
         self.ligated = Default::default();
     }
 
+    /// Drops rasterized glyph and shaping caches while keeping loaded font faces and metrics.
+    pub(crate) fn trim_idle(&mut self) {
+        self.glyphs.clear();
+        self.advances = FastMap::default();
+        self.lines = LineCache::default();
+        self.sequences = Default::default();
+        self.ligated = Default::default();
+    }
+
     /// Returns the sequence `unit` shaped by the emoji font, cached.
     ///
     /// `None`, to draw per character, if it has text presentation (see

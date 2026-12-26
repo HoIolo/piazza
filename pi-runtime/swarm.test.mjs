@@ -5,7 +5,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 
-import { createWorkerPathGuard, isVerifierPassReply } from './swarm.mjs'
+import {
+  branchAwaitingExplicitSwarm,
+  createSwarmExtension,
+  createWorkerPathGuard,
+  isVerifierPassReply,
+} from './swarm.mjs'
 import { SwarmKernel } from './swarm-kernel.mjs'
 import {
   discardWorkingCopy,
@@ -330,5 +335,89 @@ test('Bundled worker.mjs serves swarm_action RPC over live stdio', async (t) => 
       setTimeout(done, 1500)
     })
     rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 80 })
+  }
+})
+
+test('explicit /swarm preserves user prefix, overrides simple-task rule, and persists across continuations', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'piazza-swarm-prompt-'))
+  try {
+    const handlers = new Map()
+    const tools = new Map()
+    let branchEntries = []
+    const ext = createSwarmExtension({
+      cwd: dir,
+      agentDir: dir,
+      settingsManager: null,
+      sdk: import.meta.url,
+      getSession: () => ({
+        sessionManager: {
+          getSessionId: () => 's-test',
+          getBranch: () => branchEntries,
+        },
+      }),
+      getModelRuntime: () => null,
+    })
+    ext({
+      on(name, fn) { handlers.set(name, fn) },
+      registerTool(def) { tools.set(def.name, def) },
+    })
+
+    // 1. `/swarm <task>` keeps original text intact (does not strip `/swarm`).
+    const input = handlers.get('input')
+    assert.equal(input({ text: '/swarm 创建一个 html 文件，不测试' }), undefined)
+
+    // Bare `/swarm` still keeps the `/swarm` prefix visible.
+    const bare = input({ text: '/swarm' })
+    assert.equal(bare.action, 'transform')
+    assert.match(bare.text, /^\/swarm\s+/)
+
+    // 2. First turn receives high-priority directive overriding simple-task shortcut and honoring 不测试.
+    const before = handlers.get('before_agent_start')
+    const turn1 = before({
+      messageType: 'user',
+      prompt: '/swarm 创建一个 html 文件，不测试',
+      systemPrompt: 'base',
+    })
+    assert.match(turn1.systemPrompt, /高于「简单任务直接作答」/)
+    assert.match(turn1.systemPrompt, /跳过 `verifier`/)
+
+    // 3. Continuation ("继续") after truncation (before swarm_spawn) still carries the directive.
+    const turn2 = before({
+      messageType: 'user',
+      prompt: '继续',
+      systemPrompt: 'base',
+    })
+    assert.match(turn2.systemPrompt, /当前用户已显式输入 `\/swarm`/)
+
+    // 4. Even after session restart (in-memory state cleared), branch history restores awaiting state.
+    handlers.get('session_start')()
+    branchEntries = [
+      { type: 'message', message: { role: 'user', content: [{ type: 'text', text: '/swarm 做个动画，不测试' }] } },
+      { type: 'message', message: { role: 'assistant', content: [{ type: 'thinking', thinking: '...' }], stopReason: 'length' } },
+    ]
+    assert.equal(branchAwaitingExplicitSwarm({ sessionManager: { getBranch: () => branchEntries } }), true)
+    const turnAfterWake = before({
+      messageType: 'user',
+      prompt: '继续吧',
+      systemPrompt: 'base',
+    })
+    assert.match(turnAfterWake.systemPrompt, /当前用户已显式输入 `\/swarm`/)
+
+    // 5. Once `swarm_spawn` has been called on the branch, continuation no longer re-triggers initial directive.
+    branchEntries.push({
+      type: 'message',
+      message: { role: 'assistant', content: [{ type: 'toolCall', name: 'swarm_spawn', arguments: {} }] },
+    })
+    assert.equal(branchAwaitingExplicitSwarm({ sessionManager: { getBranch: () => branchEntries } }), false)
+
+    // 6. A fresh non-continuation user prompt clears awaiting state.
+    const unrelated = before({
+      messageType: 'user',
+      prompt: '帮我查一下当前目录',
+      systemPrompt: 'base',
+    })
+    assert.doesNotMatch(unrelated.systemPrompt, /当前用户已显式输入 `\/swarm`/)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
   }
 })

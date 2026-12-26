@@ -39,7 +39,7 @@ fn group_segments(segments: &[super::types::MessageSegment]) -> Vec<GroupedSeg<'
     out
 }
 
-fn failure_text(msg: &Message) -> Option<String> {
+pub(super) fn failure_text(msg: &Message) -> Option<String> {
     if msg.stop_reason.as_deref() == Some("aborted") {
         return None;
     }
@@ -53,14 +53,22 @@ fn failure_text(msg: &Message) -> Option<String> {
     if msg.is_error && !msg.text.trim().is_empty() {
         return Some(msg.text.clone());
     }
-    if msg.stop_reason.as_deref() == Some("error") {
-        return Some("模型调用失败，pi 未给出原因".into());
+    if let Some(reason) = msg.stop_reason.as_deref()
+        && (matches!(reason, "length" | "error")
+            || (reason == "stop"
+                && msg.text.trim().is_empty()
+                && msg.tools.is_empty()
+                && msg.segments.is_empty()
+                && msg.images.is_empty()))
+    {
+        return Some(format!("stopReason: {reason}"));
     }
     None
 }
 
 pub(super) fn has_process_body(msg: &Message) -> bool {
     !msg.thinking.trim().is_empty()
+        || msg.live_thinking
         || failure_text(msg).is_some()
         || segment_view(msg)
             .iter()
@@ -79,9 +87,14 @@ pub fn render(
     streaming: bool,
     hide_footer: bool,
     forkable: bool,
+    turn_metrics: Option<&super::token_metrics::TurnTokenSummary>,
 ) -> Option<AssistantAction> {
     let layout = skin::layout();
-    let failure = failure_text(msg);
+    let failure = msg
+        .timestamp
+        .and_then(|t| state.compaction_errors.get(&t))
+        .cloned()
+        .or_else(|| failure_text(msg));
     let source = segment_view(msg);
     let segments = if msg.is_error && msg.error_message.is_none() {
         Vec::new()
@@ -90,15 +103,16 @@ pub fn render(
     };
     let live = state.live_tools.clone();
     let lookup = |id: &&str| live.get(*id).or_else(|| tools.get(*id));
-    let thinking_active =
-        streaming && state.live_thinking_active && !msg.thinking.trim().is_empty();
+    let thinking_active = streaming
+        && state.live_thinking_active
+        && (msg.live_thinking || !msg.thinking.trim().is_empty());
     let can_fold_think = thinking_active
         && matches!(segments.last(), Some(GroupedSeg::Tools(ids)) if ids.iter().any(|id| lookup(id).is_some()));
     let standalone_think = thinking_active && !can_fold_think;
     let folded_think = can_fold_think.then_some(msg.thinking.as_str());
     let has_body =
         standalone_think || !segments.is_empty() || !changes.is_empty() || failure.is_some();
-    if !has_body && (hide_footer || streaming) {
+    if !has_body {
         return None;
     }
     let hover_key = format!("asst:{msg_key}");
@@ -146,11 +160,20 @@ pub fn render(
                 action = Some(AssistantAction::OpenReview(path));
             }
             if let Some(err) = &failure {
-                error_block::render(ui, err);
+                error_block::render(ui, state, msg_key, err, msg.repeated_errors);
             }
             if !hide_footer
+                && (failure.is_none() || !segments.is_empty())
                 && !streaming
-                && assistant_footer::render(ui, state, msg, msg_key, forkable, time_opacity)
+                && assistant_footer::render(
+                    ui,
+                    state,
+                    msg,
+                    msg_key,
+                    forkable,
+                    time_opacity,
+                    turn_metrics,
+                )
             {
                 action = Some(AssistantAction::Fork);
             }

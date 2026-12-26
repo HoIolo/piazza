@@ -1,6 +1,22 @@
-use cpui::Ui;
+use cpui::{Color, Ui};
 
-use crate::{chat::Chat, composer_menu, sessions::ProjectGroup, skin};
+use crate::{
+    chat::Chat,
+    composer_menu::{self, MenuIcon},
+    sessions::ProjectGroup,
+    skin,
+    swarm::{
+        model::{MemberStatus, SwarmPhase},
+        pixel_bee,
+    },
+};
+
+pub struct MentionWorker {
+    pub name: String,
+    pub subtitle: String,
+    pub status: &'static str,
+    pub color: Option<Color>,
+}
 
 pub struct MentionCommand {
     pub name: String,
@@ -9,35 +25,88 @@ pub struct MentionCommand {
 }
 
 pub struct MentionItems {
+    pub workers: Vec<MentionWorker>,
     pub skills: Vec<MentionCommand>,
     pub hits: Vec<(String, String, String)>,
     pub sessions: Vec<(String, String)>,
 }
 
 impl MentionItems {
-    pub fn collect(chat: &Chat, projects: &[ProjectGroup], query: &str) -> Self {
+    pub fn collect(
+        chat: &Chat,
+        projects: &[ProjectGroup],
+        query: &str,
+        busy: bool,
+        inline: bool,
+    ) -> Self {
         let q = query.trim().to_lowercase();
-        let mut skills: Vec<MentionCommand> = chat
-            .commands
-            .iter()
-            .filter(|c| !c.name.ends_with("-rpc") && !c.name.ends_with("_rpc"))
-            .filter(|c| {
-                q.is_empty()
-                    || c.name.to_lowercase().contains(&q)
-                    || c.description.to_lowercase().contains(&q)
-            })
-            .map(|c| MentionCommand {
-                name: c.name.clone(),
-                description: c.description.clone(),
-                source: if !c.source.is_empty() {
-                    c.source.clone()
-                } else if c.name.starts_with("skill:") {
-                    "skill".into()
-                } else {
-                    "extension".into()
-                },
-            })
-            .collect();
+        let mut workers = Vec::new();
+        if let Some(view) = &chat.swarm.view
+            && view.phase != SwarmPhase::Ended
+        {
+            let active_members: Vec<_> = view
+                .members
+                .iter()
+                .filter(|m| m.status != MemberStatus::Retired)
+                .collect();
+            for m in &active_members {
+                if q.is_empty()
+                    || m.name.to_lowercase().contains(&q)
+                    || m.title.to_lowercase().contains(&q)
+                    || m.kind.label().contains(&q)
+                {
+                    let subtitle = if !m.title.trim().is_empty() {
+                        m.title.clone()
+                    } else if !m.current_action.trim().is_empty() {
+                        m.current_action.clone()
+                    } else {
+                        m.kind.label().to_owned()
+                    };
+                    let color = Color::hex(pixel_bee::PALETTE[m.color_index % pixel_bee::PALETTE.len()]);
+                    workers.push(MentionWorker {
+                        name: m.name.clone(),
+                        subtitle,
+                        status: m.status.label(),
+                        color: Some(color),
+                    });
+                }
+            }
+            if active_members.len() >= 2
+                && (q.is_empty() || "all".contains(&q) || "全体".contains(&q))
+            {
+                workers.push(MentionWorker {
+                    name: "all".into(),
+                    subtitle: "广播给全部活跃工蜂".into(),
+                    status: "全体",
+                    color: None,
+                });
+            }
+        }
+
+        let mut skills: Vec<MentionCommand> = if busy && inline {
+            Vec::new()
+        } else {
+            chat.commands
+                .iter()
+                .filter(|c| !c.name.ends_with("-rpc") && !c.name.ends_with("_rpc"))
+                .filter(|c| {
+                    q.is_empty()
+                        || c.name.to_lowercase().contains(&q)
+                        || c.description.to_lowercase().contains(&q)
+                })
+                .map(|c| MentionCommand {
+                    name: c.name.clone(),
+                    description: c.description.clone(),
+                    source: if !c.source.is_empty() {
+                        c.source.clone()
+                    } else if c.name.starts_with("skill:") {
+                        "skill".into()
+                    } else {
+                        "extension".into()
+                    },
+                })
+                .collect()
+        };
         // Surface skills & prompt templates ahead of extension commands inside the context menu.
         skills.sort_by_key(|c| match c.source.as_str() {
             "skill" => 0u8,
@@ -67,6 +136,7 @@ impl MentionItems {
             .map(|h| (h.path.replace('\\', "/"), h.name.clone(), h.dir.clone()))
             .collect();
         Self {
+            workers,
             skills,
             hits,
             sessions,
@@ -74,7 +144,29 @@ impl MentionItems {
     }
 
     pub fn is_empty(&self) -> bool {
-        self.skills.is_empty() && self.hits.is_empty() && self.sessions.is_empty()
+        self.workers.is_empty()
+            && self.skills.is_empty()
+            && self.hits.is_empty()
+            && self.sessions.is_empty()
+    }
+
+    pub fn selectable_insertions(&self) -> Vec<String> {
+        let mut out = Vec::with_capacity(
+            self.workers.len() + self.skills.len() + self.hits.len() + self.sessions.len(),
+        );
+        for w in &self.workers {
+            out.push(format!("@{}", w.name));
+        }
+        for cmd in &self.skills {
+            out.push(format!("/{}", cmd.name));
+        }
+        for (path, _, _) in &self.hits {
+            out.push(format!("@{path}"));
+        }
+        for (title, _) in &self.sessions {
+            out.push(title.clone());
+        }
+        out
     }
 }
 
@@ -85,12 +177,14 @@ pub fn render_list(
     show_disk: bool,
     loading: bool,
     open: bool,
+    active: Option<usize>,
     pick_disk: &mut bool,
     chosen: &mut Option<String>,
 ) {
     let dark = ui.theme().is_dark();
     let colors = skin::palette(dark);
     let mut has_section = false;
+    let mut row_idx = 0usize;
 
     if show_disk {
         composer_menu::section_header(ui, "添加上下文", false);
@@ -110,6 +204,30 @@ pub fn render_list(
         }
         has_section = true;
     }
+    if !items.workers.is_empty() {
+        composer_menu::section_header(ui, "蜂巢工蜂", has_section);
+        for w in &items.workers {
+            let label = format!("@{}", w.name);
+            let sub = (!w.subtitle.is_empty()).then_some(w.subtitle.as_str());
+            let selected = active == Some(row_idx);
+            let resp = match w.color {
+                Some(dot) => composer_menu::dot_row(ui, dot, &label, sub, Some(w.status), selected),
+                None => composer_menu::row(
+                    ui,
+                    MenuIcon::Hive,
+                    &label,
+                    sub,
+                    Some(w.status),
+                    selected,
+                ),
+            };
+            if resp.clicked() && open {
+                *chosen = Some(label);
+            }
+            row_idx += 1;
+        }
+        has_section = true;
+    }
     if !items.skills.is_empty() {
         composer_menu::section_header(ui, "技能与命令", has_section);
         for cmd in &items.skills {
@@ -117,9 +235,11 @@ pub fn render_list(
             let label = format!("/{}", cmd.name);
             let desc = (!cmd.description.is_empty()).then_some(cmd.description.as_str());
             let tag = composer_menu::source_tag(&cmd.source);
-            if composer_menu::row(ui, icon, &label, desc, tag, false).clicked() && open {
+            let selected = active == Some(row_idx);
+            if composer_menu::row(ui, icon, &label, desc, tag, selected).clicked() && open {
                 *chosen = Some(label);
             }
+            row_idx += 1;
         }
         has_section = true;
     }
@@ -128,9 +248,11 @@ pub fn render_list(
         for (path, name, dir) in &items.hits {
             let icon = composer_menu::file_icon(name);
             let h = (!dir.is_empty()).then_some(dir.as_str());
-            if composer_menu::row(ui, icon, name, h, None, false).clicked() && open {
+            let selected = active == Some(row_idx);
+            if composer_menu::row(ui, icon, name, h, None, selected).clicked() && open {
                 *chosen = Some(format!("@{path}"));
             }
+            row_idx += 1;
         }
         has_section = true;
     }
@@ -138,9 +260,11 @@ pub fn render_list(
         composer_menu::section_header(ui, "会话记录", has_section);
         for (title, proj) in &items.sessions {
             let icon = composer_menu::session_icon();
-            if composer_menu::row(ui, icon, title, None, Some(proj), false).clicked() && open {
+            let selected = active == Some(row_idx);
+            if composer_menu::row(ui, icon, title, None, Some(proj), selected).clicked() && open {
                 *chosen = Some(title.clone());
             }
+            row_idx += 1;
         }
     }
     if !show_disk && items.is_empty() && !loading {

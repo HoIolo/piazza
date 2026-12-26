@@ -1215,7 +1215,7 @@ impl<'a> TableRow<'_, 'a> {
         if self.hit.hovered {
             let range = self.ui.push_text(text);
             let hit = self.hit;
-            self.ui.tooltip_range(&hit, range, None);
+            self.ui.tooltip_range(&hit, range, None, None);
         }
     }
 

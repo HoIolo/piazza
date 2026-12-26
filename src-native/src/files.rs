@@ -144,7 +144,7 @@ pub struct WorkspaceEntry {
     pub size: Option<u64>,
 }
 
-fn workspace_path(cwd: &str, path: &str) -> Result<PathBuf, String> {
+pub(crate) fn workspace_path(cwd: &str, path: &str) -> Result<PathBuf, String> {
     let relative = Path::new(path);
     if relative
         .components()

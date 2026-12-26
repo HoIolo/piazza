@@ -149,6 +149,42 @@ fn streaming_markdown_and_thinking_render_cleanly_without_caret() {
     let _ = markdown::ui;
 }
 
+#[test]
+fn openai_thinking_without_summary_renders_thinking_state_and_clears_on_text() {
+    let mut app = fixture(false);
+    app.chat.prompt = Some("用 OpenAI 思考一下".into());
+    app.chat.ui.start_turn();
+    crate::chat_ui::rpc::apply_stream_event(&mut app.chat, crate::protocol::Event::AgentStart);
+    crate::chat_ui::rpc::apply_stream_event(&mut app.chat, crate::protocol::Event::AssistantStart);
+    crate::chat_ui::rpc::apply_stream_event(&mut app.chat, crate::protocol::Event::ThinkingStart);
+
+    assert!(app.chat.ui.live_thinking_active);
+    assert!(app.chat.thinking_stream.is_empty());
+    let live = crate::chat_ui::exchange_tools::build_live_assistant(&app.chat)
+        .expect("summary-less thinking_start must still build a live assistant message");
+    assert!(live.live_thinking);
+    assert!(live.thinking.is_empty());
+
+    let exchanges = crate::chat_ui::exchange::group_into_exchanges(&app.chat);
+    let last = exchanges.last().expect("live exchange");
+    let meta = last.meta(true, false, false, Some(3_000), None);
+    assert!(meta.responded, "thinking_start should switch status from 等待回复 to 处理中");
+
+    // Offscreen render should animate the shimmering `正在思考` indicator without panic.
+    let (mut pv, mut ctx) = (Preview(app), Context::new(skin::theme(false)));
+    let mut target = Offscreen::new(1200.0, 820.0, 1.0).unwrap();
+    let t0 = Instant::now();
+    ctx.input.time = Some(t0);
+    assert!(ctx.frame(&mut target, &mut pv).repaint);
+
+    // When visible text begins streaming (even if a proxy omits thinking_end), thinking clears cleanly.
+    crate::chat_ui::rpc::apply_stream_event(
+        &mut pv.0.chat,
+        crate::protocol::Event::Text("最终回答".into()),
+    );
+    assert!(!pv.0.chat.ui.live_thinking_active);
+}
+
 #[cfg(windows)]
 #[test]
 #[ignore = "captures misty stream and thinking previews into PIAZZA_STREAM_PREVIEW"]

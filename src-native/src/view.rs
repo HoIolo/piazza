@@ -18,8 +18,8 @@ pub fn workspace(app: &mut Piazza, ui: &mut Ui<'_>) {
     let avail = (ui.window_size().0 - left - pad_left - pad_right - app.panel.width).max(0.0);
     let width = avail.min(layout.content).max(layout.gutter * 2.0);
     let body_width = (width - layout.gutter * 2.0).max(0.0);
-    let stage_bg = palette.canvas;
-    let stage_border = palette.hairline;
+    let stage_bg = palette.stage_bg;
+    let stage_border = palette.stage_border;
     ui.column()
         .fill()
         .min_w(crate::workspace::CHAT_MIN_WIDTH)

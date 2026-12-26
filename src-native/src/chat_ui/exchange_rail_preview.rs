@@ -48,6 +48,7 @@ pub fn render(
         ui.passive_overlay(place)
     };
     let (_, resp) = overlay
+        .occludes_native()
         .w(CARD_WIDTH)
         .p(pad)
         .rounded(layout.palette_radius)

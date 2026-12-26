@@ -38,6 +38,7 @@ pub struct Piazza {
     pub(crate) ctx_bar: crate::context_bar::ContextBarState,
     pub(crate) cu: crate::computer_use::ComputerUse,
     pub(crate) boot: crate::boot_splash::BootSplash,
+    pub(crate) idle_mem: crate::mem_trim::IdleMemory,
 }
 
 impl App for Piazza {
@@ -51,10 +52,39 @@ impl App for Piazza {
         self.render_scene(ui);
         crate::window_resize::resize_edges(ui);
     }
+
+    fn idle_tick(&mut self, minimized: bool, focused: bool) -> Option<std::time::Duration> {
+        self.run_idle_tick(minimized, focused)
+    }
 }
 
 impl Piazza {
+    fn sync_backdrop(&self, ui: &mut Ui<'_>) {
+        if crate::skin::set_backdrop_active(ui.backdrop_active()) {
+            let font_size = ui.theme().font_size;
+            ui.set_themes(
+                crate::skin::theme_with_scale(false, font_size),
+                crate::skin::theme_with_scale(true, font_size),
+            );
+        }
+        let target = crate::skin::target_stage_alpha(ui.theme().is_dark());
+        let animated = ui.animate_curve(
+            "backdrop-stage-alpha",
+            target,
+            2.0,
+            crate::skin_motion::ease,
+        );
+        crate::skin::set_stage_alpha_override(Some(animated));
+    }
+
     pub(crate) fn render_scene(&mut self, ui: &mut Ui<'_>) {
+        self.sync_backdrop(ui);
+        if ui.action(crate::settings::Navigation::RefreshCatalog) && self.chat.connected {
+            self.chat.refresh_models();
+        }
+        if ui.action(crate::settings::Navigation::Models) && !self.settings.open {
+            self.settings.open_models();
+        }
         if !self.settings.open
             && !crate::dialogs::covered(ui)
             && !self.agent_mode
@@ -127,10 +157,8 @@ impl Piazza {
         }
         crate::image_lightbox::render(ui);
         self.boot.render_app(ui, &self.projects, &self.chat, &self.cwd);
-        if cw > 0.0 {
-            let x = (ui.window_size().0 - cw).max(0.0);
-            ui.overlay(Place::Exact(x, 0.0))
-                .children(|ui| window_chrome::controls(ui));
+        if settings <= 0.0 {
+            window_chrome::overlay_controls(ui);
         }
     }
 }
@@ -141,9 +169,8 @@ pub(crate) fn launch() -> Result<(), cpui::Error> {
     let settings = crate::config::settings_path()
         .and_then(|path| crate::config::read_json(&path))
         .unwrap_or_default();
-    crate::skin::set_customization(&crate::skin_presets::Customization::from_value(
-        &settings["appearance"],
-    ));
+    let customization = crate::skin_presets::Customization::from_value(&settings["appearance"]);
+    crate::skin::set_customization(&customization);
     let appearance = match settings["theme"].as_str() {
         Some("dark") => cpui::Appearance::Dark,
         Some("light") => cpui::Appearance::Light,
@@ -159,6 +186,7 @@ pub(crate) fn launch() -> Result<(), cpui::Error> {
             crate::skin::theme_with_scale(true, font_size),
         )
         .appearance(appearance)
+        .backdrop(customization.backdrop.to_cpui())
         .locale(cpui::Locale::zh_cn());
     if let Ok(icon) = cpui::Bitmap::from_png(include_bytes!("../icons/128x128@2x.png"))
     {

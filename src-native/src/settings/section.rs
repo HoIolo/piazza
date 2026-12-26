@@ -55,7 +55,7 @@ pub(super) struct Panes {
 }
 
 impl Panes {
-    pub(super) fn header(ui: &mut Ui<'_>, section: Section, saved: f32) {
+    pub(super) fn header(&mut self, ui: &mut Ui<'_>, section: Section, saved: f32) {
         let colors = skin::palette(ui.theme().is_dark());
         let layout = skin::layout();
         let item = metadata::section_item(section);
@@ -69,6 +69,7 @@ impl Panes {
                         .text_size(crate::skin_tokens::px("fs-settings-page"))
                         .font_medium();
                     ui.text(item.subtitle)
+                        .when(section == Section::Models, |t| t.w_fill().truncate())
                         .text_size(crate::skin_tokens::px("fs-desc"))
                         .text_color(colors.secondary);
                 });
@@ -83,12 +84,19 @@ impl Panes {
                             .bg(colors.hover)
                             .children(|ui| {
                                 icons::CHECK.show(ui, colors.secondary);
-                                ui.text("已自动保存")
-                                    .text_size(crate::skin_tokens::px("fs-code"))
-                                    .text_color(colors.secondary)
-                                    .no_shrink();
+                                ui.text(if section == Section::Models {
+                                    "已保存"
+                                } else {
+                                    "已自动保存"
+                                })
+                                .text_size(crate::skin_tokens::px("fs-code"))
+                                .text_color(colors.secondary)
+                                .no_shrink();
                             });
                     });
+                }
+                if section == Section::Models {
+                    self.models.catalog_header(ui);
                 }
             });
     }

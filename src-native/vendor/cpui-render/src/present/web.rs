@@ -125,7 +125,11 @@ impl Presenter {
 
     pub(crate) fn make_idle_purgeable(&mut self) {}
 
+    pub(crate) fn release_now(&mut self) {}
+
     pub(crate) fn set_foreground(&mut self, _foreground: bool) {}
+
+    pub(crate) fn set_opaque(&mut self, _opaque: bool) {}
 
     /// Always 0: the browser never reclaims the buffer.
     pub(crate) fn take_reclaimed(&mut self) -> u32 {

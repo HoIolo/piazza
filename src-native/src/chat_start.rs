@@ -66,6 +66,7 @@ impl Chat {
             None => None,
         };
         self.prepare(cwd, session, view, reuse);
+        self.waker = Some(waker.clone());
         self.start_preview(waker.clone());
         if !reuse {
             self.start_worker(waker);
@@ -116,22 +117,25 @@ impl Chat {
         }
     }
 
-    pub(crate) fn use_initial_worker(&mut self, cwd: String, worker: Worker) {
+    pub(crate) fn use_initial_worker(&mut self, cwd: String, worker: Worker, waker: Waker) {
         if std::env::var_os("CPUI_TRACE").is_some() {
             eprintln!("piazza: prewarm-attached");
         }
         self.prepare(cwd, None, None, false);
+        self.waker = Some(waker);
         self.attach_worker(worker);
     }
 
-    fn attach_worker(&mut self, worker: Worker) {
+    pub(crate) fn attach_worker(&mut self, worker: Worker) {
+        self.sleeping = false;
         self.worker = Some(worker);
+        self.touch_activity();
         self.send(command("get_state"));
+        self.load_history();
         self.send(command("get_available_models"));
         self.send(command("get_available_thinking_levels"));
         self.send(command("get_commands"));
         self.send(command("get_session_stats"));
-        self.load_history();
         self.request_swarm_view();
     }
 

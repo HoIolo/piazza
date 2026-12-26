@@ -49,6 +49,13 @@ pub fn open(images: Vec<LightboxImage>, index: usize) {
     });
 }
 
+pub fn is_active() -> bool {
+    STATE.with(|cell| {
+        let s = cell.borrow();
+        s.open || !s.images.is_empty()
+    })
+}
+
 #[cfg(test)]
 pub fn is_open() -> bool {
     STATE.with(|cell| cell.borrow().open)

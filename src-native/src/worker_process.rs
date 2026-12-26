@@ -26,6 +26,7 @@ pub(super) enum Mode {
 pub(super) async fn run(
     cwd: String,
     session: Option<String>,
+    model: Option<(String, String)>,
     mode: Mode,
     mut commands: async_mpsc::Receiver<Value>,
     mut shutdown: oneshot::Receiver<()>,
@@ -39,7 +40,13 @@ pub(super) async fn run(
         Mode::Accounts => "--accounts",
     });
     if !matches!(mode, Mode::Accounts) {
-        configure_chat(&runtime, &mut command, matches!(mode, Mode::Chat), session);
+        configure_chat(
+            &runtime,
+            &mut command,
+            matches!(mode, Mode::Chat),
+            session,
+            model,
+        );
     }
     let mut child = command
         .spawn()
@@ -70,6 +77,7 @@ fn configure_chat(
     command: &mut tokio::process::Command,
     main_chat: bool,
     session: Option<String>,
+    model: Option<(String, String)>,
 ) {
     if main_chat {
         if let Some(resources) = runtime.parent() {
@@ -91,6 +99,8 @@ fn configure_chat(
     }
     if let Some(path) = session {
         command.args(["--session", &path]);
+    } else if let Some((provider, model_id)) = model {
+        command.args(["--provider", &provider, "--model", &model_id]);
     }
 }
 
@@ -118,7 +128,12 @@ async fn relay(
             },
             command = commands.recv() => {
                 let Some(command) = command else { return Ok(()) };
-                let mut line = serde_json::to_vec(&command).map_err(|error| error.to_string())?;
+                let mut line = Vec::new();
+                if let Some(proxy) = crate::pi_runtime_command::system_proxy::before_command(&command) {
+                    serde_json::to_writer(&mut line, &proxy).map_err(|error| error.to_string())?;
+                    line.push(b'\n');
+                }
+                serde_json::to_writer(&mut line, &command).map_err(|error| error.to_string())?;
                 line.push(b'\n');
                 tokio::select! {
                     _ = &mut *shutdown => return Ok(()),

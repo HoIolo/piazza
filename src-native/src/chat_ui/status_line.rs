@@ -2,8 +2,10 @@ use std::f32::consts::FRAC_PI_2;
 
 use cpui::{Color, CursorIcon, Stroke, Ui};
 
-use super::{format::format_duration, motion, state::UiState};
-use crate::skin;
+use super::{
+    format::format_duration, motion, state::UiState, token_metrics::format_tps,
+};
+use crate::{skin, skin_tokens::motion_factor};
 
 pub struct StatusProps {
     pub active: bool,
@@ -11,6 +13,7 @@ pub struct StatusProps {
     pub responded: bool,
     pub expandable: bool,
     pub expanded: bool,
+    pub live_tps: Option<f32>,
 }
 
 fn status_label(props: &StatusProps) -> String {
@@ -51,7 +54,7 @@ pub fn render(ui: &mut Ui<'_>, state: &mut UiState, id: usize, props: &StatusPro
         skin::layout().message_gap
     };
     let mut toggled = false;
-    ui.row().w_fill().pb(mb).children(|ui| {
+    ui.row().w_fill().pb(mb).items_center().children(|ui| {
         let (_, resp) = ui
             .row()
             .gap(6.0)
@@ -76,6 +79,32 @@ pub fn render(ui: &mut Ui<'_>, state: &mut UiState, id: usize, props: &StatusPro
         }
         if props.expandable && resp.clicked() {
             toggled = true;
+        }
+        let show_tps = busy && props.responded && props.live_tps.is_some();
+        let tps_alpha = ui.animate_curve(
+            ("status-tps", id),
+            f32::from(show_tps),
+            motion_factor("dur-fast"),
+            motion::ease,
+        );
+        if let Some(tps) = props.live_tps.filter(|_| tps_alpha > 0.02) {
+            ui.row()
+                .py(2.0)
+                .gap(6.0)
+                .offset(-2.0, 0.0)
+                .items_center()
+                .opacity(tps_alpha)
+                .children(|ui| {
+                    ui.text("·")
+                        .text_size(12.5)
+                        .text_color(colors.tertiary.alpha(0.7))
+                        .no_shrink();
+                    ui.text(format_tps(tps))
+                        .mono()
+                        .text_size(12.0)
+                        .text_color(colors.tertiary)
+                        .no_shrink();
+                });
         }
     });
     toggled

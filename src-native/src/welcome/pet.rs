@@ -7,8 +7,10 @@ use motion::Player;
 
 use super::{
     mascot::timing,
-    sprites::{Clip, Frames},
+    sprites::{self, Clip},
 };
+#[cfg(test)]
+use super::sprites::Frames;
 use crate::{chat::Chat, skin_tokens::px};
 
 const LABEL: &str = "摸摸栗栗";
@@ -49,9 +51,7 @@ pub(crate) fn show(ui: &mut Ui<'_>, chat: &Chat, rim: Rect, draft: &Response, vi
         (Clip::Perch, 0, timing().1)
     };
     let pixels = (h * ui.scale()).round().clamp(1.0, 96.0) as usize;
-    let image = ui.local_mut("pet-frames", Frames::default, |f| {
-        f.get(clip, index, pixels)
-    });
+    let image = sprites::pet_frame(clip, index, pixels);
     let Some(image) = image else { return };
     let x = rim.x + rim.w - inset - h * 2.0;
     let y = rim.y - h + px("pet-overhang") + (1.0 - opacity) * px("pet-overhang");

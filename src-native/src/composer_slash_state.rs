@@ -112,7 +112,10 @@ pub fn sync_open(chat: &mut Chat, busy: bool) -> Option<String> {
         }
         chat.slash_last_draft = chat.draft.clone();
     }
-    let ready = chat.connected && !busy && !chat.loading_history && !chat.attach_open;
+    let ready = (chat.connected || chat.sleeping || chat.waking_from_sleep)
+        && !busy
+        && (!chat.loading_history || chat.waking_from_sleep)
+        && !chat.attach_open;
     if !ready || chat.slash_dismissed.as_deref() == Some(chat.draft.as_str()) {
         return None;
     }

@@ -320,12 +320,28 @@ impl Presenter {
         }
     }
 
+    pub(crate) fn release_now(&mut self) {
+        self.idle_since = None;
+        self.make_idle_purgeable();
+    }
+
     /// Going to the background marks idle surfaces purgeable at once.
     pub(crate) fn set_foreground(&mut self, foreground: bool) {
         if !foreground {
             self.idle_since = None;
             self.make_idle_purgeable();
         }
+    }
+
+    /// Toggles `CALayer.opaque` so translucent frames composite over an `NSVisualEffectView`.
+    pub(crate) fn set_opaque(&mut self, opaque: bool) {
+        if self.layer.isOpaque() == opaque {
+            return;
+        }
+        CATransaction::begin();
+        CATransaction::setDisableActions(true);
+        self.layer.setOpaque(opaque);
+        CATransaction::commit();
     }
 
     /// While invisible, the displayed surface is purgeable too; redraw once visible. Returns

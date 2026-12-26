@@ -1,6 +1,6 @@
 use std::{collections::HashMap, time::Instant};
 
-use cpui::{Color, Font, Rect, Sizing, Ui};
+use cpui::{Font, TextFade, Ui};
 
 use crate::skin;
 
@@ -49,14 +49,14 @@ impl MarqueeState {
     }
 }
 
-/// Exact React SessionTitle: no ellipsis, 16px right-edge fade at rest, smooth hover marquee.
+/// Exact React SessionTitle: no ellipsis, true per-glyph alpha edge fade (seamless over frosted
+/// glass and hover highlights), plus smooth hover marquee for overflowing titles.
 pub fn session_title(
     marquee: &mut MarqueeState,
     ui: &mut Ui<'_>,
     key: &str,
     title: &str,
     hovered: bool,
-    row_bg: Color,
 ) {
     let fg = skin::palette(ui.theme().is_dark()).sidebar_text;
     let now = Instant::now();
@@ -64,34 +64,54 @@ pub fn session_title(
     let hover_elapsed = marquee.hover_elapsed(key, hovered, now);
     let mut offset = marquee.offsets.get(key).copied().unwrap_or(0.0);
     let (mut repaint, mut new_offset) = (false, offset);
-    let title_owned = title.to_owned();
+    let text_w = ui.text_width(Font::ui(14.0), title);
 
-    ui.canvas(Sizing::FILL, 20.0).passive().paint(|p| {
-        let clip_w = p.size().0;
-        let font = Font::ui(14.0);
-        let text_w = p.measure(font, &title_owned);
-        let overflow = if clip_w > 1.0 {
-            (text_w - clip_w).max(0.0)
-        } else {
-            0.0
-        };
-        if hovered && overflow > 0.5 {
-            if hover_elapsed < HOVER_DELAY_S {
-                repaint = true;
-            } else {
-                offset = (offset + SPEED_PX_PER_SEC * dt).min(overflow);
-                repaint = offset < overflow;
-            }
-        } else if offset > 0.0 {
-            let speed = (overflow / RETURN_DUR_S).max(160.0);
-            offset = (offset - speed * dt).max(0.0);
-            repaint = offset > 0.0;
-        }
-        new_offset = offset;
-        p.text(font, (-offset, 1.0), &title_owned, fg);
-        if overflow > 0.5 && !(hovered && offset > 0.5) {
-            paint_right_fade(p, clip_w, row_bg);
-        }
+    ui.key(("title-clip", key), |ui| {
+        ui.row()
+            .fill()
+            .min_w(0.0)
+            .h(20.0)
+            .overflow_hidden()
+            .items_center()
+            .children(|ui| {
+                let clip_w = ui.available_width();
+                let overflow = if clip_w > 1.0 {
+                    (text_w - clip_w).max(0.0)
+                } else {
+                    0.0
+                };
+                if hovered && overflow > 0.5 {
+                    if hover_elapsed < HOVER_DELAY_S {
+                        repaint = true;
+                    } else {
+                        offset = (offset + SPEED_PX_PER_SEC * dt).min(overflow);
+                        repaint = offset < overflow;
+                    }
+                } else if offset > 0.0 {
+                    let speed = (overflow / RETURN_DUR_S).max(160.0);
+                    offset = (offset - speed * dt).max(0.0);
+                    repaint = offset > 0.0;
+                }
+                new_offset = offset;
+                let max_fade = FADE_W.min(clip_w * 0.5);
+                let left_fade = if offset > 0.5 {
+                    offset.min(max_fade)
+                } else {
+                    0.0
+                };
+                let remaining = (overflow - offset).max(0.0);
+                let right_fade = if remaining > 0.5 {
+                    max_fade.min(remaining + 6.0)
+                } else {
+                    0.0
+                };
+                ui.row().offset(-offset, 0.0).children(|ui| {
+                    let el = ui.text(title).text_size(14.0).text_color(fg).no_shrink();
+                    if left_fade > 0.5 || right_fade > 0.5 {
+                        el.text_fade(TextFade::edges(left_fade, right_fade));
+                    }
+                });
+            });
     });
 
     if new_offset > 0.0 {
@@ -101,19 +121,5 @@ pub fn session_title(
     }
     if repaint {
         ui.request_repaint();
-    }
-}
-
-fn paint_right_fade(p: &mut cpui::Painter<'_>, clip_w: f32, row_bg: Color) {
-    let fade_w = FADE_W.min(clip_w * 0.5);
-    let steps = 8;
-    let step_w = fade_w / steps as f32;
-    let start_x = clip_w - fade_w;
-    for i in 0..steps {
-        let t = (i as f32 + 0.5) / steps as f32;
-        p.rect(
-            Rect::new(start_x + i as f32 * step_w, 0.0, step_w + 0.5, 20.0),
-            row_bg.alpha(t * t),
-        );
     }
 }

@@ -2,13 +2,21 @@
 
 #[cfg(target_vendor = "apple")]
 mod apple;
-#[cfg(not(any(target_vendor = "apple", target_arch = "wasm32")))]
+#[cfg(not(any(target_vendor = "apple", target_arch = "wasm32", windows)))]
 mod soft;
 #[cfg(target_arch = "wasm32")]
 mod web;
+#[cfg(windows)]
+mod win32;
 
 #[cfg(target_vendor = "apple")]
 pub(crate) use apple::Presenter;
+#[cfg(not(any(target_vendor = "apple", target_arch = "wasm32", windows)))]
+pub(crate) use soft::Presenter;
+#[cfg(target_arch = "wasm32")]
+pub(crate) use web::Presenter;
+#[cfg(windows)]
+pub(crate) use win32::Presenter;
 
 /// Size of the presentation buffer in physical pixels.
 ///
@@ -20,7 +28,3 @@ pub(crate) fn surface_size(window: &winit::window::Window) -> winit::dpi::Physic
         window.inner_size()
     }
 }
-#[cfg(not(any(target_vendor = "apple", target_arch = "wasm32")))]
-pub(crate) use soft::Presenter;
-#[cfg(target_arch = "wasm32")]
-pub(crate) use web::Presenter;

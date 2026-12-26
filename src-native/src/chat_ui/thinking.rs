@@ -80,7 +80,7 @@ pub fn render_active(ui: &mut Ui<'_>, state: &mut UiState, key: &str, content: &
 
 pub(crate) fn latest_line(content: &str) -> (usize, &str) {
     let trimmed = content.trim_end();
-    if trimmed.is_empty() {
+    if trimmed.is_empty() || trimmed.trim() == "[Reasoning redacted]" {
         return (0, "");
     }
     let start = trimmed.rfind('\n').map_or(0, |idx| idx + 1);
