@@ -3,6 +3,9 @@ import { join } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
 import { parseArgs } from 'node:util'
 import { codingExtension } from './coding-extension.mjs'
+import { summaryPolicyExtension } from './summary-policy.mjs'
+import { createSubagentExtension, sanitizeSubagentDetails } from './subagent.mjs'
+import { createSwarmExtension } from './swarm.mjs'
 import { nativeHistoryReply, nativeImageReply } from './native-history.mjs'
 import { isNativeImage } from './native-images.mjs'
 import { installNativeResume } from './native-resume.mjs'
@@ -263,11 +266,37 @@ async function runSession() {
     let currentSession = null
     let currentModelRuntime = null
     let memoryController = null
+    let swarmController = null
     const contextWindowExtension = createContextWindowExtension({
       getSession: () => currentSession,
       settingsManager,
     })
-    const extraExtensions = [pi => codingExtension(pi, () => currentSession)]
+    const extraExtensions = [
+      pi => codingExtension(pi, () => currentSession),
+      summaryPolicyExtension,
+      createSubagentExtension({
+        cwd,
+        agentDir,
+        settingsManager,
+        sdk,
+        getSession: () => currentSession,
+        getModelRuntime: () => currentModelRuntime,
+      }),
+      createSwarmExtension({
+        cwd,
+        agentDir,
+        settingsManager,
+        sdk,
+        getSession: () => currentSession,
+        getModelRuntime: () => currentModelRuntime,
+        onView: (view) => {
+          writeRawStdout(JSON.stringify({ type: 'piazza_swarm_view', view }) + '\n')
+        },
+        onController: (ctrl) => {
+          swarmController = ctrl
+        },
+      }),
+    ]
     if (ocuMod) extraExtensions.push(ocuMod.createComputerUseExtension())
     extraExtensions.push(contextWindowExtension)
     if (memoryMod) {
@@ -324,6 +353,7 @@ async function runSession() {
     })
     currentSession = created.session
     created.session._piazzaMemoryController = memoryController
+    created.session._piazzaSwarmController = swarmController
     applySavedContextWindow(created.session, settingsManager)
     if (titleMod) {
       titleMod.nameNewSession(created.session, modelRuntime, () => runtime.session === created.session, (pending) => {
@@ -362,6 +392,8 @@ function findCustomHandler(type) {
       return respondSeedFromSession
     case 'consolidate_memories':
       return respondConsolidateMemories
+    case 'swarm_action':
+      return respondSwarmAction
     default:
       return undefined
   }
@@ -439,7 +471,8 @@ function installCustomCommands(runtime) {
         line.includes('"rewind_before"') ||
         line.includes('"get_branch_fork_messages"') ||
         line.includes('"seed_from_session"') ||
-        line.includes('"consolidate_memories"')
+        line.includes('"consolidate_memories"') ||
+        line.includes('"swarm_action"')
       ) {
         try {
           const command = JSON.parse(line)
@@ -499,7 +532,22 @@ function sendRpcReply(command, body) {
 
 function respondNativeHistory(runtime, command) {
   try {
+    const sid = runtime.session?.sessionManager?.getSessionId?.() ?? ''
+    runtime.session?._piazzaSwarmController?.syncSession?.(sid)
     sendRpcReply(command, nativeHistoryReply(runtime.session.sessionManager, command, projectNativeMessage))
+  } catch (error) {
+    sendRpcReply(command, { success: false, error: formatFatalError(error) })
+  }
+}
+
+async function respondSwarmAction(runtime, command) {
+  try {
+    const ctrl = runtime.session?._piazzaSwarmController
+    if (!ctrl) {
+      return sendRpcReply(command, { success: false, error: '当前会话未启用蜂巢模块' })
+    }
+    const res = await ctrl.handleAction(command.action)
+    sendRpcReply(command, { success: Boolean(res?.ok), data: res, ...(res?.error ? { error: res.error } : {}) })
   } catch (error) {
     sendRpcReply(command, { success: false, error: formatFatalError(error) })
   }
@@ -516,9 +564,13 @@ function respondNativeImage(runtime, command) {
 function summarizeToolArgs(name, args) {
   const keys = name === 'bash'
     ? ['command']
-    : name.startsWith('memory_')
-      ? ['title', 'query', 'id', 'summary', 'scope']
-      : ['file_path', 'path', 'filePath', 'pattern', 'query', 'queries', 'url', 'urls']
+    : name === 'spawn_subagent' || name === 'subagent'
+      ? ['title', 'task', 'agent']
+      : name.startsWith('swarm_') || name.startsWith('board_')
+        ? ['goal', 'name', 'worker', 'to', 'text', 'summary', 'action']
+        : name.startsWith('memory_')
+          ? ['title', 'query', 'id', 'summary', 'scope']
+          : ['file_path', 'path', 'filePath', 'pattern', 'query', 'queries', 'url', 'urls']
   const read = (value) => {
     if (typeof value === 'string' && value.trim()) return value
     if (Array.isArray(value)) {
@@ -606,6 +658,8 @@ function projectNativeMessage({ entry: { id, timestamp: entryTimestamp, message 
         diff: typeof details.diff === 'string' ? nativeTextPreview(details.diff, 8_000) : '',
         ...(Number.isSafeInteger(details.additions) && details.additions >= 0 && details.additions <= 0xffffffff && { additions: details.additions }),
         ...(Number.isSafeInteger(details.deletions) && details.deletions >= 0 && details.deletions <= 0xffffffff && { deletions: details.deletions }),
+        ...(details.subagent ? { subagent: sanitizeSubagentDetails(details.subagent) } : {}),
+        ...(details.swarm && typeof details.swarm === 'object' ? { swarm: details.swarm } : {}),
       },
     }),
     ...(typeof message.timestamp === 'number' ? { timestamp: message.timestamp } : {}),

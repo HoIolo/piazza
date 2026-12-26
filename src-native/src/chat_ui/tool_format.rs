@@ -7,6 +7,7 @@ pub enum ToolKind {
     Edit,
     WebSearch,
     Web,
+    Subagent,
     Other,
 }
 
@@ -54,13 +55,13 @@ pub fn integration_summary(names: &[&str]) -> Option<String> {
 
 pub fn tool_verb(name: &str, running: bool) -> String {
     let pair = match name {
-        "bash" => Some(("正在运行", "已运行")),
+        "bash" | "powershell" => Some(("正在运行", "已运行")),
         "read" => Some(("正在读取", "已读取")),
         "write" => Some(("正在写入", "已写入")),
         "edit" => Some(("正在编辑", "已编辑")),
-        "glob" => Some(("正在查找", "已查找")),
+        "glob" | "find" => Some(("正在查找", "已查找")),
         "grep" => Some(("正在搜索", "已搜索")),
-        "list" => Some(("正在列出", "已列出")),
+        "list" | "ls" => Some(("正在列出", "已列出")),
         "fetch" | "web_fetch" | "fetch_content" => Some(("正在访问网页", "已访问网页")),
         "web_search" | "search_web" => Some(("正在搜索网页", "已搜索网页")),
         "piazza_update_plan" | "todo" => Some(("正在更新清单", "已更新清单")),
@@ -69,6 +70,14 @@ pub fn tool_verb(name: &str, running: bool) -> String {
         "memory_search" => Some(("正在检索记忆", "已检索记忆")),
         "memory_delete" => Some(("正在遗忘", "已删除记忆")),
         "session_search" => Some(("正在检索历史会话", "已检索历史会话")),
+        "spawn_subagent" | "subagent" => Some(("正在运行子代理", "子代理已完成")),
+        "swarm_spawn" => Some(("正在派出工蜂", "已派出工蜂")),
+        "swarm_tasks" => Some(("正在更新蜂巢任务", "已更新蜂巢任务")),
+        "board_post" => Some(("正在发布留言", "已发布留言")),
+        "board_read" => Some(("正在读取留言板", "已读取留言板")),
+        "swarm_land" => Some(("正在落地工蜂改动", "已落地工蜂改动")),
+        "swarm_remove" => Some(("正在退役工蜂", "已退役工蜂")),
+        "swarm_end" => Some(("正在结束蜂巢", "已结束蜂巢")),
         _ => None,
     };
     match pair {
@@ -85,13 +94,13 @@ pub fn tool_verb(name: &str, running: bool) -> String {
 
 pub fn tool_title(name: &str) -> &str {
     match name {
-        "bash" => "Shell",
+        "bash" | "powershell" => "Shell",
         "read" => "读取文件",
         "write" => "写入文件",
         "edit" => "编辑文件",
-        "glob" => "查找文件",
+        "glob" | "find" => "查找文件",
         "grep" => "搜索内容",
-        "list" => "列出目录",
+        "list" | "ls" => "列出目录",
         "web_search" | "search_web" => "搜索网页",
         "fetch" | "web_fetch" | "fetch_content" => "访问网页",
         "memory_write" => "写入记忆",
@@ -99,13 +108,21 @@ pub fn tool_title(name: &str) -> &str {
         "memory_search" => "检索记忆",
         "memory_delete" => "删除记忆",
         "session_search" => "检索历史会话",
+        "spawn_subagent" | "subagent" => "子代理",
+        "swarm_spawn" => "派出工蜂",
+        "swarm_tasks" => "蜂巢任务",
+        "board_post" => "蜂巢留言",
+        "board_read" => "读取留言板",
+        "swarm_land" => "落地改动",
+        "swarm_remove" => "退役工蜂",
+        "swarm_end" => "结束蜂巢",
         other => other,
     }
 }
 
 pub fn tool_kind(name: &str) -> ToolKind {
     match name {
-        "bash" => ToolKind::Command,
+        "bash" | "powershell" => ToolKind::Command,
         "read" | "memory_read" => ToolKind::Read,
         "grep" | "glob" | "find" | "memory_search" | "session_search" => ToolKind::Search,
         "list" | "ls" => ToolKind::List,
@@ -114,12 +131,14 @@ pub fn tool_kind(name: &str) -> ToolKind {
         }
         "web_search" | "search_web" => ToolKind::WebSearch,
         "fetch" | "web_fetch" | "fetch_content" => ToolKind::Web,
+        "spawn_subagent" | "subagent" | "swarm_spawn" | "swarm_tasks" | "board_post"
+        | "board_read" | "swarm_land" | "swarm_remove" | "swarm_end" => ToolKind::Subagent,
         _ => ToolKind::Other,
     }
 }
 
 pub fn summarize_group(names: &[&str]) -> String {
-    let mut counts = [0usize; 8];
+    let mut counts = [0usize; 9];
     for name in names {
         let idx = match tool_kind(name) {
             ToolKind::Read => 0,
@@ -129,11 +148,12 @@ pub fn summarize_group(names: &[&str]) -> String {
             ToolKind::Command => 4,
             ToolKind::WebSearch => 5,
             ToolKind::Web => 6,
-            ToolKind::Other => 7,
+            ToolKind::Subagent => 7,
+            ToolKind::Other => 8,
         };
         counts[idx] += 1;
     }
-    let templates: [(usize, &str, &str); 8] = [
+    let templates: [(usize, &str, &str); 9] = [
         (0, "读取 ", " 个文件"),
         (1, "搜索 ", " 次"),
         (2, "列出 ", " 次目录"),
@@ -141,7 +161,8 @@ pub fn summarize_group(names: &[&str]) -> String {
         (4, "运行 ", " 条命令"),
         (5, "搜索 ", " 次网页"),
         (6, "访问 ", " 个网页"),
-        (7, "调用 ", " 次工具"),
+        (7, "运行 ", " 个子代理"),
+        (8, "调用 ", " 次工具"),
     ];
     let parts: Vec<String> = templates
         .into_iter()

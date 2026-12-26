@@ -107,12 +107,12 @@ pub fn render_table(
     rows: &[TableRow],
     max_w: f32,
     fade: Option<FadeWindow>,
-) {
+) -> Option<String> {
     let cols = headers
         .len()
         .max(rows.iter().map(Vec::len).max().unwrap_or(0));
     if cols == 0 {
-        return;
+        return None;
     }
     let dark = ui.theme().is_dark();
     let colors = skin::palette(dark);
@@ -143,6 +143,7 @@ pub fn render_table(
         Color::hex(0x0f172a).alpha(0.10 * line_a)
     };
 
+    let mut clicked_link = None;
     let paint_body = |ui: &mut Ui<'_>| {
         let mut offset = 0usize;
         ui.column()
@@ -166,7 +167,8 @@ pub fn render_table(
                                 });
                                 let pr = if c + 1 == cols { 0.0 } else { 18.0 };
                                 let cell_w = (w - pr - 26.0 / cols as f32).max(40.0);
-                                ui.column()
+                                let hit = ui
+                                    .column()
                                     .w((w - 26.0 / cols as f32).max(44.0))
                                     .min_w(0.0)
                                     .pr(pr)
@@ -179,8 +181,11 @@ pub fn render_table(
                                             FontWeight::SEMIBOLD,
                                             cell_w,
                                             cf,
-                                        );
+                                        )
                                     });
+                                if hit.is_some() {
+                                    clicked_link = hit;
+                                }
                                 offset += len;
                             }
                         });
@@ -207,7 +212,8 @@ pub fn render_table(
                                 } else {
                                     (secondary_ink, FontWeight::NORMAL)
                                 };
-                                ui.column()
+                                let hit = ui
+                                    .column()
                                     .w((w - 26.0 / cols as f32).max(44.0))
                                     .min_w(0.0)
                                     .pr(pr)
@@ -220,8 +226,11 @@ pub fn render_table(
                                             cell_wgt,
                                             cell_w,
                                             cf,
-                                        );
+                                        )
                                     });
+                                if hit.is_some() {
+                                    clicked_link = hit;
+                                }
                                 offset += len;
                             }
                         });
@@ -242,6 +251,7 @@ pub fn render_table(
     } else {
         ui.column().w_fill().children(paint_body);
     }
+    clicked_link
 }
 
 fn column_widths(

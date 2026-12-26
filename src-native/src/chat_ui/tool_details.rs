@@ -35,23 +35,31 @@ pub fn render_details(ui: &mut Ui<'_>, state: &mut UiState, exec: &ToolExec) {
                 .children(|ui| {
                     render_command(ui, state, exec, args, command.is_some(), hovered);
                     if !exec.output.is_empty() {
-                        let (_, scroll) = ui
-                            .scroll()
-                            .w_fill()
-                            .max_h(144.0)
-                            .p(layout.small)
-                            .children_with_response(|ui| {
-                                ui.scroll().flex_row().w_fill().children(|ui| {
-                                    ui.text(&exec.output)
-                                        .mono()
-                                        .font_medium()
-                                        .text_size(px("fs-desc"))
-                                        .text_color(colors.tertiary)
-                                        .preformatted()
-                                        .selectable();
+                        ui.stack().w_fill().children(|ui| {
+                            let (_, scroll) = ui
+                                .scroll()
+                                .w_fill()
+                                .max_h(144.0)
+                                .p(layout.small)
+                                .children_with_response(|ui| {
+                                    ui.scroll().flex_row().w_fill().children(|ui| {
+                                        ui.text(&exec.output)
+                                            .mono()
+                                            .font_medium()
+                                            .text_size(px("fs-desc"))
+                                            .text_color(colors.tertiary)
+                                            .preformatted()
+                                            .selectable();
+                                    });
                                 });
-                            });
-                        tool_scroll::fade_edges(ui, &scroll, layout.medium, colors.code);
+                            tool_scroll::fade_edges_in_stack(
+                                ui,
+                                &scroll,
+                                layout.medium,
+                                colors.code,
+                                1.0,
+                            );
+                        });
                     }
                     render_status(ui, exec);
                 });

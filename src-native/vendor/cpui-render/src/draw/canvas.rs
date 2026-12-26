@@ -286,7 +286,8 @@ impl Stroke {
     /// # });
     /// ```
     pub fn rounded_rect(rect: crate::Rect, radius: f32) -> [Stroke; 8] {
-        let (x, y, r) = (rect.x, rect.y, radius);
+        let max_r = (rect.w.min(rect.h) * 0.5).max(0.0);
+        let (x, y, r) = (rect.x, rect.y, radius.clamp(0.0, max_r));
         let (right, bottom) = (rect.right(), rect.bottom());
         [
             Stroke::Line(x + r, y, right - r, y),

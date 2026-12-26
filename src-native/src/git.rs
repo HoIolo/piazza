@@ -194,6 +194,152 @@ pub fn checkout_branch(cwd: &str, branch: &str, create: bool, remote: bool) -> R
     Err(String::from_utf8_lossy(&output.stderr).trim().to_string())
 }
 
+/// 工作区单文件状态快照，用于对比单轮（Turn）前后的实际文件改动增量。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileDigest {
+    pub status: String,
+    pub additions: Option<u32>,
+    pub deletions: Option<u32>,
+    pub size: u64,
+    pub mtime_nanos: u128,
+}
+
+/// 采集当前 Git 工作区的脏文件与未跟踪文件快照（路径相对 `cwd`、统一使用 `/`）。
+pub fn workspace_snapshot(cwd: &str) -> Option<std::collections::HashMap<String, FileDigest>> {
+    use std::collections::HashMap;
+    let git = git_bin()?;
+    let status_out = git_command(git)
+        .args([
+            "-c",
+            "core.quotePath=false",
+            "status",
+            "--porcelain=v1",
+            "-uall",
+        ])
+        .current_dir(cwd)
+        .output()
+        .ok()?;
+    if !status_out.status.success() {
+        return None;
+    }
+    let prefix = git_command(git)
+        .args(["rev-parse", "--show-prefix"])
+        .current_dir(cwd)
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().replace('\\', "/"))
+        .unwrap_or_default();
+
+    let mut numstat: HashMap<String, (Option<u32>, Option<u32>)> = HashMap::new();
+    let diff_out = git_command(git)
+        .args([
+            "-c",
+            "core.quotePath=false",
+            "diff",
+            "--numstat",
+            "--relative",
+            "HEAD",
+        ])
+        .current_dir(cwd)
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .or_else(|| {
+            git_command(git)
+                .args(["-c", "core.quotePath=false", "diff", "--numstat", "--relative"])
+                .current_dir(cwd)
+                .output()
+                .ok()
+                .filter(|o| o.status.success())
+        });
+    if let Some(out) = diff_out {
+        for line in String::from_utf8_lossy(&out.stdout).lines() {
+            let mut parts = line.splitn(3, '\t');
+            let (Some(a), Some(d), Some(raw_path)) = (parts.next(), parts.next(), parts.next())
+            else {
+                continue;
+            };
+            let path = clean_git_path(raw_path);
+            if path.is_empty() {
+                continue;
+            }
+            numstat.insert(path, (a.parse::<u32>().ok(), d.parse::<u32>().ok()));
+        }
+    }
+
+    let mut map = HashMap::new();
+    for line in String::from_utf8_lossy(&status_out.stdout).lines() {
+        if line.len() < 4 {
+            continue;
+        }
+        let code = line[..2].to_owned();
+        let rest = &line[3..];
+        let raw_path = rest
+            .split_once(" -> ")
+            .map_or(rest, |(_, new_path)| new_path);
+        let mut rel = clean_git_path(raw_path);
+        if !prefix.is_empty() {
+            let Some(stripped) = rel.strip_prefix(&prefix) else {
+                continue;
+            };
+            rel = stripped.to_owned();
+        }
+        if rel.is_empty() || rel.ends_with('/') {
+            continue;
+        }
+        let full = Path::new(cwd).join(&rel);
+        let (size, mtime_nanos) = std::fs::metadata(&full).map_or((0, 0), |m| {
+            let mtime = m
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map_or(0, |d| d.as_nanos());
+            (m.len(), mtime)
+        });
+        let (mut additions, mut deletions) = numstat.get(&rel).copied().unwrap_or((None, None));
+        if additions.is_none()
+            && deletions.is_none()
+            && (code == "??" || code.starts_with('A'))
+            && size <= 512 * 1024
+            && let Some(lines) = count_text_lines(&full)
+        {
+            additions = Some(lines);
+            deletions = Some(0);
+        }
+        map.insert(
+            rel,
+            FileDigest {
+                status: code,
+                additions,
+                deletions,
+                size,
+                mtime_nanos,
+            },
+        );
+    }
+    Some(map)
+}
+
+fn clean_git_path(raw: &str) -> String {
+    let trimmed = raw.trim();
+    let unquoted = trimmed
+        .strip_prefix('"')
+        .and_then(|s| s.strip_suffix('"'))
+        .unwrap_or(trimmed);
+    unquoted.replace('\\', "/").trim_start_matches("./").to_owned()
+}
+
+fn count_text_lines(path: &Path) -> Option<u32> {
+    let bytes = std::fs::read(path).ok()?;
+    let probe = &bytes[..bytes.len().min(4096)];
+    if probe.contains(&0) {
+        return None;
+    }
+    let text = std::str::from_utf8(&bytes).ok()?;
+    Some(text.lines().count() as u32)
+}
+
 /// 工作区改动统计，用于右侧面板的「变更」一行。
 pub fn diff_stat(cwd: &str) -> Option<(u32, u32)> {
     let git = git_bin()?;

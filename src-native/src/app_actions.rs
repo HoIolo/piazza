@@ -124,6 +124,9 @@ impl Piazza {
                 cached,
             );
         }
+        if self.chat.swarm.view.is_none() {
+            self.panel.close_swarm();
+        }
     }
 
     pub(crate) fn refresh_branch(&mut self, waker: &Waker) {
@@ -157,6 +160,7 @@ impl Piazza {
 
     pub(crate) fn discard_and_fresh_session(&mut self, ui: &mut Ui<'_>) {
         self.chat = crate::chat::Chat::default();
+        self.panel.close_swarm();
         self.selected = None;
         self.title.clear();
         self.renaming = false;

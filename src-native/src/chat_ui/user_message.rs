@@ -32,6 +32,7 @@ pub fn render(
     row_key: &str,
     placement: Placement,
     inner_width: f32,
+    flight_target: bool,
 ) -> Option<UserAction> {
     let layout = skin::layout();
     let gap = layout.message_gap;
@@ -46,10 +47,17 @@ pub fn render(
     let (text, attachments) = split_prompt_attachments(&msg.text);
     let edit_index = user_index.filter(|_| editable && !msg.text.trim().is_empty());
     let editing = user_index.is_some() && state.editing_user == user_index;
+    let hidden_by_flight = flight_target && !editing;
     let hover_key = format!("user:{row_key}");
-    let hovered = state.is_hovered(&hover_key);
-    let action_opacity = ui.animate(("user-act", row_key), if hovered { 1.0 } else { 0.0 });
+    let hovered = !hidden_by_flight && state.is_hovered(&hover_key);
+    let action_opacity = if hidden_by_flight {
+        0.0
+    } else {
+        ui.animate(("user-act", row_key), if hovered { 1.0 } else { 0.0 })
+    };
     let mut outcome = None;
+    let mut bubble_rect = cpui::Rect::new(0.0, 0.0, 0.0, 0.0);
+    let mut content_rect = cpui::Rect::new(0.0, 0.0, 0.0, 0.0);
     let (_, row_resp) = ui
         .column()
         .w_fill()
@@ -59,7 +67,8 @@ pub fn render(
         .pb(bottom)
         .children_with_response(|ui| {
             let content_max = (inner_width * 0.70).max(120.0);
-            ui.column()
+            let (_, content_resp) = ui
+                .column()
                 .max_w(if editing {
                     inner_width.min(560.0)
                 } else {
@@ -67,7 +76,8 @@ pub fn render(
                 })
                 .items_end()
                 .gap(layout.small)
-                .children(|ui| {
+                .when(hidden_by_flight, |c| c.opacity(0.0))
+                .children_with_response(|ui| {
                     message_images::render(ui, &msg.images);
                     render_files(ui, &attachments);
                     if editing {
@@ -79,13 +89,14 @@ pub fn render(
                             inner_width,
                         );
                     } else if !text.is_empty() {
-                        ui.column()
+                        let (_, b_resp) = ui
+                            .column()
                             .max_w(content_max)
                             .px(16.0)
                             .py(10.0)
                             .rounded(layout.bubble)
                             .bg(colors.bubble)
-                            .children(|ui| {
+                            .children_with_response(|ui| {
                                 let body = ui.theme().font_size;
                                 let (ink, _, _) =
                                     crate::markdown_blocks::reading_ink(ui.theme().is_dark());
@@ -95,12 +106,19 @@ pub fn render(
                                     .text_color(ink)
                                     .selectable();
                             });
+                        bubble_rect = b_resp.rect();
                     }
                 });
+            content_rect = content_resp.rect();
             if !editing && (edit_index.is_some() || !text.is_empty() || !msg.images.is_empty()) {
                 render_actions(ui, state, row_key, msg, edit_index, &text, action_opacity);
             }
         });
+    if hidden_by_flight {
+        state
+            .send_flight
+            .record_target(content_rect, bubble_rect, inner_width);
+    }
     state.track_hover(ui, row_resp.rect(), hover_key);
     outcome
 }

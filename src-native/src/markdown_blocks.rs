@@ -44,6 +44,10 @@ pub enum MdBlock {
         headers: TableRow,
         rows: Vec<TableRow>,
     },
+    Image {
+        alt: String,
+        src: String,
+    },
     Rule,
 }
 
@@ -56,7 +60,7 @@ impl MdBlock {
             | Self::Paragraph { spans } => spans_char_len(spans),
             Self::Code { code, .. } => code_char_len(code),
             Self::Table { headers, rows } => table_char_len(headers, rows),
-            Self::Rule => 0,
+            Self::Image { .. } | Self::Rule => 0,
         }
     }
 }
@@ -93,6 +97,8 @@ pub struct ParseState {
     pub style: InlineStyle,
     pub link_url: Option<String>,
     pub link_label: String,
+    pub image_src: Option<String>,
+    pub image_alt: String,
     pub code_lang: Option<String>,
     pub code_buf: String,
     pub heading: Option<HeadingLevel>,
@@ -106,6 +112,8 @@ impl ParseState {
     pub fn push_text(&mut self, value: &str) {
         if self.code_lang.is_some() {
             self.code_buf.push_str(value);
+        } else if self.image_src.is_some() {
+            self.image_alt.push_str(value);
         } else if self.link_url.is_some() {
             self.link_label.push_str(value);
         } else if self.table.in_cell {
@@ -123,7 +131,9 @@ impl ParseState {
     }
 
     pub fn push_code(&mut self, code: &str) {
-        if self.link_url.is_some() {
+        if self.image_src.is_some() {
+            self.image_alt.push_str(code);
+        } else if self.link_url.is_some() {
             self.link_label.push_str(code);
         } else if self.table.in_cell {
             self.table.push_code(code);
@@ -187,6 +197,7 @@ pub fn render_block(
     let colors = skin::palette(dark);
     let (body_ink, heading_ink, secondary_ink) = reading_ink(dark);
     let body_size = ui.theme().font_size;
+    let mut clicked_link = None;
     match block {
         MdBlock::Heading { level, spans } => {
             let (size, color, weight) = match level {
@@ -195,7 +206,7 @@ pub fn render_block(
                 HeadingLevel::H3 => (body_size + 1.5, heading_ink, cpui::FontWeight::SEMIBOLD),
                 _ => (body_size, body_ink, cpui::FontWeight::SEMIBOLD),
             };
-            ui.column().w_fill().min_w(0.0).children(|ui| {
+            clicked_link = ui.column().w_fill().min_w(0.0).children(|ui| {
                 render_inline_styled(ui, spans, size, color, weight, max_w, fade)
             });
         }
@@ -203,7 +214,10 @@ pub fn render_block(
             marker,
             depth,
             spans,
-        } => render_list_item(ui, marker, *depth, spans, body_size, body_ink, max_w, fade),
+        } => {
+            clicked_link =
+                render_list_item(ui, marker, *depth, spans, body_size, body_ink, max_w, fade);
+        }
         MdBlock::BlockQuote { spans } => {
             let bar_a = fade.map_or(1.0, |f| f.element_opacity(0.0));
             let bar = if dark {
@@ -217,7 +231,8 @@ pub fn render_block(
                 Color::hex(0x0f172a).alpha(0.028 * bar_a)
             };
             let inner_w = (max_w - 42.0).max(80.0);
-            ui.row()
+            clicked_link = ui
+                .row()
                 .w_fill()
                 .min_w(0.0)
                 .px(13.0)
@@ -232,22 +247,34 @@ pub fn render_block(
                     });
                     ui.column().fill().min_w(0.0).children(|ui| {
                         render_inline(ui, spans, body_size, secondary_ink, inner_w, fade)
-                    });
+                    })
                 });
         }
         MdBlock::Paragraph { spans } => {
-            ui.column().w_fill().min_w(0.0).children(|ui| {
+            clicked_link = ui.column().w_fill().min_w(0.0).children(|ui| {
                 render_inline(ui, spans, body_size, body_ink, max_w, fade)
             });
         }
-        MdBlock::Code { lang, code } => code_block(ui, chat_ui, lang, code, fade),
-        MdBlock::Table { headers, rows } => render_table(ui, headers, rows, max_w, fade),
+        MdBlock::Code { lang, code } => {
+            code_block(ui, chat_ui, lang, code, fade);
+            return;
+        }
+        MdBlock::Table { headers, rows } => {
+            clicked_link = render_table(ui, headers, rows, max_w, fade);
+        }
+        MdBlock::Image { alt, src } => {
+            crate::markdown_media::render_image(ui, chat_ui, alt, src, max_w, fade);
+            return;
+        }
         MdBlock::Rule => {
             let c = colors.border;
             ui.row()
                 .w_fill()
                 .children(|ui| crate::chat_ui::divider(ui, c));
         }
+    }
+    if let Some(dest) = clicked_link {
+        crate::markdown_media::open_link(chat_ui, &dest);
     }
 }
 
@@ -261,7 +288,7 @@ fn render_list_item(
     body_ink: Color,
     max_w: f32,
     fade: Option<FadeWindow>,
-) {
+) -> Option<String> {
     let colors = skin::palette(ui.theme().is_dark());
     let indent = 4.0 + depth.saturating_sub(1) as f32 * 20.0;
     let marker_w = match marker {
@@ -347,6 +374,6 @@ fn render_list_item(
             ui.column()
                 .fill()
                 .min_w(0.0)
-                .children(|ui| render_inline(ui, spans, size, text_color, inner_w, fade));
-        });
+                .children(|ui| render_inline(ui, spans, size, text_color, inner_w, fade))
+        })
 }

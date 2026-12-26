@@ -45,6 +45,8 @@ pub fn restore_tools(
                     diff: details.map(|d| d.diff.clone()).unwrap_or_default(),
                     additions: details.and_then(|d| d.additions),
                     deletions: details.and_then(|d| d.deletions),
+                    subagent: details.and_then(|d| d.subagent.clone()),
+                    swarm: details.and_then(|d| d.swarm.clone()),
                 },
             );
         }

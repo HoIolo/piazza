@@ -30,10 +30,188 @@ mod tests {
         assert_eq!(stabilize_streaming("调用 `render_inli"), "调用 `render_inli`");
         assert_eq!(stabilize_streaming("调用 `"), "调用 ");
         assert_eq!(stabilize_streaming("查看 [文档](https://exam"), "查看 文档");
+        assert_eq!(stabilize_streaming("效果如下\n![最终截图](out/shot"), "效果如下\n");
         assert_eq!(stabilize_streaming("第一段\n###"), "第一段\n");
         assert_eq!(
             stabilize_streaming("```rust\nlet a = 1;\n``"),
             "```rust\nlet a = 1;\n"
+        );
+    }
+
+    #[test]
+    fn markdown_media_resolves_windows_macos_spaces_utf8_and_blocks_unsafe_schemes() {
+        use crate::markdown_media::{is_allowed_link, resolve_local_path};
+
+        assert!(is_allowed_link("https://example.com/a"));
+        assert!(is_allowed_link("file:///C:/Users/admin/My%20App/shot.png"));
+        assert!(is_allowed_link("src/app.rs#L10-L24"));
+        assert!(!is_allowed_link("javascript:alert(1)"));
+        assert!(!is_allowed_link("data:image/png;base64,AAA"));
+
+        let win = resolve_local_path("file:///C:/Users/admin/My%20App/out.png", "C:\\Users\\admin\\My App")
+            .expect("win file uri");
+        assert_eq!(win.rel_in_cwd.as_deref(), Some("out.png"));
+
+        let mac = resolve_local_path("file:///Users/dev/%E6%88%AA%E5%9B%BE.png", "/Users/dev")
+            .expect("mac utf8 uri");
+        assert_eq!(mac.rel_in_cwd.as_deref(), Some("截图.png"));
+
+        let rel = resolve_local_path("src/chat_ui/assistant.rs#L42-L60", "/repo").expect("rel");
+        assert_eq!(rel.rel_in_cwd.as_deref(), Some("src/chat_ui/assistant.rs"));
+        assert_eq!(rel.line, Some(42));
+
+        let colon = resolve_local_path("src/main.rs:128:4", "/repo").expect("colon line");
+        assert_eq!(colon.rel_in_cwd.as_deref(), Some("src/main.rs"));
+        assert_eq!(colon.line, Some(128));
+    }
+
+    #[test]
+    fn multi_file_apply_patch_and_turn_git_delta_merge_cleanly() {
+        use crate::chat_ui::file_change_collect::{
+            FileChange, extract_patch_changes, merge_file_changes,
+        };
+
+        let patch = "\
+*** Begin Patch
+*** Update File: src/a.rs
+@@
+-old
++new1
++new2
+*** Add File: src/b.rs
++fn hello() {}
+*** End Patch";
+        let parsed = extract_patch_changes(patch, "");
+        assert_eq!(
+            parsed,
+            vec![
+                FileChange {
+                    path: "src/a.rs".into(),
+                    additions: Some(2),
+                    deletions: Some(1),
+                },
+                FileChange {
+                    path: "src/b.rs".into(),
+                    additions: Some(1),
+                    deletions: Some(0),
+                },
+            ]
+        );
+
+        let merged = merge_file_changes(
+            vec![FileChange {
+                path: "src/a.rs".into(),
+                additions: None,
+                deletions: None,
+            }],
+            &[
+                FileChange {
+                    path: "src/a.rs".into(),
+                    additions: Some(5),
+                    deletions: Some(2),
+                },
+                FileChange {
+                    path: "scripts/generated.json".into(),
+                    additions: Some(18),
+                    deletions: Some(0),
+                },
+            ],
+        );
+        assert_eq!(merged.len(), 2);
+        assert_eq!((merged[0].additions, merged[0].deletions), (Some(5), Some(2)));
+        assert_eq!(merged[1].path, "scripts/generated.json");
+    }
+
+    #[test]
+    fn turn_git_snapshot_captures_only_current_turn_changes() {
+        use std::process::Command;
+
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let git = |args: &[&str]| {
+            let mut cmd = Command::new("git");
+            crate::win_console::hide_console_std(&mut cmd);
+            let out = cmd.args(args).current_dir(root).output().unwrap();
+            assert!(
+                out.status.success(),
+                "git {:?} failed: {}",
+                args,
+                String::from_utf8_lossy(&out.stderr)
+            );
+        };
+        git(&["init", "-q"]);
+        git(&["config", "user.email", "test@piazza.local"]);
+        git(&["config", "user.name", "Piazza Test"]);
+        std::fs::write(root.join("keep.txt"), "line1\nline2\n").unwrap();
+        std::fs::write(root.join("dirty_before.txt"), "base\n").unwrap();
+        git(&["add", "."]);
+        git(&["commit", "-q", "-m", "init"]);
+
+        // Pre-existing dirty file before the turn starts.
+        std::fs::write(root.join("dirty_before.txt"), "base\npreexisting\n").unwrap();
+        let cwd = root.to_string_lossy().into_owned();
+        let before = crate::git::workspace_snapshot(&cwd).expect("before snapshot");
+
+        // Edits made during the turn (simulating bash/script modifications).
+        std::fs::write(root.join("keep.txt"), "line1\nupdated\nadded\n").unwrap();
+        std::fs::write(root.join("created_in_turn.rs"), "fn main() {}\n// ok\n").unwrap();
+        let after = crate::git::workspace_snapshot(&cwd).expect("after snapshot");
+
+        let delta = crate::turn_diff::compute_turn_delta(&before, &after);
+        let paths: Vec<&str> = delta.iter().map(|c| c.path.as_str()).collect();
+        assert_eq!(paths, vec!["created_in_turn.rs", "keep.txt"]);
+        assert_eq!((delta[0].additions, delta[0].deletions), (Some(2), Some(0)));
+        assert_eq!((delta[1].additions, delta[1].deletions), (Some(2), Some(1)));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn offscreen_markdown_renders_inline_local_image_and_opens_file_link_in_panel() {
+        let dir = tempfile::tempdir().unwrap();
+        let img_path = dir.path().join("result preview.png");
+        let pixels = vec![0xff2563eb_u32; 160 * 100];
+        write_png(&img_path, 160, 100, &pixels);
+        std::fs::write(dir.path().join("demo.rs"), "fn ok() {}\n").unwrap();
+
+        let mut app = fixture(false);
+        app.cwd = dir.path().to_string_lossy().into_owned();
+        app.chat.cwd = app.cwd.clone();
+        app.chat.messages.clear();
+        app.chat.messages.push(Message {
+            role: "user".into(),
+            text: "看看最终效果".into(),
+            timestamp: Some(1_764_585_640_000),
+            ..Message::default()
+        });
+        app.chat.messages.push(Message {
+            role: "assistant".into(),
+            text: "已修改 [demo.rs](demo.rs#L1)，最终效果如下：\n\n![渲染结果](result%20preview.png)\n".into(),
+            timestamp: Some(1_764_585_641_000),
+            completed_at: Some("2025-12-01T10:40:53.000Z".into()),
+            ..Message::default()
+        });
+
+        let (mut pv, mut ctx) = (Preview(app), Context::new(skin::theme(false)));
+        let mut target = Offscreen::new(1120.0, 760.0, 1.0).unwrap();
+        let t0 = Instant::now();
+        for i in 0..10 {
+            ctx.input.time = Some(t0 + Duration::from_millis(i * 25));
+            ctx.frame(&mut target, &mut pv);
+            std::thread::sleep(Duration::from_millis(12));
+        }
+        // Verify the blue inline PNG painted into the timeline area.
+        let snap = target.snapshot();
+        let blue_pixels = snap
+            .pixels
+            .iter()
+            .filter(|&&p| {
+                let (r, g, b) = ((p >> 16) & 0xff, (p >> 8) & 0xff, p & 0xff);
+                b > 180 && r < 90 && g < 140
+            })
+            .count();
+        assert!(
+            blue_pixels > 4_000,
+            "expected inline local PNG to paint visibly, found only {blue_pixels} blue pixels"
         );
     }
 

@@ -89,27 +89,29 @@ fn render_list(
             let (_, h) = p.size();
             p.rect(Rect::new(0.0, 0.0, 1.0, h), colors.border);
         });
-        let (_, scroll) = ui
-            .scroll()
-            .w_fill()
-            .max_h(max_height)
-            .pl(layout.medium)
-            .gap(layout.grouped_gap)
-            .children_with_response(|ui| {
-                for exec in execs {
-                    ui.key(&exec.id, |ui| {
-                        let expanded = state.expanded_tools.contains(&exec.id);
-                        let revision = (expanded, exec.running, ui.window_size().0.to_bits());
-                        ui.measured_row(revision, expanded || exec.running, |ui| {
-                            tool_block::render(ui, state, exec);
+        ui.stack().w_fill().children(|ui| {
+            let (_, scroll) = ui
+                .scroll()
+                .w_fill()
+                .max_h(max_height)
+                .pl(layout.medium)
+                .gap(layout.grouped_gap)
+                .children_with_response(|ui| {
+                    for exec in execs {
+                        ui.key(&exec.id, |ui| {
+                            let expanded = state.expanded_tools.contains(&exec.id);
+                            let revision = (expanded, exec.running, ui.window_size().0.to_bits());
+                            ui.measured_row(revision, expanded || exec.running, |ui| {
+                                tool_block::render(ui, state, exec);
+                            });
                         });
-                    });
-                }
-                if let Some(thought) = folded_thinking {
-                    let think_key = format!("{group_key}:think");
-                    thinking::render_active(ui, state, &think_key, thought);
-                }
-            });
-        tool_scroll::fade_edges(ui, &scroll, layout.gutter, colors.canvas);
+                    }
+                    if let Some(thought) = folded_thinking {
+                        let think_key = format!("{group_key}:think");
+                        thinking::render_active(ui, state, &think_key, thought);
+                    }
+                });
+            tool_scroll::fade_edges_in_stack(ui, &scroll, layout.gutter, colors.canvas, 0.0);
+        });
     });
 }

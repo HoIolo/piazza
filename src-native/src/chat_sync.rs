@@ -66,6 +66,7 @@ impl Chat {
         }
         self.send(command("get_session_stats"));
         self.load_history();
+        self.request_swarm_view();
     }
 
     pub(super) fn update_state(&mut self, state: SessionState) {
@@ -124,6 +125,12 @@ impl Chat {
         if self.send(req) {
             (self.error, self.generating, self.tool) = (None, true, None);
             self.ui.start_turn();
+            if !self.ephemeral
+                && let Some(turn_key) = self.ui.turn_started_ms
+            {
+                self.turn_diff
+                    .begin_turn(&self.cwd, turn_key, self.waker.clone());
+            }
             (self.stream.clear(), self.thinking_stream.clear());
         }
     }

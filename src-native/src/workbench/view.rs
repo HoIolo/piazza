@@ -21,7 +21,9 @@ use crate::{
     },
     sessions::ProjectGroup,
     skin, timeline_blocks,
-    timeline_live::{FADE_H, render_bottom_fade, render_jump_button, render_top_fade},
+    timeline_live::{
+        FADE_H, render_bottom_fade_in_stack, render_jump_button_in_stack, render_top_fade_in_stack,
+    },
 };
 
 pub fn agent_chat(
@@ -56,8 +58,6 @@ pub fn agent_chat(
     };
     let main_avail = (avail - rail_w).max(320.0);
     let col_w = (main_avail - layout.gutter * 2.0).clamp(320.0, 760.0);
-    let drawer_covering = !docked_rail && rail_t > 0.02;
-    let mut scroll_resp = None;
 
     ui.stack().fill().children(|ui| {
         ui.row().fill().gap(0.0).children(|ui| {
@@ -75,15 +75,20 @@ pub fn agent_chat(
                             state.draft = prompt;
                         }
                     } else {
-                        let (_, resp) = ui
-                            .scroll()
-                            .stick_to_bottom()
+                        ui.stack()
                             .w(main_avail)
                             .h_fill()
-                            .items_center()
-                            .pt(layout.thread_inset)
-                            .pb(FADE_H + layout.gutter)
-                            .children_with_response(|ui| {
+                            .overflow_hidden()
+                            .children(|ui| {
+                                let (_, resp) = ui
+                                    .scroll()
+                                    .stick_to_bottom()
+                                    .w(main_avail)
+                                    .h_fill()
+                                    .items_center()
+                                    .pt(layout.thread_inset)
+                                    .pb(FADE_H + layout.gutter)
+                                    .children_with_response(|ui| {
                                 ui.column()
                                     .w_fill()
                                     .items_center()
@@ -315,7 +320,13 @@ pub fn agent_chat(
                                         }
                                     });
                             });
-                        scroll_resp = Some(resp);
+                                let srect = ui.scroll_rect(&resp);
+                                if srect.w > 0.0 && srect.h > FADE_H * 2.0 {
+                                    render_top_fade_in_stack(ui, main_avail, colors.canvas, &resp);
+                                    render_bottom_fade_in_stack(ui, main_avail, colors.canvas);
+                                }
+                                render_jump_button_in_stack(ui, &resp, busy, false);
+                            });
                     }
 
                     // Bottom Composer + Whisper-quiet Attention Bar (ONLY when drawer closed & pending items exist)
@@ -409,17 +420,6 @@ pub fn agent_chat(
             });
         }
     });
-
-    if !drawer_covering
-        && let Some(resp) = &scroll_resp
-    {
-        let srect = ui.scroll_rect(resp);
-        if srect.w > 0.0 && srect.h > FADE_H * 2.0 {
-            render_top_fade(ui, srect, colors.canvas, resp);
-            render_bottom_fade(ui, srect, colors.canvas);
-        }
-        render_jump_button(ui, srect, resp, busy);
-    }
 
     (action, open_tab)
 }

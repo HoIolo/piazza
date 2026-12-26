@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use cpui::{Rect, Response, Ui};
 
 const PAGE_SIZE: usize = 20;
@@ -19,15 +21,22 @@ struct Jump {
     from: Option<f32>,
 }
 
+struct SendScroll {
+    from: f32,
+    started_at: Option<Duration>,
+}
+
 #[derive(Default)]
 pub struct HistoryWindow {
     last_extent: Option<f32>,
+    last_offset: f32,
     count: usize,
     prepend_extent: Option<f32>,
     restore_offset: Option<f32>,
     reading_offset: Option<f32>,
     jump: Option<Jump>,
     jump_id: usize,
+    send_scroll: Option<SendScroll>,
 }
 
 impl HistoryWindow {
@@ -72,6 +81,30 @@ impl HistoryWindow {
     pub fn follow_bottom(&mut self) {
         self.jump = None;
         self.reading_offset = None;
+        self.send_scroll = None;
+    }
+
+    pub fn begin_send_scroll(&mut self) {
+        self.jump = None;
+        self.reading_offset = None;
+        self.send_scroll = Some(SendScroll {
+            from: self.last_offset,
+            started_at: None,
+        });
+    }
+
+    pub fn smooth_scroll_active(&self, ui: &Ui<'_>) -> bool {
+        self.send_scroll.is_some() && ui.theme().motion > 0.0
+    }
+
+    pub fn remaining_scroll(&self, ui: &Ui<'_>, scroll: &Response) -> f32 {
+        if !self.smooth_scroll_active(ui) {
+            return 0.0;
+        }
+        ui.scroll_metrics(scroll)
+            .map_or(0.0, |(offset, viewport, extent)| {
+                ((extent - viewport).max(0.0) - offset).max(0.0)
+            })
     }
 
     pub fn update(
@@ -102,6 +135,11 @@ impl HistoryWindow {
         } else if let Some(saved) = self.restore_offset.take() {
             offset = saved.clamp(0.0, max);
             ui.scroll_to_offset(scroll, offset);
+        } else if let Some(target) = self.update_send_scroll(ui, scroll, offset, max) {
+            if (target - offset).abs() > 0.5 {
+                ui.scroll_to_offset(scroll, target);
+                offset = target;
+            }
         } else if let Some(target) = self.update_jump(ui, start, exchanges, offset, max) {
             if (target - offset).abs() > 0.5 {
                 ui.scroll_to_offset(scroll, target);
@@ -115,6 +153,7 @@ impl HistoryWindow {
             self.prepend_extent = Some(extent);
             ui.request_repaint();
         }
+        self.last_offset = offset;
         self.reading_offset = (max - offset > BOTTOM_SLACK).then_some(offset);
         let inset = crate::skin::layout().thread_inset;
         let anchor = first.y + offset + 80.0 - inset;
@@ -123,6 +162,37 @@ impl HistoryWindow {
                 .iter()
                 .rposition(|rect| rect.w > 0.0 && rect.y <= anchor)
                 .unwrap_or(0)
+    }
+
+    fn update_send_scroll(
+        &mut self,
+        ui: &mut Ui<'_>,
+        scroll: &Response,
+        _offset: f32,
+        max: f32,
+    ) -> Option<f32> {
+        let ss = self.send_scroll.as_mut()?;
+        let duration = crate::chat_ui::send_flight::flight_duration(ui.theme().motion);
+        if duration <= 0.0 {
+            self.send_scroll = None;
+            ui.scroll_to_bottom(scroll);
+            return Some(max);
+        }
+        if ss.started_at.is_some() && (ui.input().scroll != 0.0 || ui.input().pressed) {
+            self.send_scroll = None;
+            return None;
+        }
+        let now = ui.elapsed();
+        let started = *ss.started_at.get_or_insert(now);
+        let u = (now.saturating_sub(started).as_secs_f32() / duration).clamp(0.0, 1.0);
+        if u >= 1.0 {
+            self.send_scroll = None;
+            ui.scroll_to_bottom(scroll);
+            return Some(max);
+        }
+        ui.request_repaint();
+        let t = crate::skin_motion::ease(u);
+        Some((ss.from + (max - ss.from) * t).clamp(0.0, max))
     }
 
     fn update_jump(

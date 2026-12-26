@@ -36,6 +36,7 @@ impl Chat {
                 }
             }
             Event::Closed(error) => self.closed(error),
+            Event::SwarmView(view) => self.swarm.update(view),
             _ => {}
         }
     }
@@ -72,7 +73,11 @@ impl Chat {
                 .map(|c| {
                     self.commands = c
                         .into_iter()
-                        .filter(|x| !HIDDEN_COMMANDS.contains(&x.name.as_str()))
+                        .filter(|x| {
+                            !HIDDEN_COMMANDS.contains(&x.name.as_str())
+                                && !x.name.ends_with("-rpc")
+                                && !x.name.ends_with("_rpc")
+                        })
                         .collect();
                 }),
             "get_session_stats" => Ok(self.update_stats(&data)),
@@ -100,6 +105,14 @@ impl Chat {
             "get_branch_fork_messages" => Ok(rpc::handle_fork_lookup(self, &data)),
             "fork" | "clone" => Ok(rpc::sync_forked(self, &data)),
             "export_html" => Ok(self.exported_html = data["path"].as_str().map(str::to_owned)),
+            "swarm_action" => {
+                self.swarm.notice = None;
+                if let Some(v) = data.get("view") {
+                    let parsed = serde_json::from_value(v.clone()).ok().flatten();
+                    self.swarm.update(parsed);
+                }
+                Ok(())
+            }
             _ => return,
         };
         if let Err(error) = res {
@@ -114,6 +127,12 @@ impl Chat {
                 && (self.preview.view.is_some() || self.cached_open || (!self.busy() && !self.messages.is_empty())))
         {
             self.closed(error);
+            return;
+        }
+        if command == "swarm_action" {
+            if id != Some("swarm_get_view") {
+                self.swarm.notice = Some(error);
+            }
             return;
         }
         self.error = Some(error);

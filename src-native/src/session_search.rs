@@ -54,12 +54,6 @@ pub fn ui(app: &mut Piazza, ui: &mut Ui<'_>) {
                         PaletteAction::ToggleRightPanel,
                     ),
                     (
-                        "打开 / 关闭任务工作台",
-                        "",
-                        IconName::Layers,
-                        PaletteAction::ToggleWorkbench,
-                    ),
-                    (
                         "打开设置",
                         "Ctrl+,",
                         IconName::Settings,

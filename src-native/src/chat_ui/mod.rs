@@ -42,12 +42,18 @@ pub mod questionnaire_parse;
 pub mod questionnaire_rows;
 pub mod rpc;
 pub mod rpc_actions;
+pub mod send_flight;
+#[cfg(test)]
+mod send_flight_tests;
 pub mod skeleton;
 pub mod state;
 pub mod status_line;
 pub mod stream_reveal;
 #[cfg(test)]
 mod stream_reveal_tests;
+pub mod subagent_card;
+#[cfg(test)]
+mod subagent_card_tests;
 pub mod thinking;
 pub mod tool_block;
 mod tool_copy;
@@ -60,7 +66,7 @@ mod tool_thumbnail;
 #[cfg(test)]
 mod tool_interaction_tests;
 mod tool_row;
-mod tool_scroll;
+pub mod tool_scroll;
 pub mod types;
 pub mod user_edit;
 pub mod user_message;

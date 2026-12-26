@@ -36,6 +36,12 @@ fn read_curve(name: &str) -> [f32; 4] {
 }
 
 fn bezier(progress: f32, [x1, y1, x2, y2]: [f32; 4]) -> f32 {
+    if progress <= 0.0 {
+        return 0.0;
+    }
+    if progress >= 1.0 {
+        return 1.0;
+    }
     let sample = |t: f32, p1, p2| 3.0 * (1.0 - t) * t * ((1.0 - t) * p1 + t * p2) + t * t * t;
     let (mut low, mut high) = (0.0, 1.0);
     for _ in 0..14 {

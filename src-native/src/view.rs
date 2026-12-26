@@ -66,8 +66,40 @@ fn chat_stage(app: &mut Piazza, ui: &mut Ui<'_>, avail: f32, width: f32, body_wi
         crate::chat_ui::skeleton::render(ui, width, avail);
     } else if empty {
         welcome::ui(app, ui, body_width);
-    } else if timeline::ui_in_stage(&mut app.chat, ui, width, avail) {
-        app.panel.open_review();
+    } else {
+        match timeline::ui_in_stage(&mut app.chat, ui, width, avail) {
+            timeline::TimelineOutcome::OpenReview(path) => app.panel.open_review_file(path),
+            timeline::TimelineOutcome::OpenFile(rel) => app.panel.open_file_preview(rel),
+            timeline::TimelineOutcome::Swarm(action) => {
+                let current_id = app.chat.swarm.view.as_ref().map(|v| v.id.clone());
+                match app.chat.apply_swarm_action(action) {
+                    Some(crate::swarm::SwarmUiAction::OpenPanel) => app.panel.open_swarm(),
+                    Some(crate::swarm::SwarmUiAction::InspectWorker(worker)) => {
+                        app.chat.swarm.inspect_worker(worker);
+                        app.panel.open_swarm();
+                    }
+                    Some(crate::swarm::SwarmUiAction::PrefillMention(worker)) => {
+                        app.chat.draft = format!("@{worker} ");
+                        app.chat.focus_draft_end = true;
+                    }
+                    Some(crate::swarm::SwarmUiAction::ToggleCardCollapse) => {
+                        if let Some(id) = current_id {
+                            let is_collapsed =
+                                app.chat.swarm.collapsed_card_id.as_deref() == Some(id.as_str());
+                            app.chat.swarm.collapsed_card_id = if is_collapsed { None } else { Some(id) };
+                        }
+                    }
+                    Some(crate::swarm::SwarmUiAction::OpenFile(rel)) => {
+                        app.panel.open_file_preview(rel)
+                    }
+                    Some(crate::swarm::SwarmUiAction::OpenReview(path)) => {
+                        app.panel.open_review_file(path)
+                    }
+                    _ => {}
+                }
+            }
+            timeline::TimelineOutcome::None => {}
+        }
     }
     if has_cwd {
         crate::chat_ui::dialog_card::render_inline(&mut app.chat, ui, body_width);

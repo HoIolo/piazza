@@ -54,6 +54,7 @@ pub fn parse_event(line: &str) -> Option<Event> {
         "tool_execution_update" => Some(Event::ToolUpdate {
             id: frame["toolCallId"].as_str()?.to_owned(),
             output: extract_result_text(&frame["partialResult"]),
+            meta: extract_details_meta(&frame["partialResult"]),
         }),
         "tool_execution_end" => Some(Event::ToolEnd {
             id: frame["toolCallId"].as_str()?.to_owned(),
@@ -69,6 +70,11 @@ pub fn parse_event(line: &str) -> Option<Event> {
         "account_notice" | "account_prompt" | "account_prompt_closed" => {
             Some(Event::Account(frame))
         }
+        "piazza_swarm_view" => Some(Event::SwarmView(
+            serde_json::from_value(frame["view"].clone())
+                .ok()
+                .flatten(),
+        )),
         _ => None,
     }
 }

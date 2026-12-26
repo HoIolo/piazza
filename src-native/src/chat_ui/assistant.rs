@@ -15,7 +15,7 @@ use crate::{markdown, skin};
 
 pub enum AssistantAction {
     Fork,
-    OpenReview,
+    OpenReview(Option<String>),
 }
 
 enum GroupedSeg<'a> {
@@ -142,8 +142,8 @@ pub fn render(
                     }
                 }
             }
-            if file_change_card::render(ui, state, exchange_idx, changes) {
-                action = Some(AssistantAction::OpenReview);
+            if let Some(path) = file_change_card::render(ui, state, exchange_idx, changes) {
+                action = Some(AssistantAction::OpenReview(path));
             }
             if let Some(err) = &failure {
                 error_block::render(ui, err);

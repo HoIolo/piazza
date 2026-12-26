@@ -18,12 +18,13 @@ impl Panel {
         trust: &str,
         covered: bool,
         extra_reserve: f32,
-    ) {
+        swarm: &mut crate::swarm::SwarmState,
+    ) -> Option<crate::swarm::SwarmUiAction> {
         for tab in &mut self.tabs {
             tab.poll();
         }
         if self.width < 1.0 {
-            return;
+            return None;
         }
         let layout = skin::layout();
         let colors = skin::palette(ui.theme().is_dark());
@@ -54,6 +55,7 @@ impl Panel {
             .iter()
             .find(|t| self.selected == Some(t.id))
             .is_some_and(|t| !matches!(t.kind, Kind::SideChat | Kind::Terminal));
+        let mut swarm_action = None;
         ui.column()
             .w((self.width - gap).max(0.0))
             .h_fill()
@@ -82,12 +84,16 @@ impl Panel {
                         ui.column()
                             .fill()
                             .p(if pad_surface { layout.small } else { 0.0 })
-                            .children(|ui| self.body(ui, cwd, session, trust, surface_w, covered));
+                            .children(|ui| {
+                                swarm_action = self
+                                    .body(ui, cwd, session, trust, surface_w, covered, swarm);
+                            });
                     });
             });
         if let Some(id) = panel_header::confirm_close(ui, &mut self.closing) {
             self.remove(id);
         }
+        swarm_action
     }
 
     fn header(&mut self, ui: &mut Ui<'_>, header_w: f32, extra_reserve: f32) {
@@ -106,6 +112,7 @@ impl Panel {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn body(
         &mut self,
         ui: &mut Ui<'_>,
@@ -114,13 +121,17 @@ impl Panel {
         trust: &str,
         surface_w: f32,
         covered: bool,
-    ) {
+        swarm: &mut crate::swarm::SwarmState,
+    ) -> Option<crate::swarm::SwarmUiAction> {
         let mut preview = None;
+        let mut swarm_action = None;
         let covered = covered || !self.open || self.sizing.dragging() || dialogs::covered(ui);
         for tab in &mut self.tabs {
             if self.selected == Some(tab.id) {
                 ui.key(tab.id, |ui| {
-                    preview = tab.ui(ui, cwd, session, trust, surface_w, covered);
+                    let (p, a) = tab.ui(ui, cwd, session, trust, surface_w, covered, swarm);
+                    preview = p;
+                    swarm_action = a;
                 });
             } else {
                 tab.hide();
@@ -132,6 +143,21 @@ impl Panel {
             if let Some(kind) = panel_launcher::new_tab_launcher(ui) {
                 self.select_or_open(kind);
             }
+        }
+        match swarm_action {
+            Some(crate::swarm::SwarmUiAction::OpenFile(rel)) => {
+                self.open_file_preview(rel);
+                None
+            }
+            Some(crate::swarm::SwarmUiAction::OpenReview(path)) => {
+                self.open_review_file(path);
+                None
+            }
+            Some(crate::swarm::SwarmUiAction::OpenPanel) => {
+                self.open_swarm();
+                None
+            }
+            other => other,
         }
     }
 }

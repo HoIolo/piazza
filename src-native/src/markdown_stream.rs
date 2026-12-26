@@ -167,9 +167,11 @@ fn fix_incomplete_link(text: &str, para_start: usize) -> Option<String> {
     if active[open + 1..sep].contains('\n') {
         return None;
     }
-    let label = &active[open + 1..sep];
+    let is_image = open > 0 && active.as_bytes()[open - 1] == b'!';
+    let cut = if is_image { open - 1 } else { open };
+    let label = if is_image { "" } else { &active[open + 1..sep] };
     let mut fixed = String::with_capacity(text.len());
-    fixed.push_str(&text[..para_start + open]);
+    fixed.push_str(&text[..para_start + cut]);
     fixed.push_str(label);
     Some(fixed)
 }

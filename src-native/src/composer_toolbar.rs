@@ -94,8 +94,14 @@ pub fn toolbar(
         match action {
             Primary::Stop => (chat.stop_armed_at = None, chat.cancel()).1,
             Primary::Resume => chat.resume(),
-            Primary::Steer => chat.steer("steer"),
-            Primary::Send => chat.submit(),
+            Primary::Steer => {
+                chat.ui.send_flight.arm_from_recorded();
+                chat.steer("steer");
+            }
+            Primary::Send => {
+                chat.ui.send_flight.arm_from_recorded();
+                chat.submit();
+            }
         }
     }
     trust_picked

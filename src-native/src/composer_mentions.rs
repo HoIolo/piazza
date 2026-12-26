@@ -2,6 +2,7 @@ use cpui::{Align, Place, Rect, Side, Ui};
 
 use crate::{
     chat::Chat,
+    composer_menu,
     composer_mention_list::{MentionItems, render_list},
     context_bar::search_row,
     sessions::ProjectGroup,
@@ -36,7 +37,7 @@ pub fn popup(
         .map_or_else(|| chat.attach_query.clone(), |(_, q)| q.clone());
     let waker = ui.waker();
     chat.mention_search.sync(&chat.cwd, &query, open, &waker);
-    let shown = ui.animate("mention-panel", if open { 1.0 } else { 0.0 });
+    let shown = ui.animate_curve("mention-panel", f32::from(open), 1.0, crate::skin_motion::ease);
     if shown <= 0.01 || box_rect.w <= 0.0 {
         if !open {
             chat.mention_search.clear();
@@ -51,13 +52,14 @@ pub fn popup(
         chat.attach_open,
         chat.attach_open && chat.images.can_add(busy),
     );
-    let avail = (box_rect.y - 16.0).max(120.0) - if show_search { 56.0 } else { 12.0 };
+    let panel_w = box_rect.w.min(520.0);
+    let avail = (box_rect.y - 16.0).max(120.0) - if show_search { 88.0 } else { 44.0 };
     let list_max_h = 320.0_f32
         .min(ui.window_size().1 * 0.42)
         .min(avail.max(80.0));
     let (layout, colors) = (skin::layout(), skin::palette(ui.theme().is_dark()));
     let place = Place::Anchored {
-        anchor: Rect::new(box_rect.x, box_rect.y - 4.0, box_rect.w, box_rect.h),
+        anchor: Rect::new(box_rect.x, box_rect.y - 6.0, panel_w, box_rect.h),
         side: Side::Top,
         align: Align::Start,
     };
@@ -65,8 +67,8 @@ pub fn popup(
     let loading = chat.mention_search.loading();
     let (_, panel_resp) = ui
         .overlay(place)
-        .w(box_rect.w)
-        .p(layout.tiny)
+        .w(panel_w)
+        .p(6.0)
         .gap(0.0)
         .rounded(layout.palette_radius)
         .border(1, colors.popover_border)
@@ -81,7 +83,7 @@ pub fn popup(
             ui.scroll()
                 .w_fill()
                 .max_h(list_max_h)
-                .pb(4.0)
+                .pb(2.0)
                 .children(|ui| {
                     render_list(
                         ui,
@@ -93,6 +95,10 @@ pub fn popup(
                         &mut chosen,
                     );
                 });
+            composer_menu::footer_hints(
+                ui,
+                &[("@", "引用文件"), ("/", "斜杠命令"), ("Esc", "关闭")],
+            );
         });
     if chat.attach_open
         && ui.input().pressed

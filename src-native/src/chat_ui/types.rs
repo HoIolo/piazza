@@ -24,12 +24,40 @@ pub struct MessageSegment {
     pub command_arg: Option<String>,
 }
 
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct SubagentStep {
+    pub tool: String,
+    pub summary: String,
+    pub running: bool,
+    pub is_error: bool,
+    pub duration_ms: Option<u64>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct SubagentMeta {
+    pub title: String,
+    pub role: String,
+    pub task: String,
+    pub model: String,
+    pub status: String,
+    pub duration_ms: u64,
+    pub tokens: u64,
+    pub step_count: u32,
+    pub current_action: String,
+    pub steps: Vec<SubagentStep>,
+    pub summary: String,
+}
+
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct ToolDetailsMeta {
     pub diff: String,
     pub additions: Option<u32>,
     pub deletions: Option<u32>,
+    pub subagent: Option<SubagentMeta>,
+    pub swarm: Option<crate::swarm::SwarmView>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
@@ -78,6 +106,8 @@ pub struct ToolExec {
     pub diff: String,
     pub additions: Option<u32>,
     pub deletions: Option<u32>,
+    pub subagent: Option<SubagentMeta>,
+    pub swarm: Option<crate::swarm::SwarmView>,
 }
 
 pub fn summarize_args_value(tool_name: &str, args: &Value) -> String {
@@ -104,6 +134,10 @@ pub fn summarize_args_value(tool_name: &str, args: &Value) -> String {
     };
     let raw = if tool_name == "bash" {
         pick(&["command"])
+    } else if tool_name == "spawn_subagent" || tool_name == "subagent" {
+        pick(&["title", "task", "agent"])
+    } else if tool_name.starts_with("swarm_") || tool_name.starts_with("board_") {
+        pick(&["goal", "name", "worker", "to", "text", "summary", "action"])
     } else if tool_name.starts_with("memory_") {
         pick(&["title", "query", "id", "summary", "scope"])
     } else {
@@ -160,9 +194,17 @@ pub fn extract_details_meta(result: &Value) -> ToolDetailsMeta {
         keys.iter()
             .find_map(|k| details.get(*k).and_then(Value::as_u64).map(|v| v as u32))
     };
+    let subagent = details
+        .get("subagent")
+        .and_then(|v| serde_json::from_value::<SubagentMeta>(v.clone()).ok());
+    let swarm = details
+        .get("swarm")
+        .and_then(|v| serde_json::from_value::<crate::swarm::SwarmView>(v.clone()).ok());
     ToolDetailsMeta {
         diff,
         additions: num(&["additions", "added", "linesAdded"]),
         deletions: num(&["deletions", "removed", "linesRemoved"]),
+        subagent,
+        swarm,
     }
 }

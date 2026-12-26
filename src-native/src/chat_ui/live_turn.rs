@@ -18,7 +18,8 @@ impl UiState {
                 | Event::Thinking(_)
                 | Event::ToolStart(_)
                 | Event::ToolEnd { .. }
-        ) {
+        ) || matches!(event, Event::ToolUpdate { meta, .. } if meta.subagent.is_some() || meta.swarm.is_some())
+        {
             self.timeline_revision = self.timeline_revision.wrapping_add(1);
         }
     }
@@ -121,6 +122,12 @@ pub fn apply_tool_end(
         tool.images = images;
         (tool.output, tool.is_error, tool.running) = (output, is_error, false);
         (tool.diff, tool.additions, tool.deletions) = (meta.diff, meta.additions, meta.deletions);
+        if meta.subagent.is_some() {
+            tool.subagent = meta.subagent;
+        }
+        if meta.swarm.is_some() {
+            tool.swarm = meta.swarm;
+        }
     }
     if chat.tool.is_some() && !chat.ui.live_tools.values().any(|t| t.running) {
         chat.tool = None;

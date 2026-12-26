@@ -59,6 +59,14 @@ fn decode_cached(data: &str) -> Decoded {
 
 /// Exact React `MessageImages`: right-aligned 80×80 rounded thumbnails; click opens Lightbox.
 pub fn render(ui: &mut Ui<'_>, images: &[MessageImage]) {
+    render_mode(ui, images, true);
+}
+
+pub fn render_passive(ui: &mut Ui<'_>, images: &[MessageImage]) {
+    render_mode(ui, images, false);
+}
+
+fn render_mode(ui: &mut Ui<'_>, images: &[MessageImage], interactive: bool) {
     if images.is_empty() {
         return;
     }
@@ -92,7 +100,7 @@ pub fn render(ui: &mut Ui<'_>, images: &[MessageImage]) {
                         });
                     }
                 });
-            if item.full.is_some() {
+            if interactive && item.full.is_some() {
                 if card.hovered() {
                     ui.set_cursor(CursorIcon::Pointer);
                 }
@@ -102,7 +110,7 @@ pub fn render(ui: &mut Ui<'_>, images: &[MessageImage]) {
             }
         }
     });
-    if let Some(clicked_idx) = open_idx {
+    if interactive && let Some(clicked_idx) = open_idx {
         let mut gallery = Vec::new();
         let mut target = 0usize;
         for (idx, item) in decoded.into_iter().enumerate() {

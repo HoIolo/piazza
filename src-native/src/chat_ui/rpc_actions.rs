@@ -80,9 +80,15 @@ pub fn apply_stream_event(chat: &mut Chat, event: Event) -> Option<Event> {
             chat.tool = Some(exec.name.clone());
             chat.ui.push_live_tool(exec);
         }
-        Event::ToolUpdate { id, output } => {
+        Event::ToolUpdate { id, output, meta } => {
             if let Some(tool) = std::sync::Arc::make_mut(&mut chat.ui.live_tools).get_mut(&id) {
                 tool.output = output;
+                if meta.subagent.is_some() {
+                    tool.subagent = meta.subagent;
+                }
+                if meta.swarm.is_some() {
+                    tool.swarm = meta.swarm;
+                }
             }
         }
         Event::ToolEnd {

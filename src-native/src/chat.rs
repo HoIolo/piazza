@@ -50,6 +50,9 @@ pub struct Chat {
     pub(crate) history_bytes: usize,
     pub(crate) switching: Option<crate::chat_sync::Switch>,
     pub ui: crate::chat_ui::UiState,
+    pub swarm: crate::swarm::SwarmState,
+    pub(crate) turn_diff: crate::turn_diff::TurnDiffTracker,
+    pub(crate) waker: Option<cpui::Waker>,
     pub(crate) timeline_content: Option<crate::timeline::TimelineContent>,
     pub(super) history_positions: HashMap<String, crate::timeline_window::ReadingPosition>,
     pub(super) prompt: Option<String>,
@@ -120,6 +123,9 @@ impl Chat {
         while let Some(event) = self.worker.as_ref().and_then(Worker::next) {
             self.handle(event);
         }
+        if let Some((turn_key, delta)) = self.turn_diff.poll() {
+            self.ui.record_turn_file_changes(turn_key, delta);
+        }
         self.poll_preview();
         std::mem::take(&mut self.refreshing_projects)
     }
@@ -135,6 +141,11 @@ impl Chat {
             || !self.requests.is_empty()
             || self.ui.pending_edit_prompt.is_some()
             || self.ui.pending_fork_user.is_some()
+            || self
+                .swarm
+                .view
+                .as_ref()
+                .is_some_and(|v| v.phase == crate::swarm::model::SwarmPhase::Running)
     }
 
     pub fn has_worker(&self) -> bool {

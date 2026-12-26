@@ -75,6 +75,10 @@ pub fn format_prompt_attachments(text: &str, attachments: &[PromptAttachment]) -
 
 /// Exact React `MessageFiles`: right-aligned attachment cards above the user bubble.
 pub fn render_files(ui: &mut Ui<'_>, files: &[PromptAttachment]) {
+    render_files_mode(ui, files, true);
+}
+
+pub fn render_files_mode(ui: &mut Ui<'_>, files: &[PromptAttachment], interactive: bool) {
     if files.is_empty() {
         return;
     }
@@ -87,7 +91,7 @@ pub fn render_files(ui: &mut Ui<'_>, files: &[PromptAttachment]) {
             } else {
                 format!("{} 字符", file.content.chars().count())
             };
-            let (_, card) = ui
+            let card_row = ui
                 .row()
                 .max_w(240.0)
                 .p(layout.medium)
@@ -95,26 +99,27 @@ pub fn render_files(ui: &mut Ui<'_>, files: &[PromptAttachment]) {
                 .items_center()
                 .rounded(layout.card)
                 .border(1, colors.border)
-                .hover(|s| s.bg(colors.hover))
-                .children_with_response(|ui| {
-                    ui.icon(IconName::FileText)
-                        .size(18)
-                        .text_color(colors.secondary)
-                        .passive();
-                    ui.column().gap(2.0).children(|ui| {
-                        ui.text(&file.name)
-                            .text_size(13.0)
-                            .text_color(colors.primary)
-                            .truncate();
-                        ui.text(&subtitle)
-                            .text_size(11.0)
-                            .text_color(colors.tertiary);
-                    });
+                .when(interactive, |c| c.hover(|s| s.bg(colors.hover)));
+            let (_, card) = card_row.children_with_response(|ui| {
+                ui.icon(IconName::FileText)
+                    .size(18)
+                    .text_color(colors.secondary)
+                    .passive();
+                ui.column().gap(2.0).children(|ui| {
+                    ui.text(&file.name)
+                        .text_size(13.0)
+                        .text_color(colors.primary)
+                        .truncate();
+                    ui.text(&subtitle)
+                        .text_size(11.0)
+                        .text_color(colors.tertiary);
                 });
-            if card.hovered() {
+            });
+            if interactive && card.hovered() {
                 ui.set_cursor(CursorIcon::Pointer);
             }
-            if card.clicked()
+            if interactive
+                && card.clicked()
                 && let Some(path) = &file.path
             {
                 let _ = open::that_detached(path);

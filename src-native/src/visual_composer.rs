@@ -51,9 +51,14 @@ fn snap_to(dir: &Path, name: &str, target: &Offscreen) {
 }
 
 fn cmd(name: &str, desc: &str) -> PiCommand {
+    cmd_with_source(name, desc, "extension")
+}
+
+fn cmd_with_source(name: &str, desc: &str, source: &str) -> PiCommand {
     PiCommand {
         name: name.into(),
         description: desc.into(),
+        source: source.into(),
     }
 }
 
@@ -106,6 +111,7 @@ fn capture_dark_slash_menu(dir: Option<&Path>) {
     base.chat.commands = vec![
         cmd("subagents-watchdog", "Show or toggle subagent watchdog"),
         cmd("subagents-doctor", "Show subagent diagnostics"),
+        cmd("subagents-inspect-rpc", "Internal host RPC bridge (hidden)"),
         cmd("review", "审查当前工作区代码改动"),
     ];
     let (mut app, mut ctx) = (Preview(base), Context::new(skin::theme(true)));
@@ -113,7 +119,8 @@ fn capture_dark_slash_menu(dir: Option<&Path>) {
     settle(&mut ctx, &mut target, &mut app, 18);
     let f = target.snapshot();
     let lum = |x: usize, y: usize| ((f.pixels[y * f.width as usize + x] >> 16) & 0xff) as u8;
-    let active_rows = (700..1020).filter(|&y| lum(1500, y) >= 44).count();
+    // Compact 560px slash popover spans ~x=590..1430 physical at 1.5x; probe Row 0 highlight at x=1050.
+    let active_rows = (600..1020).filter(|&y| lum(1050, y) >= 44).count();
     assert!(
         active_rows >= 36,
         "SlashMenu Row 0 active bg missing: {active_rows}"
@@ -121,10 +128,298 @@ fn capture_dark_slash_menu(dir: Option<&Path>) {
     if let Some(dir) = dir {
         snap_to(dir, "dark-slash-menu.ppm", &target);
     }
-    press_key(&mut ctx, &mut target, &mut app, Key::Down);
-    assert_eq!(app.0.chat.slash_index, 1);
+    // Order: [0]=/new, [1]=/compact, [2]=/swarm, [3]=/subagents-watchdog, [4]=/subagents-doctor (-rpc filtered).
+    for _ in 0..4 {
+        press_key(&mut ctx, &mut target, &mut app, Key::Down);
+    }
+    assert_eq!(app.0.chat.slash_index, 4);
     press_key(&mut ctx, &mut target, &mut app, Key::Enter);
     assert_eq!(app.0.chat.draft, "/subagents-doctor ");
+}
+
+#[test]
+fn semantic_badges_distinguish_command_types_and_filter_rpc_noise() {
+    use std::collections::HashSet;
+    use crate::{composer_menu, composer_slash_state::slash_items};
+
+    let sample = [
+        ("new", "builtin"),
+        ("compact", "builtin"),
+        ("swarm", "builtin"),
+        ("skill:design", "skill"),
+        ("weekly-note", "prompt"),
+        ("run", "extension"),
+        ("subagent-cost", "extension"),
+        ("subagents-doctor", "extension"),
+        ("subagents-watchdog", "extension"),
+        ("subagents-guide", "extension"),
+        ("subagents-refine", "extension"),
+        ("subagents-fleet", "extension"),
+        ("subagents", "extension"),
+    ];
+    let icons: HashSet<_> = sample
+        .iter()
+        .map(|(n, s)| composer_menu::command_icon(n, s))
+        .collect();
+    assert_eq!(
+        icons.len(),
+        sample.len(),
+        "every representative command should map to a distinct semantic icon"
+    );
+
+    let mut base = fixture(false);
+    base.chat.commands = vec![
+        cmd("subagents-inspect-rpc", "Host integration bridge"),
+        cmd_with_source("skill:ui-polish", "Polish UI micro-interactions", "skill"),
+        cmd("run", "Run one subagent workflow"),
+    ];
+    let items = slash_items(&base.chat, "");
+    assert!(!items.iter().any(|i| i.name.ends_with("-rpc")));
+    assert_eq!(items[0].name, "new");
+    assert_eq!(items[1].name, "compact");
+    assert_eq!(items[2].name, "swarm");
+    assert_eq!(items[3].name, "skill:ui-polish");
+    assert_eq!(items[4].name, "run");
+}
+
+#[test]
+#[ignore = "captures light & dark redesigned slash and mention popups into PIAZZA_MENU_PREVIEW"]
+fn capture_redesigned_composer_popups() {
+    let dir = std::path::PathBuf::from(
+        std::env::var_os("PIAZZA_MENU_PREVIEW").expect("set PIAZZA_MENU_PREVIEW"),
+    );
+    std::fs::create_dir_all(&dir).unwrap();
+    let tmp = make_sample_dir("piazza-menu-preview");
+    std::fs::write(tmp.path().join("app.rs"), "fn main() {}").unwrap();
+    std::fs::write(tmp.path().join("tokens.css"), ":root {}").unwrap();
+    std::fs::write(tmp.path().join("hero.png"), "").unwrap();
+
+    let commands = vec![
+        cmd_with_source("skill:ui-polish", "Refine motion curves and surface spacing", "skill"),
+        cmd_with_source("weekly-review", "Summarize commits and key milestones", "prompt"),
+        cmd("subagents-watchdog", "Show or toggle the default-off subagent watchdog"),
+        cmd("subagents", "Administer subagents: inspect metadata and update models, thinking, or prompts"),
+        cmd("run", "Run one subagent through a workflow script: /run agent[output=file] [task]"),
+        cmd("subagent-cost", "Show parent and subagent child usage cost for this session"),
+        cmd("subagents-doctor", "Show subagent diagnostics"),
+        cmd("subagents-inspect-rpc", "Host integration bridge (hidden)"),
+        cmd("subagents-guide", "Show a packaged subagents guide topic"),
+        cmd("subagents-refine", "Generate a bounded project-local refinement overlay for one subagent"),
+        cmd("subagents-fleet", "Open the live subagent fleet inspector"),
+    ];
+
+    for (tag, dark) in [("light", false), ("dark", true)] {
+        // 1. Slash menu
+        let mut slash = fixture(dark);
+        (slash.project_trust, slash.chat.draft) = ("always".into(), "/".into());
+        slash.chat.commands = commands.clone();
+        let (mut app, mut ctx) = (Preview(slash), Context::new(skin::theme(dark)));
+        let mut target = Offscreen::new(1120.0, 740.0, 1.0).unwrap();
+        settle(&mut ctx, &mut target, &mut app, 18);
+        snap_to(&dir, &format!("slash-{tag}.ppm"), &target);
+
+        // 2. Plus/Mention menu
+        let mut mention = fixture(dark);
+        mention.project_trust = "always".into();
+        mention.cwd = tmp.path().to_string_lossy().into_owned();
+        mention.chat.cwd = mention.cwd.clone();
+        mention.chat.commands = commands.clone();
+        mention.chat.attach_open = true;
+        let (mut app2, mut ctx2) = (Preview(mention), Context::new(skin::theme(dark)));
+        let mut target2 = Offscreen::new(1120.0, 740.0, 1.0).unwrap();
+        settle(&mut ctx2, &mut target2, &mut app2, 18);
+        snap_to(&dir, &format!("mention-{tag}.ppm"), &target2);
+    }
+
+    // 3. Topbar Open dropdown over scrolled timeline (top fade active)
+    let target3 = render_topbar_open_over_scrolled_timeline();
+    snap_to(&dir, "topbar-popover-fixed.ppm", &target3);
+
+    // 4. Welcome screen after Tab focuses the rounded-pill red panda mascot
+    let target4 = render_welcome_tab_focus();
+    snap_to(&dir, "welcome-tab-focus-fixed.ppm", &target4);
+}
+
+fn render_topbar_open_over_scrolled_timeline() -> Offscreen {
+    let mut base = fixture(true);
+    base.external_apps = vec![
+        crate::external::ExternalApp {
+            name: "资源管理器".into(),
+            path: "explorer".into(),
+            icon: None,
+        },
+        crate::external::ExternalApp {
+            name: "Windows Terminal".into(),
+            path: "wt".into(),
+            icon: None,
+        },
+    ];
+    for i in 0..8 {
+        base.chat.messages.push(crate::chat_ui::types::Message {
+            role: if i % 2 == 0 { "user" } else { "assistant" }.into(),
+            text: format!("第 {i} 轮详细回复内容，用来撑开足够长的历史滚动区域，确保顶部渐变淡出完全激活。").repeat(4),
+            ..Default::default()
+        });
+    }
+    let (mut app, mut ctx) = (
+        Preview(base),
+        Context::new(cpui::Theme {
+            motion: 0.0,
+            ..skin::theme(false)
+        }),
+    );
+    let mut target = Offscreen::new(1120.0, 740.0, 1.0).unwrap();
+    for _ in 0..4 {
+        ctx.frame(&mut target, &mut app);
+    }
+    // Scroll upward slightly so the timeline is scrolled away from y=0 and top fade is at alpha=1.0.
+    ctx.input.pointer = Some((680.0, 300.0));
+    ctx.input.scroll = -240.0;
+    ctx.frame(&mut target, &mut app);
+    ctx.input.scroll = 0.0;
+    for _ in 0..3 {
+        ctx.frame(&mut target, &mut app);
+    }
+    // Click the caret beside the folder icon in topbar::open (left of env & right window tools).
+    let cw = crate::window_chrome::controls_width();
+    let pr = crate::window_chrome::top_right_reserve()
+        + crate::topbar::workspace_controls::extra_width(&app.0)
+        + skin::layout().small;
+    let caret_x = 1120.0 - skin::layout().small - pr - 28.0 - skin::layout().tiny - 9.0;
+    let _ = cw;
+    click(&mut ctx, &mut target, &mut app, (caret_x, 23.0));
+    for _ in 0..3 {
+        ctx.frame(&mut target, &mut app);
+    }
+    target
+}
+
+#[test]
+fn topbar_open_dropdown_is_not_occluded_by_timeline_top_fade() {
+    let target = render_topbar_open_over_scrolled_timeline();
+    let snap = target.snapshot();
+    let w = snap.width as usize;
+    let luma = |x: usize, y: usize| -> u8 {
+        let px = snap.pixels[y * w + x];
+        let r = ((px >> 16) & 0xff) as u32;
+        let g = ((px >> 8) & 0xff) as u32;
+        let b = (px & 0xff) as u32;
+        ((r * 299 + g * 587 + b * 114) / 1000) as u8
+    };
+    let pr = crate::window_chrome::top_right_reserve() + skin::layout().small;
+    let menu_right = (1120.0 - skin::layout().small - pr - 28.0 - skin::layout().tiny) as usize;
+    let menu_left = menu_right.saturating_sub(186);
+    // Top row ("资源管理器") lies inside y=48..76 (right inside the 40px top fade band).
+    // Before the fix, top fade washed dark ink (>0xB8); now crisp dark text ink (<0x68) must appear.
+    let mut dark_ink_pixels = 0usize;
+    for y in 48..76 {
+        for x in menu_left..menu_right {
+            if luma(x, y) < 0x68 {
+                dark_ink_pixels += 1;
+            }
+        }
+    }
+    assert!(
+        dark_ink_pixels >= 60,
+        "top row of topbar dropdown appears washed out by top fade: only {dark_ink_pixels} crisp ink pixels"
+    );
+}
+
+fn render_welcome_tab_focus() -> Offscreen {
+    let base = fixture(false);
+    // Keep motion > 0 so `welcome::mascot` takes its interactive `rounded(r-pill).as_button(...)` path.
+    let (mut app, mut ctx) = (Preview(base), Context::new(skin::theme(false)));
+    let mut target = Offscreen::new(1120.0, 740.0, 1.0).unwrap();
+    let start = Instant::now();
+    let mut step = |ms: u64, key: Option<Key>| {
+        ctx.input.time = Some(start + Duration::from_millis(ms));
+        if let Some(k) = key {
+            ctx.input.keys.push(k);
+        }
+        ctx.frame(&mut target, &mut app);
+        ctx.input.keys.clear();
+    };
+    step(0, None);
+    step(20, None);
+    // Tab 1 = sidebar resize handle; Tab 2 = welcome red panda mascot (`rounded(999)`).
+    step(40, Some(Key::Tab));
+    step(60, Some(Key::Tab));
+    for i in 1..=12 {
+        step(60 + i * 30, None);
+    }
+    target
+}
+
+#[test]
+fn tab_focus_ring_on_pill_mascot_stays_tight_without_giant_blue_arcs() {
+    let base = fixture(false);
+    // Keep motion > 0 so `welcome::mascot` uses `.rounded(px("r-pill")).as_button(...)`!
+    let (mut app, mut ctx) = (Preview(base), Context::new(skin::theme(false)));
+    let mut target = Offscreen::new(1120.0, 740.0, 1.0).unwrap();
+    let start = Instant::now();
+    let mut t = 0u64;
+    for _ in 0..3 {
+        ctx.input.time = Some(start + Duration::from_millis(t));
+        ctx.frame(&mut target, &mut app);
+        t += 20;
+    }
+    let is_focus_blue = |px: u32| -> bool {
+        let r = ((px >> 16) & 0xff) as i32;
+        let g = ((px >> 8) & 0xff) as i32;
+        let b = (px & 0xff) as i32;
+        b - r > 12 && b > g
+    };
+    let mut saw_mascot_ring = false;
+    for step_idx in 1..=8 {
+        ctx.input.keys.push(Key::Tab);
+        ctx.input.time = Some(start + Duration::from_millis(t));
+        ctx.frame(&mut target, &mut app);
+        ctx.input.keys.clear();
+        t += 20;
+        for _ in 0..10 {
+            ctx.input.time = Some(start + Duration::from_millis(t));
+            ctx.frame(&mut target, &mut app);
+            t += 30;
+        }
+        let snap = target.snapshot();
+        let w = snap.width as usize;
+        // Stray giant arcs from unclamped rounded(999) used to sweep across the sidebar and far upper corners.
+        let mut stray = 0usize;
+        for y in 55..130 {
+            for x in 310..460 {
+                if is_focus_blue(snap.pixels[y * w + x]) {
+                    stray += 1;
+                }
+            }
+        }
+        for y in 120..360 {
+            for x in 20..220 {
+                if is_focus_blue(snap.pixels[y * w + x]) {
+                    stray += 1;
+                }
+            }
+        }
+        assert_eq!(
+            stray, 0,
+            "Tab step {step_idx}: found {stray} stray blue focus-ring arc pixels outside focused widget"
+        );
+        // Check that at least one Tab stop draws a clean tight blue focus ring around the mascot (~x=645..745, y=155..255).
+        let mut mascot_ring_px = 0usize;
+        for y in 150..260 {
+            for x in 635..755 {
+                if is_focus_blue(snap.pixels[y * w + x]) {
+                    mascot_ring_px += 1;
+                }
+            }
+        }
+        if mascot_ring_px >= 120 {
+            saw_mascot_ring = true;
+        }
+    }
+    assert!(
+        saw_mascot_ring,
+        "expected Tab traversal to focus the welcome mascot and draw a tight circular focus ring"
+    );
 }
 
 #[test]

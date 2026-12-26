@@ -69,9 +69,21 @@ pub(super) fn parse_blocks(source: &str) -> Vec<MdBlock> {
             Event::TaskListMarker(done) => {
                 state.item_marker = Some(ListMarker::Task(done));
             }
+            Event::Start(Tag::Image { dest_url, .. }) => {
+                if crate::markdown_media::is_allowed_link(&dest_url) {
+                    state.image_src = Some(dest_url.into_string());
+                    state.image_alt.clear();
+                }
+            }
+            Event::End(TagEnd::Image) => {
+                if let Some(src) = state.image_src.take() {
+                    let alt = std::mem::take(&mut state.image_alt);
+                    state.flush();
+                    state.blocks.push(MdBlock::Image { alt, src });
+                }
+            }
             Event::Start(Tag::Link { dest_url, .. }) => {
-                if url::Url::parse(&dest_url).is_ok_and(|u| matches!(u.scheme(), "https" | "http"))
-                {
+                if crate::markdown_media::is_allowed_link(&dest_url) {
                     state.link_url = Some(dest_url.into_string());
                     state.link_label.clear();
                 }

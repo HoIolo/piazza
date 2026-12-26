@@ -33,22 +33,32 @@ pub struct Files {
     loading_dirs: HashMap<String, Job<Vec<WorkspaceEntry>>>,
     preview: Option<FilePreview>,
     pending_preview: Option<(String, Job<String>)>,
+    pending_external_open: Option<String>,
     error: Option<String>,
     modal: Option<FileModal>,
 }
 
 impl Files {
+    pub fn open_file(&mut self, path: String) {
+        self.pending_external_open = Some(path);
+    }
+
     pub fn view(&mut self, ui: &mut Ui<'_>, cwd: &str) -> Option<String> {
         if cwd.is_empty() {
             ui.text("先打开项目目录。").muted();
             return None;
         }
         if self.cwd != cwd {
+            let pending = self.pending_external_open.take();
             *self = Self {
                 cwd: cwd.into(),
+                pending_external_open: pending,
                 ..Self::default()
             };
             self.load_dir(ui, String::new());
+        }
+        if let Some(path) = self.pending_external_open.take() {
+            self.load_file(ui, path);
         }
         self.poll();
         let layout = skin::layout();

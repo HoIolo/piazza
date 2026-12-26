@@ -52,6 +52,10 @@ pub struct UiState {
     pub hovered: HashSet<String>,
     pub next_hovered: HashSet<String>,
     pub stream_reveal: StreamReveal,
+    pub send_flight: super::send_flight::SendFlight,
+    pub cwd: String,
+    pub pending_open_file: Option<String>,
+    pub turn_file_changes: Vec<(u64, Vec<super::file_change_collect::FileChange>)>,
 }
 
 impl UiState {
@@ -98,6 +102,46 @@ impl UiState {
 
     pub fn elapsed_ms(&self) -> Option<u64> {
         self.turn_started_at.map(|t| t.elapsed().as_millis() as u64)
+    }
+
+    pub fn record_turn_file_changes(
+        &mut self,
+        turn_key: u64,
+        changes: Vec<super::file_change_collect::FileChange>,
+    ) {
+        if changes.is_empty() {
+            return;
+        }
+        if let Some((_, existing)) = self
+            .turn_file_changes
+            .iter_mut()
+            .find(|(k, _)| k.abs_diff(turn_key) <= 10_000)
+        {
+            *existing = super::file_change_collect::merge_file_changes(
+                std::mem::take(existing),
+                &changes,
+            );
+        } else {
+            self.turn_file_changes.push((turn_key, changes));
+            if self.turn_file_changes.len() > 64 {
+                self.turn_file_changes.remove(0);
+            }
+        }
+        self.history_revision = self.history_revision.wrapping_add(1);
+    }
+
+    pub fn turn_changes_for(
+        &self,
+        user_timestamp: Option<u64>,
+    ) -> &[super::file_change_collect::FileChange] {
+        let Some(ts) = user_timestamp else {
+            return &[];
+        };
+        self.turn_file_changes
+            .iter()
+            .filter(|(k, _)| k.abs_diff(ts) <= 10_000)
+            .min_by_key(|(k, _)| k.abs_diff(ts))
+            .map_or(&[], |(_, list)| list.as_slice())
     }
 }
 

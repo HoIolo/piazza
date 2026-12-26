@@ -62,6 +62,7 @@ pub struct Models {
 pub struct PiCommand {
     pub name: String,
     pub description: String,
+    pub source: String,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -118,6 +119,7 @@ pub enum Event {
     ToolUpdate {
         id: String,
         output: String,
+        meta: ToolDetailsMeta,
     },
     ToolEnd {
         id: String,
@@ -133,6 +135,7 @@ pub enum Event {
     Request(Request),
     Closed(String),
     Account(Value),
+    SwarmView(Option<crate::swarm::SwarmView>),
 }
 
 pub fn parse(line: &str) -> Option<Event> {

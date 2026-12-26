@@ -18,6 +18,7 @@ pub fn render(
     state: &mut UiState,
     ex: &Exchange,
     index: usize,
+    is_last_steer_container: bool,
     tools: &HashMap<String, ToolExec>,
     active: bool,
     has_final: bool,
@@ -33,13 +34,16 @@ pub fn render(
     }
     items.sort_by_key(|(ts, _, _, _)| *ts);
     let last_inter = ex.intermediate.len().saturating_sub(1);
+    let last_user_idx = items
+        .iter()
+        .rposition(|(_, _, _, m)| m.role == "user");
     let pb = if has_final { layout.message_gap } else { 0.0 };
     ui.column()
         .w_fill()
         .gap(layout.message_gap)
         .pb(pb)
         .children(|ui| {
-            for (_, is_inter, idx, msg) in items {
+            for (pos, (_, is_inter, idx, msg)) in items.into_iter().enumerate() {
                 match msg.role.as_str() {
                     "assistant" => {
                         let is_last_inter = is_inter && idx == last_inter;
@@ -63,6 +67,11 @@ pub fn render(
                     }
                     "bashExecution" => bash_item::render(ui, msg),
                     "user" => {
+                        let steer_flying = state.send_flight.matches_steer(
+                            is_last_steer_container,
+                            last_user_idx == Some(pos),
+                            msg,
+                        );
                         let _ = user_message::render(
                             ui,
                             state,
@@ -70,6 +79,7 @@ pub fn render(
                             &format!("ex:{index}:pu:{idx}"),
                             user_message::Placement::InProcess,
                             inner_width,
+                            steer_flying,
                         );
                     }
                     _ => {}

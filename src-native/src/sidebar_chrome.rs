@@ -75,6 +75,7 @@ fn header_icon_btn(
     resp.clicked()
 }
 
+#[allow(dead_code)]
 pub fn mode_switch(app: &mut Piazza, ui: &mut Ui<'_>) {
     let layout = skin::layout();
     let colors = skin::palette(ui.theme().is_dark());

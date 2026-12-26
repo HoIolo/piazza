@@ -56,6 +56,9 @@ impl Chat {
         self.thinking_stream.clear();
         self.requests.clear();
         let paused = aborted || crate::chat_ui::exchange_tools::was_paused(&self.ui.live_rounds);
+        if !self.ephemeral {
+            self.turn_diff.end_turn(&self.cwd, self.waker.clone());
+        }
         self.ui.finish_turn(paused);
         self.send(crate::protocol::command("get_state"));
         self.send(crate::protocol::command("get_session_stats"));
@@ -72,6 +75,7 @@ impl Chat {
         self.ui.pending_edit_prompt = None;
         self.ui.pending_fork_user = None;
         self.requests.clear();
+        self.turn_diff.clear();
         self.ui.finish_turn(false);
         self.restore_prompt();
         self.error = Some(error);

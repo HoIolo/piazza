@@ -1,6 +1,10 @@
 use serde_json::{Value, json};
 
-use crate::{chat::Chat, context_window, protocol};
+use crate::{
+    chat::Chat,
+    chat_ui::send_flight::FlightKind,
+    context_window, protocol,
+};
 
 impl Chat {
     pub fn submit(&mut self) {
@@ -13,27 +17,51 @@ impl Chat {
             || self.images.loading()
             || (self.draft.trim().is_empty() && !self.images.has_images())
         {
+            self.ui.send_flight.disarm();
+            return;
+        }
+        if !self.images.has_images()
+            && let Some((to, text)) = self.swarm.parse_direct_mention_prefix(&self.draft)
+            && !text.is_empty()
+        {
+            self.ui.send_flight.disarm();
+            self.draft.clear();
+            self.apply_swarm_action(crate::swarm::SwarmUiAction::DirectMessage { to, text });
             return;
         }
         let prompt = std::mem::take(&mut self.draft);
         let sent_images = self.images.message_images();
         let req = json!({ "type": "prompt", "id": "prompt", "message": prompt, "images": self.images.content() });
         if self.send(req) {
+            let flight_text = prompt.clone();
+            let flight_images = sent_images.clone();
             (self.error, self.prompt, self.prompt_images, self.tool) =
                 (None, Some(prompt), sent_images, None);
             self.ui.start_turn();
+            if !self.ephemeral
+                && let Some(turn_key) = self.ui.turn_started_ms
+            {
+                self.turn_diff
+                    .begin_turn(&self.cwd, turn_key, self.waker.clone());
+            }
+            self.ui
+                .send_flight
+                .launch_if_armed(FlightKind::Prompt, flight_text, flight_images);
+            self.ui.history.begin_send_scroll();
             (
                 self.images.clear(),
                 self.stream.clear(),
                 self.thinking_stream.clear(),
             );
         } else {
+            self.ui.send_flight.disarm();
             self.draft = prompt;
         }
     }
 
     pub fn cancel(&mut self) {
         if self.pending_send.take().is_some() {
+            self.ui.send_flight.disarm();
             return;
         }
         self.send(protocol::command("abort"));
@@ -45,6 +73,16 @@ impl Chat {
             || self.images.loading()
             || (self.draft.trim().is_empty() && !self.images.has_images())
         {
+            self.ui.send_flight.disarm();
+            return;
+        }
+        if !self.images.has_images()
+            && let Some((to, text)) = self.swarm.parse_direct_mention_prefix(&self.draft)
+            && !text.is_empty()
+        {
+            self.ui.send_flight.disarm();
+            self.draft.clear();
+            self.apply_swarm_action(crate::swarm::SwarmUiAction::DirectMessage { to, text });
             return;
         }
         let rpc_mode = if mode == "followUp" {
@@ -65,6 +103,8 @@ impl Chat {
             self.error = None;
             self.images.clear();
             if rpc_mode == "steer" {
+                let flight_text = message.clone();
+                let flight_images = sent_images.clone();
                 self.ui
                     .pending_steers
                     .push(crate::chat_ui::live_steer::PendingSteer {
@@ -78,10 +118,18 @@ impl Chat {
                             ..Default::default()
                         },
                     });
+                self.ui
+                    .send_flight
+                    .launch_if_armed(FlightKind::Steer, flight_text, flight_images);
+                self.ui.history.begin_send_scroll();
             } else if rpc_mode == "follow_up" {
+                self.ui.send_flight.disarm();
                 self.ui.pending_follow_ups.push((req_id, message));
+            } else {
+                self.ui.send_flight.disarm();
             }
         } else {
+            self.ui.send_flight.disarm();
             self.draft = message;
         }
     }
@@ -182,6 +230,7 @@ impl Chat {
     }
 
     pub(super) fn restore_prompt(&mut self) {
+        self.ui.send_flight.clear();
         if let Some(prompt) = self.prompt.take() {
             self.draft = prompt;
         }
@@ -189,6 +238,44 @@ impl Chat {
 
     pub fn send_command(&mut self, command: Value) -> bool {
         self.send(command)
+    }
+
+    pub fn request_swarm_view(&mut self) {
+        if self.worker.is_some() {
+            let _ = self.worker.as_ref().unwrap().send(json!({
+                "type": "swarm_action",
+                "id": "swarm_get_view",
+                "action": { "kind": "get_view" },
+            }));
+        }
+    }
+
+    pub fn apply_swarm_action(
+        &mut self,
+        action: crate::swarm::SwarmUiAction,
+    ) -> Option<crate::swarm::SwarmUiAction> {
+        use crate::swarm::SwarmUiAction;
+        let payload = match action {
+            SwarmUiAction::Pause => json!({ "kind": "pause" }),
+            SwarmUiAction::Resume => json!({ "kind": "resume" }),
+            SwarmUiAction::End => json!({ "kind": "end" }),
+            SwarmUiAction::DirectMessage { to, text } => {
+                json!({ "kind": "direct_message", "to": to, "text": text })
+            }
+            SwarmUiAction::Land(worker) => json!({ "kind": "land", "worker": worker }),
+            SwarmUiAction::UndoLanding(landing_id) => {
+                json!({ "kind": "undo_landing", "landingId": landing_id })
+            }
+            SwarmUiAction::Discard(worker) => json!({ "kind": "discard", "worker": worker }),
+            ui_action => return Some(ui_action),
+        };
+        self.swarm.notice = None;
+        self.send(json!({
+            "type": "swarm_action",
+            "id": "swarm_action",
+            "action": payload,
+        }));
+        None
     }
 
     pub(super) fn send(&mut self, command: Value) -> bool {

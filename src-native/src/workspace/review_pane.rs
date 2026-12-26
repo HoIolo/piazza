@@ -5,6 +5,8 @@ use crate::{background::Job, git, skin};
 #[derive(Default)]
 pub struct Review {
     cwd: String,
+    focus_path: Option<String>,
+    force_refresh: bool,
     pending: Option<Job<(String, Option<(u32, u32)>)>>,
     diff: String,
     stat: Option<(u32, u32)>,
@@ -12,6 +14,11 @@ pub struct Review {
 }
 
 impl Review {
+    pub fn open(&mut self, path: Option<String>) {
+        self.focus_path = path;
+        self.force_refresh = true;
+    }
+
     pub fn view(&mut self, ui: &mut Ui<'_>, cwd: &str) {
         if cwd.is_empty() {
             ui.text("先打开项目目录。").muted();
@@ -19,15 +26,26 @@ impl Review {
         }
         let layout = skin::layout();
         let colors = skin::palette(ui.theme().is_dark());
-        let mut refresh = self.cwd != cwd;
+        let mut refresh = self.cwd != cwd || std::mem::take(&mut self.force_refresh);
+        let mut clear_focus = false;
+        let header_title = match &self.focus_path {
+            Some(p) => p.rsplit('/').next().unwrap_or(p.as_str()).to_owned(),
+            None => "工作区变更".to_owned(),
+        };
         ui.row()
             .w_fill()
             .h(32.0)
             .px(layout.small)
             .gap(layout.small)
+            .items_center()
             .children(|ui| {
-                ui.text("工作区变更").text_size(13.0).font_medium();
-                if let Some((add, del)) = self.stat {
+                ui.text(&header_title)
+                    .text_size(13.0)
+                    .font_medium()
+                    .truncate();
+                if self.focus_path.is_none()
+                    && let Some((add, del)) = self.stat
+                {
                     ui.text(format!("+{add}"))
                         .mono()
                         .text_size(12.0)
@@ -38,6 +56,11 @@ impl Review {
                         .text_color(colors.diff_del);
                 }
                 ui.spacer();
+                if self.focus_path.is_some()
+                    && ui.button("全部改动").small().ghost().clicked()
+                {
+                    clear_focus = true;
+                }
                 if ui
                     .button("刷新改动")
                     .icon(IconName::Refresh)
@@ -49,12 +72,20 @@ impl Review {
                     refresh = true;
                 }
             });
+        if clear_focus {
+            self.focus_path = None;
+            refresh = true;
+        }
         if refresh {
+            if self.cwd != cwd {
+                self.focus_path = None;
+            }
             self.cwd = cwd.into();
             let dir = self.cwd.clone();
+            let focus = self.focus_path.clone();
             self.pending = Some(Job::run(ui.waker(), move || {
                 let stat = git::diff_stat(&dir);
-                git::diff(&dir, None).map(|diff| (diff, stat))
+                git::diff(&dir, focus.as_deref()).map(|diff| (diff, stat))
             }));
             self.diff.clear();
             self.error = None;

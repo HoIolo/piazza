@@ -44,7 +44,7 @@ impl App for Piazza {
     fn ui(&mut self, ui: &mut Ui<'_>) {
         let waker = ui.waker();
         self.poll_background(ui, &waker);
-        if self.settings.take_runtime_change(!self.chat.busy()) {
+        if self.settings.take_runtime_change(!self.chat.has_pending_work()) {
             self.project_trust = crate::config::project_trust_level().unwrap_or_default();
             self.reconnect(&waker);
         }
@@ -68,6 +68,9 @@ impl Piazza {
             }
         }
         let right_allowed = !self.agent_mode && !self.workbench.open;
+        if right_allowed && self.chat.swarm.take_open_panel() {
+            self.panel.open_swarm();
+        }
         self.sidebar
             .update_width(ui, self.panel.open && right_allowed);
         let settings = self.settings.progress(ui);
@@ -77,6 +80,7 @@ impl Piazza {
         }
         self.panel
             .update_width(ui, self.sidebar.width, right_allowed);
+        let mut swarm_action = None;
         if settings < 1.0 {
             ui.row()
                 .fill()
@@ -87,16 +91,25 @@ impl Piazza {
                     view::workspace(self, ui);
                     if right_allowed {
                         let extra = crate::topbar::workspace_controls::extra_width(self);
-                        self.panel.ui(
+                        swarm_action = self.panel.ui(
                             ui,
                             &self.cwd,
                             self.chat.session_file.as_deref(),
                             &self.project_trust,
                             covered,
                             extra,
+                            &mut self.chat.swarm,
                         );
                     }
                 });
+        }
+        if let Some(act) = swarm_action {
+            if let Some(crate::swarm::SwarmUiAction::PrefillMention(worker)) =
+                self.chat.apply_swarm_action(act)
+            {
+                self.chat.draft = format!("@{worker} ");
+                self.chat.focus_draft_end = true;
+            }
         }
         self.settings.layer(ui, &self.cwd, settings);
         crate::dialogs::ui(self, ui);

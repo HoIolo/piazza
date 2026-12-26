@@ -9,6 +9,7 @@ pub enum Kind {
     SideChat,
     Browser,
     Terminal,
+    Swarm,
 }
 
 impl Kind {
@@ -20,6 +21,7 @@ impl Kind {
             Self::SideChat => ("侧边聊天", IconName::MessageCircle),
             Self::Browser => ("浏览器", IconName::Globe),
             Self::Terminal => ("终端", IconName::Terminal),
+            Self::Swarm => ("蜂巢", IconName::Diagram),
         }
     }
 }
@@ -33,6 +35,7 @@ enum Content {
     #[cfg(not(any(windows, target_os = "macos")))]
     Browser,
     Terminal(Terminal),
+    Swarm,
 }
 
 pub fn next_index(tabs: &[Tab], kind: Kind) -> usize {
@@ -68,6 +71,7 @@ impl Tab {
             #[cfg(not(any(windows, target_os = "macos")))]
             Kind::Browser => Content::Browser,
             Kind::Terminal => Content::Terminal(Terminal::default()),
+            Kind::Swarm => Content::Swarm,
         };
         Self {
             id,
@@ -101,6 +105,19 @@ impl Tab {
         }
     }
 
+    pub fn open_review(&mut self, path: Option<String>) {
+        if let Content::Review(review) = &mut self.content {
+            review.open(path);
+        }
+    }
+
+    pub fn open_file(&mut self, path: String) {
+        if let Content::Files(files) = &mut self.content {
+            files.open_file(path);
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
     pub fn ui(
         &mut self,
         ui: &mut Ui<'_>,
@@ -109,9 +126,10 @@ impl Tab {
         trust: &str,
         width: f32,
         covered: bool,
-    ) -> Option<String> {
+        swarm: &mut crate::swarm::SwarmState,
+    ) -> (Option<String>, Option<crate::swarm::SwarmUiAction>) {
         match &mut self.content {
-            Content::Files(files) => return files.view(ui, cwd),
+            Content::Files(files) => return (files.view(ui, cwd), None),
             Content::Review(review) => review.view(ui, cwd),
             Content::Side(chat) => chat.ui(ui, cwd, session, width, trust, self.id),
             #[cfg(any(windows, target_os = "macos"))]
@@ -121,7 +139,11 @@ impl Tab {
                 ui.text("当前平台不支持嵌入浏览器。");
             }
             Content::Terminal(terminal) => terminal.workspace_view(ui, cwd),
+            Content::Swarm => {
+                let inner_w = (width - crate::skin::layout().small * 2.0).max(240.0);
+                return (None, crate::swarm::panel::render(ui, swarm, inner_w));
+            }
         }
-        None
+        (None, None)
     }
 }

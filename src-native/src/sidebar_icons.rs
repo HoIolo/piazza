@@ -16,7 +16,7 @@ pub use controls::*;
 mod tests;
 
 #[derive(Clone, Copy)]
-pub struct Glyph(f32, &'static [Stroke]);
+pub struct Glyph(pub(crate) f32, pub(crate) &'static [Stroke]);
 
 impl Glyph {
     pub fn show(self, ui: &mut Ui<'_>, color: Color) {
@@ -44,6 +44,7 @@ pub const COMPOSE: Glyph = Glyph(
     ],
 );
 
+#[allow(dead_code)]
 pub const BOARD: Glyph = Glyph(
     16.0,
     &[

@@ -53,17 +53,41 @@ impl Panel {
     }
 
     pub fn open_review(&mut self) {
+        self.open_review_file(None);
+    }
+
+    pub fn open_review_file(&mut self, path: Option<String>) {
         self.open = true;
-        if let Some(tab) = self.tabs.iter().find(|t| t.kind == Kind::Review) {
-            self.selected = Some(tab.id);
-        } else {
-            self.open_tab(Kind::Review);
-        }
+        let tab = self.select_or_open(Kind::Review);
+        tab.open_review(path);
     }
 
     pub fn open_files(&mut self) {
         self.open = true;
         self.select_or_open(Kind::Files);
+    }
+
+    pub fn open_file_preview(&mut self, path: String) {
+        self.open = true;
+        let tab = self.select_or_open(Kind::Files);
+        tab.open_file(path);
+    }
+
+    pub fn open_swarm(&mut self) {
+        self.open = true;
+        self.select_or_open(Kind::Swarm);
+    }
+
+    pub fn close_swarm(&mut self) {
+        let ids: Vec<u64> = self
+            .tabs
+            .iter()
+            .filter(|t| t.kind == Kind::Swarm)
+            .map(|t| t.id)
+            .collect();
+        for id in ids {
+            self.remove(id);
+        }
     }
 
     pub fn hide_browsers(&mut self) {

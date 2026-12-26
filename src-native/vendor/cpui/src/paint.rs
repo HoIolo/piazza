@@ -354,7 +354,7 @@ fn paint_node<A: App>(ctx: &Context, frame: &mut Frame<'_>, app: &mut A, i: usiz
 }
 
 fn decorate(frame: &mut Frame<'_>, style: &Style, rect: Rect, clip: Rect, opacity: f32) {
-    let radius = style.radius;
+    let radius = style.radius.clamp(0.0, (rect.w.min(rect.h) * 0.5).max(0.0));
     let opaque = style.background.is_some_and(|c| c.a >= 1.0);
     let solid = opaque && opacity >= 1.0;
     if let Some(s) = style.shadow {

@@ -20,6 +20,7 @@ mod composer;
 #[cfg(test)]
 mod composer_input_tests;
 mod composer_context_pills;
+mod composer_menu;
 mod composer_mention_list;
 mod composer_mentions;
 mod composer_model_list;
@@ -45,6 +46,7 @@ mod markdown_blocks;
 mod markdown_code;
 mod markdown_fade;
 mod markdown_inline;
+mod markdown_media;
 mod markdown_stream;
 mod markdown_syntax;
 #[cfg(test)]
@@ -89,11 +91,13 @@ mod skin_theme;
 mod skin_tokens;
 #[cfg(test)]
 mod smoke;
+mod swarm;
 mod timeline;
 mod timeline_blocks;
 mod timeline_footer;
 mod timeline_live;
 mod timeline_window;
+mod turn_diff;
 mod topbar;
 mod view;
 #[cfg(test)]

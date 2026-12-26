@@ -68,7 +68,7 @@ pub fn render_inline(
     base_color: Color,
     max_w: f32,
     fade: Option<FadeWindow>,
-) {
+) -> Option<String> {
     render_inline_styled(
         ui,
         spans,
@@ -77,7 +77,7 @@ pub fn render_inline(
         FontWeight::NORMAL,
         max_w,
         fade,
-    );
+    )
 }
 
 pub fn render_inline_styled(
@@ -88,9 +88,9 @@ pub fn render_inline_styled(
     base_weight: FontWeight,
     max_w: f32,
     fade: Option<FadeWindow>,
-) {
+) -> Option<String> {
     if spans.is_empty() {
-        return;
+        return None;
     }
     if spans.iter().all(InlineSpan::is_plain_text) {
         let joined = join_plain(spans);
@@ -110,7 +110,7 @@ pub fn render_inline_styled(
             }
             offset += len;
         }
-        return;
+        return None;
     }
 
     let max_w = (max_w - 2.0).max(60.0);
@@ -141,6 +141,7 @@ pub fn render_inline_styled(
     let mono = Font::mono((size - 1.5).max(11.5));
     let last_idx = lines.len().saturating_sub(1);
 
+    let mut clicked_link = None;
     ui.column().w_fill().min_w(0.0).gap(0.0).children(|ui| {
         for (li, line) in lines.iter().enumerate() {
             let row = ui.row().w_fill().gap(0.0).items_baseline();
@@ -201,7 +202,7 @@ pub fn render_inline_styled(
                                         ui.set_cursor(CursorIcon::Pointer);
                                     }
                                     if resp.clicked() && !ui.has_text_selection() {
-                                        let _ = open::that_detached(dest);
+                                        clicked_link = Some(dest.clone());
                                     }
                                 } else if let Some(tf) = fade.and_then(|f| f.slice(*offset, *len)) {
                                     el.text_fade(tf);
@@ -254,6 +255,7 @@ pub fn render_inline_styled(
                 });
         }
     });
+    clicked_link
 }
 
 enum LineRun {

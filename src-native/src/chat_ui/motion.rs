@@ -41,7 +41,19 @@ pub fn shimmer_text(ui: &mut Ui<'_>, text: &str, size: f32, base: Color, hi: Col
 /// Entrance motion (`rise-in`: opacity 0→1, translateY 6→0 over ~180ms).
 /// Keeps a stable column wrapper once settled so descendant animation keys never reset mid-stream.
 pub fn rise_in<R>(ui: &mut Ui<'_>, key: impl Hash, f: impl FnOnce(&mut Ui<'_>) -> R) -> R {
-    let t = ui.animate_from(("rise", key), 0.0, 1.0, 1.15);
+    rise_in_when(ui, key, true, f)
+}
+
+/// Like [`rise_in`], but starts settled at `1.0` when `animate` is `false` (for example when
+/// `send_flight` already animates the element's arrival) without shifting descendant keys.
+pub fn rise_in_when<R>(
+    ui: &mut Ui<'_>,
+    key: impl Hash,
+    animate: bool,
+    f: impl FnOnce(&mut Ui<'_>) -> R,
+) -> R {
+    let initial = if animate { 0.0 } else { 1.0 };
+    let t = ui.animate_from(("rise", key), initial, 1.0, 1.15);
     let col = ui.column().w_fill();
     if t >= 0.995 {
         col.children(f)

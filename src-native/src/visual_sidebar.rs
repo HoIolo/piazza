@@ -59,12 +59,12 @@ fn capture_session_menu(dir: &Path) {
     for _ in 0..3 {
         ctx.frame(&mut target, &mut app);
     }
-    // Hover first session row ("按 provider 分组模型", y ~ 262), then click its "..." button (x ~ 251).
-    ctx.input.pointer = Some((120.0, 262.0));
+    // Hover first session row ("按 provider 分组模型", y ~ 188), then click its "..." button (x ~ 251).
+    ctx.input.pointer = Some((120.0, 188.0));
     for _ in 0..2 {
         ctx.frame(&mut target, &mut app);
     }
-    click(&mut ctx, &mut target, &mut app, (251.0, 262.0));
+    click(&mut ctx, &mut target, &mut app, (251.0, 188.0));
     for _ in 0..16 {
         sleep(Duration::from_millis(16));
         ctx.frame(&mut target, &mut app);
@@ -90,8 +90,8 @@ fn capture_hover_marquee(dir: &Path) {
     for _ in 0..3 {
         ctx.frame(&mut target, &mut app);
     }
-    // Hover long session under Desktop ("当前桌面有点乱，给我一个整理方案，按文件类型自动归档", y ~ 488).
-    ctx.input.pointer = Some((120.0, 488.0));
+    // Hover long session under Desktop ("当前桌面有点乱，给我一个整理方案，按文件类型自动归档", y ~ 414).
+    ctx.input.pointer = Some((120.0, 414.0));
     for _ in 0..2 {
         ctx.frame(&mut target, &mut app);
     }
@@ -124,10 +124,10 @@ fn sidebar_collapse_and_menu_interactions() {
     }
     assert!((app.0.sidebar.width - 275.0).abs() < 1.0);
     // 1) Hover first session row & click exact center of "..." button.
-    ctx.input.pointer = Some((120.0, 262.0));
+    ctx.input.pointer = Some((120.0, 188.0));
     ctx.frame(&mut target, &mut app);
     ctx.frame(&mut target, &mut app);
-    click(&mut ctx, &mut target, &mut app, (251.0, 262.0));
+    click(&mut ctx, &mut target, &mut app, (251.0, 188.0));
     assert!(
         app.0.sidebar.open_menu.is_some(),
         "clicking center of ... must open session menu"

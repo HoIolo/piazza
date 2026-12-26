@@ -91,13 +91,13 @@ impl Tree {
 #[test]
 fn pointer_reorders_sessions_and_expanded_projects() {
     let mut tree = Tree::new();
-    tree.drag(262.0, 324.0);
+    tree.drag(188.0, 250.0);
     assert_eq!(tree.sessions(), ["1", "2", "0", "3", "4", "5"]);
-    tree.drag(324.0, 262.0);
+    tree.drag(250.0, 188.0);
     assert_eq!(tree.sessions(), ["0", "1", "2", "3", "4", "5"]);
-    tree.press(120.0, 231.0);
+    tree.press(120.0, 157.0);
     for _ in 0..8 {
-        tree.move_to(490.0);
+        tree.move_to(416.0);
     }
     tree.capture("sidebar-folder-drag.ppm");
     tree.release();
@@ -121,7 +121,7 @@ fn scrolls_long_list_while_dragging_past_original_viewport() {
             created_ms: 0,
         }));
     app.sidebar.visible_counts.insert("piazza".into(), 40);
-    tree.press(120.0, 262.0);
+    tree.press(120.0, 188.0);
     for _ in 0..22 {
         tree.move_to(764.0);
     }
@@ -134,17 +134,17 @@ fn scrolls_long_list_while_dragging_past_original_viewport() {
 #[test]
 fn drag_cancel_threshold_and_click_remain_distinct() {
     let mut tree = Tree::new();
-    tree.press(120.0, 231.0);
-    tree.move_to(484.0);
+    tree.press(120.0, 157.0);
+    tree.move_to(410.0);
     tree.ctx.input.keys.push(Key::Escape);
-    tree.move_to(231.0);
+    tree.move_to(157.0);
     tree.release();
     assert!(tree.app.0.sidebar.collapsed.is_empty());
     assert_eq!(tree.projects(), [0, 1]);
-    tree.drag(231.0, 239.0);
+    tree.drag(157.0, 165.0);
     assert!(tree.app.0.sidebar.collapsed.is_empty());
-    tree.press(120.0, 231.0);
-    tree.move_to(233.0);
+    tree.press(120.0, 157.0);
+    tree.move_to(159.0);
     tree.release();
     assert!(tree.app.0.sidebar.collapsed.contains("piazza"));
 }
@@ -153,11 +153,11 @@ fn drag_cancel_threshold_and_click_remain_distinct() {
 fn drag_respects_project_and_pin_boundaries_and_ignores_buttons() {
     let mut tree = Tree::new();
     tree.app.0.sidebar.toggle_pin_session("0");
-    tree.drag(262.0, 324.0);
-    tree.drag(293.0, 490.0);
+    tree.drag(188.0, 250.0);
+    tree.drag(219.0, 416.0);
     assert_eq!(tree.sessions(), ["0", "1", "2", "3", "4", "5"]);
-    tree.press(251.0, 293.0);
-    assert_ne!(tree.move_to(324.0), CursorIcon::Grabbing);
+    tree.press(251.0, 219.0);
+    assert_ne!(tree.move_to(250.0), CursorIcon::Grabbing);
     tree.release();
     assert_eq!(tree.sessions(), ["0", "1", "2", "3", "4", "5"]);
 }

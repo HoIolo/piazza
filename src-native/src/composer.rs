@@ -51,10 +51,14 @@ pub fn ui(
         chat.session_file.clone().or_else(|| chat.session.clone()),
     );
     let side_chat = chat.is_ephemeral();
-    let placeholder = match (side_chat, chat.messages.is_empty() && !busy) {
-        (true, _) => "和 Piazza 聊点别的",
-        (false, true) => "想让 Piazza 做什么？",
-        (false, false) => "和 Piazza 说点什么",
+    let placeholder = if chat.ui.send_flight.composer_hides_placeholder() {
+        ""
+    } else {
+        match (side_chat, chat.messages.is_empty() && !busy) {
+            (true, _) => "和 Piazza 聊点别的",
+            (false, true) => "想让 Piazza 做什么？",
+            (false, false) => "和 Piazza 说点什么",
+        }
     };
     let max_height = editor_limit(ui);
     let rim =
@@ -67,6 +71,54 @@ pub fn ui(
         .gap(0.0)
         .children(|ui| {
             crate::chat_ui::live_steer::render_follow_up_queue(ui, &chat.ui.follow_up_queue);
+            if !side_chat
+                && let Some((target, _)) = chat.swarm.parse_direct_mention_prefix(&chat.draft)
+            {
+                let mut clear_prefix = false;
+                ui.row()
+                    .w_fill()
+                    .pb(6.0)
+                    .children(|ui| {
+                        ui.row()
+                            .w_fill()
+                            .px(12.0)
+                            .py(6.0)
+                            .gap(8.0)
+                            .items_center()
+                            .rounded(layout.item_radius)
+                            .bg(palette.context_bar)
+                            .border(1, palette.border_subtle)
+                            .children(|ui| {
+                                ui.text(format!("直发留言板并唤醒 @{target}（不打断蜂后主线）"))
+                                    .text_size(11.5)
+                                    .text_color(palette.secondary)
+                                    .truncate()
+                                    .w_fill();
+                                let (_, cancel) = ui
+                                    .row()
+                                    .px(6.0)
+                                    .py(2.0)
+                                    .rounded(5.0)
+                                    .hover(|s| s.bg(palette.hover))
+                                    .children_with_response(|ui| {
+                                        ui.text("改为发给蜂后")
+                                            .text_size(11.5)
+                                            .text_color(palette.tertiary)
+                                            .no_shrink();
+                                    });
+                                if cancel.hovered() {
+                                    ui.set_cursor(cpui::CursorIcon::Pointer);
+                                }
+                                if cancel.clicked() {
+                                    clear_prefix = true;
+                                }
+                            });
+                    });
+                if clear_prefix {
+                    chat.draft = chat.swarm.strip_direct_mention_prefix(&chat.draft);
+                    chat.focus_draft_end = true;
+                }
+            }
             let (_, resp) = ui
                 .column()
                 .w_fill()
@@ -104,6 +156,7 @@ pub fn ui(
                                     before,
                                 );
                                 submitted = ta.submitted();
+                                chat.ui.send_flight.record_textarea(ta.rect());
                                 ta_resp = Some(ta);
                             });
                     });
@@ -121,6 +174,9 @@ pub fn ui(
                     );
                 });
             box_rect = resp.rect();
+            if let Some(ta) = &ta_resp {
+                chat.ui.send_flight.record_origin(ta.rect(), box_rect);
+            }
         });
     let slash_active = slash_q.as_deref().filter(|_| slash_pick.is_none());
     if let Some(pick) = composer_slash::slash_popup(chat, ui, box_rect, slash_active) {
@@ -141,8 +197,14 @@ pub fn ui(
     if can_send && (submitted || cmd_enter) {
         chat.attach_open = false;
         if busy {
+            if !cmd_enter && let Some(ta) = &ta_resp {
+                chat.ui.send_flight.arm_from_composer(ta.rect(), box_rect);
+            }
             chat.steer(if cmd_enter { "follow_up" } else { "steer" });
         } else {
+            if let Some(ta) = &ta_resp {
+                chat.ui.send_flight.arm_from_composer(ta.rect(), box_rect);
+            }
             chat.submit();
         }
     }

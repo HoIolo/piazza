@@ -72,7 +72,7 @@ impl UsageCategory {
             "memory_dream" => Self::MemoryDream,
             "title" => Self::Title,
             "compaction" => Self::Compaction,
-            "orchestration" => Self::Orchestration,
+            "orchestration" | "subagent" => Self::Orchestration,
             "evolution" => Self::Evolution,
             _ => Self::Chat,
         }
@@ -82,7 +82,7 @@ impl UsageCategory {
         match self {
             Self::Chat => "主对话与编程",
             Self::Compaction => "上下文压缩",
-            Self::Orchestration => "任务编排与子任务",
+            Self::Orchestration => "子代理与任务编排",
             Self::MemoryExtract => "后台记忆提炼",
             Self::MemoryDream => "记忆整理去重 (Dream)",
             Self::Title => "会话标题生成",

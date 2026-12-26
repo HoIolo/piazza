@@ -70,6 +70,7 @@ impl Chat {
             if pending.matches(self) {
                 self.submit();
             } else {
+                self.ui.send_flight.disarm();
                 self.error = Some("会话、模型或草稿有变化，消息未发送。请确认后重试。".into());
             }
         }

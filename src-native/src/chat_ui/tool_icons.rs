@@ -35,6 +35,7 @@ pub fn render_tool_icon(ui: &mut Ui<'_>, tool_name: &str, size: f32, color: Colo
                 .text_color(color)
                 .passive();
         }
+        ToolKind::Subagent => draw_subagent(ui, size, color),
         ToolKind::Other => draw_code(ui, size, color),
     }
 }
@@ -123,6 +124,28 @@ pub fn draw_alert(ui: &mut Ui<'_>, size: f32, color: Color) {
             Stroke::Circle(8.0 * s, 8.0 * s, 6.0 * s),
             Stroke::Line(8.0 * s, 5.2 * s, 8.0 * s, 8.2 * s),
             Stroke::Circle(8.0 * s, 10.6 * s, 0.55 * s),
+        ];
+        p.strokes(&shapes, w, color);
+    });
+}
+
+/// Crisp 16×16 1px-stroke forked-agent glyph for built-in subagent cards.
+pub fn draw_subagent(ui: &mut Ui<'_>, size: f32, color: Color) {
+    ui.canvas(size, size).passive().paint(move |p| {
+        let s = size / 16.0;
+        let w = (1.15 * s).max(1.0);
+        let r = 1.85 * s;
+        let shapes = [
+            // Root node (left)
+            Stroke::Circle(3.8 * s, 8.0 * s, r),
+            // Two delegated child nodes (top-right, bottom-right)
+            Stroke::Circle(12.2 * s, 4.4 * s, r),
+            Stroke::Circle(12.2 * s, 11.6 * s, r),
+            // Trunk & clean fork branches
+            Stroke::Line(5.65 * s, 8.0 * s, 8.0 * s, 8.0 * s),
+            Stroke::Line(8.0 * s, 4.4 * s, 8.0 * s, 11.6 * s),
+            Stroke::Line(8.0 * s, 4.4 * s, 10.35 * s, 4.4 * s),
+            Stroke::Line(8.0 * s, 11.6 * s, 10.35 * s, 11.6 * s),
         ];
         p.strokes(&shapes, w, color);
     });

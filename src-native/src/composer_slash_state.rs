@@ -2,7 +2,11 @@ use cpui::{Key, Ui};
 
 use crate::{chat::Chat, composer::Outcome, protocol};
 
-const LOCAL_ACTIONS: [(&str, &str); 2] = [("new", "开始新对话"), ("compact", "压缩当前会话上下文")];
+const LOCAL_ACTIONS: [(&str, &str); 3] = [
+    ("new", "开始新对话"),
+    ("compact", "压缩当前会话上下文"),
+    ("swarm", "开启蜂巢多工蜂并行协作"),
+];
 
 pub enum SlashPick {
     Insert(String),
@@ -13,6 +17,38 @@ pub enum SlashPick {
 pub struct SlashItem {
     pub name: String,
     pub description: String,
+    pub source: String,
+}
+
+pub fn group_title(source: &str) -> &'static str {
+    match source {
+        "builtin" => "常用命令",
+        "skill" => "技能",
+        "prompt" => "提示词模板",
+        _ => "扩展命令",
+    }
+}
+
+fn source_rank(source: &str, name: &str) -> u8 {
+    if source == "builtin" {
+        0
+    } else if source == "skill" || name.starts_with("skill:") {
+        1
+    } else if source == "prompt" {
+        2
+    } else {
+        3
+    }
+}
+
+fn normalized_source(source: &str, name: &str) -> String {
+    if !source.is_empty() {
+        source.to_owned()
+    } else if name.starts_with("skill:") {
+        "skill".into()
+    } else {
+        "extension".into()
+    }
 }
 
 /// Exact React `useSlashMenu` trigger regex: `/^\/([\p{L}\p{N}_.:-]*)$/u`.
@@ -24,30 +60,47 @@ pub fn slash_query(draft: &str) -> Option<String> {
 }
 
 pub fn slash_items(chat: &Chat, query: &str) -> Vec<SlashItem> {
-    let mut all: Vec<SlashItem> = chat
-        .commands
-        .iter()
-        .map(|c| SlashItem {
+    let mut all: Vec<SlashItem> = Vec::with_capacity(chat.commands.len() + LOCAL_ACTIONS.len());
+    for (name, desc) in LOCAL_ACTIONS {
+        all.push(SlashItem {
+            name: name.into(),
+            description: desc.into(),
+            source: "builtin".into(),
+        });
+    }
+    for c in &chat.commands {
+        if c.name.ends_with("-rpc") || c.name.ends_with("_rpc") {
+            continue;
+        }
+        if all.iter().any(|existing| existing.name == c.name) {
+            continue;
+        }
+        all.push(SlashItem {
             name: c.name.clone(),
             description: c.description.clone(),
-        })
-        .collect();
-    for (name, desc) in LOCAL_ACTIONS {
-        if !all.iter().any(|c| c.name == name) {
-            all.push(SlashItem {
-                name: name.into(),
-                description: desc.into(),
-            });
-        }
+            source: normalized_source(&c.source, &c.name),
+        });
     }
-    all.into_iter()
+    let mut matched: Vec<SlashItem> = all
+        .into_iter()
         .filter(|c| {
             query.is_empty()
                 || c.name.to_lowercase().contains(query)
                 || c.description.to_lowercase().contains(query)
         })
-        .take(20)
-        .collect()
+        .collect();
+    matched.sort_by_key(|c| {
+        let rank = source_rank(&c.source, &c.name);
+        if query.is_empty() {
+            (rank, 0u8)
+        } else {
+            let lower = c.name.to_lowercase();
+            let prefix = u8::from(!lower.starts_with(query));
+            (prefix, rank)
+        }
+    });
+    matched.truncate(24);
+    matched
 }
 
 pub fn sync_open(chat: &mut Chat, busy: bool) -> Option<String> {

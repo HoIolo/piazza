@@ -33,12 +33,30 @@ pub(super) fn from_result(result: &Value) -> Vec<MessageImage> {
         .collect()
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RunKind {
+    Images,
+    Subagents,
+    Regular,
+}
+
+fn run_kind(tool: &ToolExec) -> RunKind {
+    if super::subagent_card::is_subagent(tool) {
+        RunKind::Subagents
+    } else if !tool.is_error && !tool.images.is_empty() {
+        RunKind::Images
+    } else {
+        RunKind::Regular
+    }
+}
+
+#[cfg(test)]
 fn has_images(tool: &ToolExec) -> bool {
-    !tool.is_error && !tool.images.is_empty()
+    run_kind(tool) == RunKind::Images
 }
 
 fn groups<'a>(execs: &'a [&'a ToolExec]) -> impl Iterator<Item = &'a [&'a ToolExec]> {
-    execs.chunk_by(|left, right| has_images(left) == has_images(right))
+    execs.chunk_by(|left, right| run_kind(left) == run_kind(right))
 }
 
 // Split only adjacent results so the transcript keeps the original action order.
@@ -49,24 +67,46 @@ pub(super) fn render_groups(
     execs: &[&ToolExec],
     thought: Option<&str>,
 ) {
-    let mut runs = groups(execs).peekable();
+    // `swarm_spawn` is rendered directly as the rich inline Swarm Card inside the turn,
+    // so skip its bare tool row to avoid duplicating the goal title right above the card.
+    let visible: Vec<&ToolExec> = execs
+        .iter()
+        .copied()
+        .filter(|e| e.name != "swarm_spawn")
+        .collect();
+    if visible.is_empty() {
+        if let Some(text) = thought {
+            thinking::render_active(ui, state, &format!("{key}:think"), text);
+        }
+        return;
+    }
+    let mut runs = groups(&visible).peekable();
     let mut first = true;
     while let Some(run) = runs.next() {
         let tail = thought.filter(|_| runs.peek().is_none());
         let id = &run[0].id;
-        if has_images(run[0]) {
-            let image_key = format!("images:{id}");
-            ui.key(&image_key, |ui| render(ui, state, &image_key, run));
-            if let Some(text) = tail {
-                thinking::render_active(ui, state, &format!("{key}:think"), text);
+        match run_kind(run[0]) {
+            RunKind::Images => {
+                let image_key = format!("images:{id}");
+                ui.key(&image_key, |ui| render(ui, state, &image_key, run));
+                if let Some(text) = tail {
+                    thinking::render_active(ui, state, &format!("{key}:think"), text);
+                }
             }
-        } else {
-            let group = if first {
-                key.to_owned()
-            } else {
-                format!("{key}:{id}")
-            };
-            tool_group::render(ui, state, &group, run, tail);
+            RunKind::Subagents => {
+                let sub_key = format!("subagents:{key}:{id}");
+                ui.key(&sub_key, |ui| {
+                    super::subagent_card::render_run(ui, state, &sub_key, run, tail);
+                });
+            }
+            RunKind::Regular => {
+                let group = if first {
+                    key.to_owned()
+                } else {
+                    format!("{key}:{id}")
+                };
+                tool_group::render(ui, state, &group, run, tail);
+            }
         }
         first = false;
     }

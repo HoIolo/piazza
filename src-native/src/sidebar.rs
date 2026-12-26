@@ -50,7 +50,6 @@ pub fn ui(app: &mut Piazza, ui: &mut Ui<'_>) {
                 .children(|ui| {
                     ui.column().fill().h_fill().gap(0.0).children(|ui| {
                         sidebar_chrome::header(app, ui);
-                        sidebar_chrome::mode_switch(app, ui);
                         nav_items(app, ui);
                         if app.agent_mode {
                             sidebar_agent::agent_history(app, ui);
@@ -89,11 +88,11 @@ fn nav_items(app: &mut Piazza, ui: &mut Ui<'_>) {
     let mut hover_new = false;
     let mut clicked_new = false;
     let mut open_tab: Option<WorkbenchTab> = None;
-    let mut toggle_wb = false;
     let mut open_pkg = false;
     let attention_count = app.workbench.attention_count();
     ui.column()
         .w_fill()
+        .pt(2.0)
         .pl(skin::layout().small)
         .pr(skin::layout().tiny)
         .gap(0.0)
@@ -136,16 +135,6 @@ fn nav_items(app: &mut Piazza, ui: &mut Ui<'_>) {
                     open_tab = Some(WorkbenchTab::AllRuns);
                 }
             } else {
-                let (wb, _) = sidebar_agent::nav_row(
-                    ui,
-                    icons::BOARD,
-                    "任务工作台",
-                    None,
-                    attention_count,
-                    app.workbench.open,
-                    agent_styled,
-                );
-                toggle_wb = wb;
                 let (pkg, _) = sidebar_agent::nav_row(
                     ui,
                     icons::PACKAGE,
@@ -169,17 +158,6 @@ fn nav_items(app: &mut Piazza, ui: &mut Ui<'_>) {
             app.workbench.open = false;
         } else {
             app.workbench.open_tab(tab);
-        }
-    }
-    if toggle_wb {
-        if app.workbench.open {
-            app.workbench.open = false;
-        } else {
-            app.workbench.open_tab(if attention_count > 0 {
-                WorkbenchTab::Attention
-            } else {
-                WorkbenchTab::AllRuns
-            });
         }
     }
     if open_pkg {

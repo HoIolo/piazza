@@ -8,7 +8,6 @@ pub enum PaletteAction {
     ToggleTheme,
     ToggleTerminal,
     ToggleRightPanel,
-    ToggleWorkbench,
     OpenSettings,
     Jump(String, String, String),
 }
@@ -60,7 +59,6 @@ pub fn apply(app: &mut Piazza, ui: &mut Ui<'_>, action: PaletteAction, dark: boo
         }
         PaletteAction::ToggleTerminal => app.terminal_open = !app.terminal_open,
         PaletteAction::ToggleRightPanel => app.panel.open = !app.panel.open,
-        PaletteAction::ToggleWorkbench => app.workbench.open = !app.workbench.open,
         PaletteAction::OpenSettings => app.settings.open_default(),
         PaletteAction::Jump(cwd, session, title) => {
             app.agent_mode = false;

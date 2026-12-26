@@ -11,21 +11,23 @@ use crate::skin;
 const VISIBLE_COUNT: usize = 3;
 
 /// Exact React `FileChangeCard`: `已编辑 N 个文件 +X -Y`, `撤销` + `审核`, smooth row reveal.
+/// Returns `Some(None)` when clicking `审核` (full workspace review) or `Some(Some(path))`
+/// when clicking a specific edited file row.
 pub fn render(
     ui: &mut Ui<'_>,
     state: &mut UiState,
     exchange_idx: usize,
     changes: &[FileChange],
-) -> bool {
+) -> Option<Option<String>> {
     if changes.is_empty() {
-        return false;
+        return None;
     }
     let layout = skin::layout();
     let colors = skin::palette(ui.theme().is_dark());
     let expanded = state.expanded_files.contains(&exchange_idx);
     let head = &changes[..changes.len().min(VISIBLE_COUNT)];
     let tail = &changes[head.len()..];
-    let (mut open_review, mut expand_now) = (false, false);
+    let (mut open_review, mut expand_now): (Option<Option<String>>, bool) = (None, false);
     motion::rise_in(ui, ("fcard", exchange_idx), |ui| {
         ui.column().w_fill().py(layout.small).children(|ui| {
             ui.column()
@@ -34,20 +36,26 @@ pub fn render(
                 .border(1, colors.border)
                 .bg(colors.surface)
                 .children(|ui| {
-                    open_review |= render_header(ui, changes);
+                    if render_header(ui, changes) {
+                        open_review = Some(None);
+                    }
                     super::divider(ui, colors.border);
                     ui.scroll().w_fill().max_h(144.0).children(|ui| {
                         for (idx, change) in head.iter().enumerate() {
                             if idx > 0 {
                                 super::divider(ui, colors.border_subtle);
                             }
-                            open_review |= render_file_row(ui, change);
+                            if render_file_row(ui, change) {
+                                open_review = Some(Some(change.path.clone()));
+                            }
                         }
                         if !tail.is_empty() {
                             ui.reveal(("fchg", exchange_idx), expanded, |ui| {
                                 for change in tail {
                                     super::divider(ui, colors.border_subtle);
-                                    open_review |= render_file_row(ui, change);
+                                    if render_file_row(ui, change) {
+                                        open_review = Some(Some(change.path.clone()));
+                                    }
                                 }
                             });
                         }

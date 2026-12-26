@@ -103,6 +103,7 @@ impl Chat {
     }
 
     fn start_worker(&mut self, waker: Waker) {
+        self.waker = Some(waker.clone());
         self.retire_worker();
         match Worker::start(
             self.cwd.clone(),
@@ -131,6 +132,7 @@ impl Chat {
         self.send(command("get_commands"));
         self.send(command("get_session_stats"));
         self.load_history();
+        self.request_swarm_view();
     }
 
     pub(crate) fn retire_worker(&mut self) {
@@ -152,6 +154,7 @@ impl Chat {
         self.messages.clear();
         self.timeline_content = None;
         self.ui = Default::default();
+        self.swarm.clear();
         self.refreshing_projects = true;
         self.send(command("get_state"));
         self.send(command("get_session_stats"));

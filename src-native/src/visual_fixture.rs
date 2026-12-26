@@ -112,6 +112,8 @@ pub fn fixture(conversation: bool) -> Piazza {
                     diff: "@@ -1,3 +1,5 @@\n-old\n+new1\n+new2\n+new3".into(),
                     additions: Some(12),
                     deletions: Some(3),
+                    subagent: None,
+                    swarm: None,
                 }),
                 ..Message::default()
             },
