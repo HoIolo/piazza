@@ -119,10 +119,13 @@ pub fn render_files_mode(ui: &mut Ui<'_>, files: &[PromptAttachment], interactiv
                 ui.set_cursor(CursorIcon::Pointer);
             }
             if interactive
-                && card.clicked()
                 && let Some(path) = &file.path
             {
-                let _ = open::that_detached(path);
+                let abs = crate::external::expand_home(path);
+                let _ = crate::markdown_link_menu::path_context_menu(ui, &card, &abs, None);
+                if card.clicked() {
+                    let _ = crate::external::open_default(&abs);
+                }
             }
         }
     });

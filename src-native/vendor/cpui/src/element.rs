@@ -67,8 +67,8 @@ pub(crate) enum Content {
         line_height: f32,
         /// Draws a strikethrough line across each rendered line.
         strike: bool,
-        /// Draws an underline beneath each rendered line.
-        underline: bool,
+        /// Draws an underline beneath each rendered line with opacity multiplier `0.0..=1.0`.
+        underline: f32,
         /// Wraps to the container's width.
         wrap: bool,
         preformatted: bool,

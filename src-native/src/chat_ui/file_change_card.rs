@@ -2,7 +2,7 @@ use cpui::{CursorIcon, Ui};
 
 use super::{
     file_change_collect::FileChange,
-    file_change_rows::{render_file_row, render_header},
+    file_change_rows::{FileRowAction, render_file_row, render_header},
     motion,
     state::UiState,
 };
@@ -25,9 +25,14 @@ pub fn render(
     let layout = skin::layout();
     let colors = skin::palette(ui.theme().is_dark());
     let expanded = state.expanded_files.contains(&exchange_idx);
+    let cwd = state.cwd.clone();
     let head = &changes[..changes.len().min(VISIBLE_COUNT)];
     let tail = &changes[head.len()..];
-    let (mut open_review, mut expand_now): (Option<Option<String>>, bool) = (None, false);
+    let (mut open_review, mut open_preview, mut expand_now): (
+        Option<Option<String>>,
+        Option<String>,
+        bool,
+    ) = (None, None, false);
     motion::rise_in(ui, ("fcard", exchange_idx), |ui| {
         ui.column().w_fill().py(layout.small).children(|ui| {
             ui.column()
@@ -45,16 +50,28 @@ pub fn render(
                             if idx > 0 {
                                 super::divider(ui, colors.border_subtle);
                             }
-                            if render_file_row(ui, change) {
-                                open_review = Some(Some(change.path.clone()));
+                            match render_file_row(ui, change, &cwd) {
+                                Some(FileRowAction::OpenReview) => {
+                                    open_review = Some(Some(change.path.clone()));
+                                }
+                                Some(FileRowAction::OpenPreview) => {
+                                    open_preview = Some(change.path.clone());
+                                }
+                                None => {}
                             }
                         }
                         if !tail.is_empty() {
                             ui.reveal(("fchg", exchange_idx), expanded, |ui| {
                                 for change in tail {
                                     super::divider(ui, colors.border_subtle);
-                                    if render_file_row(ui, change) {
-                                        open_review = Some(Some(change.path.clone()));
+                                    match render_file_row(ui, change, &cwd) {
+                                        Some(FileRowAction::OpenReview) => {
+                                            open_review = Some(Some(change.path.clone()));
+                                        }
+                                        Some(FileRowAction::OpenPreview) => {
+                                            open_preview = Some(change.path.clone());
+                                        }
+                                        None => {}
                                     }
                                 }
                             });
@@ -84,6 +101,9 @@ pub fn render(
     });
     if expand_now {
         state.expanded_files.insert(exchange_idx);
+    }
+    if let Some(rel) = open_preview {
+        state.pending_open_file = Some(rel);
     }
     open_review
 }

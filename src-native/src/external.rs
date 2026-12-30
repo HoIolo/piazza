@@ -203,13 +203,20 @@ pub fn open_with(app_path: &str, target: &str) -> Result<(), String> {
     Err(String::from_utf8_lossy(&output.stderr).trim().to_string())
 }
 
+/// 使用系统默认应用打开文件，或在系统文件管理器中打开目录（非阻塞，跨 macOS / Windows）。
+pub fn open_default(target: &Path) -> Result<(), String> {
+    let clean = dunce::simplified(target);
+    open::that_detached(clean).map_err(|e| format!("无法用默认应用打开：{e}"))
+}
+
 /// 在系统文件管理器中定位并高亮选中目标文件或目录。
 #[allow(dead_code)]
 #[cfg(target_os = "macos")]
 pub fn reveal_in_file_manager(target: &str) -> Result<(), String> {
+    let clean = dunce::simplified(Path::new(target));
     Command::new("/usr/bin/open")
         .arg("-R")
-        .arg(target)
+        .arg(clean)
         .spawn()
         .map(|_| ())
         .map_err(|e| format!("无法在访达中显示：{e}"))
@@ -219,7 +226,8 @@ pub fn reveal_in_file_manager(target: &str) -> Result<(), String> {
 #[cfg(target_os = "windows")]
 pub fn reveal_in_file_manager(target: &str) -> Result<(), String> {
     use std::os::windows::process::CommandExt;
-    let normalized = target.replace('/', "\\").replace('"', "");
+    let clean = dunce::simplified(Path::new(target)).to_string_lossy();
+    let normalized = clean.replace('/', "\\").replace('"', "");
     // explorer.exe 对带引号包裹整个 `/select,...` 的参数不兼容，需用 raw_arg 精确传参，
     // 且 explorer 即使成功也常返回非零退出码，因此直接 spawn 即可。
     Command::new("explorer")

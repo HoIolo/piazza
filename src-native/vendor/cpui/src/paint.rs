@@ -108,7 +108,8 @@ fn paint_node<A: App>(ctx: &Context, frame: &mut Frame<'_>, app: &mut A, i: usiz
             let m = frame.metrics(face);
             let line = (m.ascent + m.descent).ceil();
             let decorate_line = |frame: &mut Frame<'_>, s: &str, x: f32, baseline: f32, c: Color| {
-                if (!*strike && !*underline) || s.is_empty() {
+                let under = underline.clamp(0.0, 1.0);
+                if (!*strike && under <= 0.01) || s.is_empty() {
                     return;
                 }
                 let w = frame.measure(face, s);
@@ -121,9 +122,14 @@ fn paint_node<A: App>(ctx: &Context, frame: &mut Frame<'_>, app: &mut A, i: usiz
                     let y = ((baseline - m.ascent * 0.34) * scale).round() / scale;
                     frame.rect_clipped(Rect::new(x, y, w, thickness), 0.0, c.alpha(c.a * 0.85), clip);
                 }
-                if *underline {
+                if under > 0.01 {
                     let y = ((baseline + 2.0) * scale).round() / scale;
-                    frame.rect_clipped(Rect::new(x, y, w, thickness), 0.0, c.alpha(c.a * 0.78), clip);
+                    frame.rect_clipped(
+                        Rect::new(x, y, w, thickness),
+                        0.0,
+                        c.alpha(c.a * 0.82 * under),
+                        clip,
+                    );
                 }
             };
             let highlight = |frame: &mut Frame<'_>, (a, s): (u32, &str), dir, x: f32, top: f32| {

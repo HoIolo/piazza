@@ -102,7 +102,7 @@ impl<'a> Ui<'a> {
     /// # });
     /// ```
     pub fn menu_separator(&mut self) {
-        self.open(Style::column().w_fill().py(4), Content::Box);
+        self.open(Style::column().w_fill().px(6).py(4), Content::Box);
         self.separator();
         self.ctx.tree.close();
     }
@@ -136,12 +136,19 @@ impl<'a> Ui<'a> {
         role: accesskit::Role,
         f: impl FnOnce(&mut Ui<'a>) -> R,
     ) -> (R, bool) {
-        let radius = self.ctx.theme.radius;
+        let t = self.ctx.theme;
+        let radius = t.radius.max(10.0);
+        let shadow = t.shadow.alpha((t.shadow.a * 1.9).min(0.42));
         let overlay = self.peek_id(Kind::Overlay);
-        let shown = self.ctx.fade(overlay, 200, true, 1.0);
-        let style = style(self.panel_style(4.0).gap(0).rounded(radius))
-            .opacity(shown.max(0.01))
-            .offset(0.0, (1.0 - shown) * -4.0);
+        let shown = self.ctx.fade(overlay, 200, true, 0.78);
+        let style = style(
+            self.panel_style(5.0)
+                .gap(1)
+                .rounded(radius)
+                .shadow(24, 8, shadow),
+        )
+        .opacity(shown.max(0.01))
+        .offset(0.0, (1.0 - shown) * -5.0);
         let outer = std::mem::take(&mut self.chosen);
         // Whether an item has an icon is known once the items are declared: the others then keep
         // room for one, so that every text starts at the same place.
@@ -158,30 +165,105 @@ impl<'a> Ui<'a> {
         (result, std::mem::replace(&mut self.chosen, outer))
     }
 
+    /// Passive closing transition for a dismissed menu panel; returns `false` once fully faded out.
+    pub(super) fn menu_panel_closing<R>(
+        &mut self,
+        place: Place,
+        style: impl FnOnce(Style) -> Style,
+        f: impl FnOnce(&mut Ui<'a>) -> R,
+    ) -> bool {
+        let overlay = self.peek_id(Kind::Overlay);
+        let shown = self.ctx.fade(overlay, 200, false, 0.65);
+        if shown <= 0.01 {
+            return false;
+        }
+        let t = self.ctx.theme;
+        let radius = t.radius.max(10.0);
+        let shadow = t.shadow.alpha((t.shadow.a * 1.9).min(0.42));
+        let style = style(
+            self.panel_style(5.0)
+                .gap(1)
+                .rounded(radius)
+                .shadow(24, 8, shadow),
+        )
+        .opacity(shown)
+        .offset(0.0, (1.0 - shown) * -3.0);
+        let key = (self.peek_id(Kind::Overlay), "icons");
+        let reserve = self.local(key, || false);
+        let icons = std::mem::replace(&mut self.menu_icons, (reserve, false));
+        let _ = self.panel_layer_passive(place, style, FLOAT_GAP, f);
+        self.menu_icons = icons;
+        true
+    }
+
     pub(super) fn menu_row(&mut self, row: MenuRow) -> Response {
         let ui = self;
         let id = ui.next_id(Kind::Button);
+        let closing = ui.passive_closing;
         let disabled = ui.disabled;
         let mut response = ui.respond(id);
+        if closing {
+            response.hovered = false;
+            response.pressed = false;
+            response.clicked = false;
+            response.double_clicked = false;
+            response.secondary_clicked = false;
+            response.focused = false;
+        }
         let t = ui.ctx.theme;
         // Arrows move focus between items; Space or Enter chooses.
-        let focused = ui.ctx.focus == Some(id) && !disabled;
+        let focused = !closing && ui.ctx.focus == Some(id) && !disabled;
         if focused {
             ui.ctx.claim_keys(KeySet::ACTIVATE);
         }
-        if ui.activated(focused) {
+        if !closing && ui.activated(focused) {
             response.clicked = true;
         }
-        let lit = response.hovered || focused;
-        let hover = ui.ctx.animate(id, 0, if lit { 1.0 } else { 0.0 });
-        let color = if row.danger { t.danger } else { t.foreground };
-        let mut style = Style::item(&t, hover).dimmed(&t, disabled);
+        if !closing && !disabled && (response.hovered || response.pressed) {
+            ui.ctx.cursor = crate::input::CursorIcon::Pointer;
+        }
+        let lit = !closing && (response.hovered || focused);
+        let hover = ui.ctx.animate_slower(id, 0, if lit { 1.0 } else { 0.0 }, 0.67);
+        let press = ui.ctx.animate_slower(
+            id,
+            1,
+            if !closing && !disabled && response.pressed {
+                1.0
+            } else {
+                0.0
+            },
+            0.45,
+        );
+        let dark = t.is_dark();
+        let bg = if row.danger {
+            let a = (if dark { 0.18 } else { 0.10 }) * hover
+                + (if dark { 0.08 } else { 0.06 }) * press;
+            t.danger.alpha(a)
+        } else {
+            let a = (if dark { 0.11 } else { 0.075 }) * hover
+                + (if dark { 0.05 } else { 0.04 }) * press;
+            t.foreground.alpha(a)
+        };
+        let text_color = if row.danger { t.danger } else { t.foreground };
+        let icon_color = if row.danger {
+            t.danger
+        } else {
+            t.muted_foreground.mix(t.foreground, hover)
+        };
+        let mut style = Style::row()
+            .w_fill()
+            .min_h(t.row_height.max(32.0))
+            .gap(9)
+            .px(10)
+            .rounded(t.radius_sm.max(7.0))
+            .bg(bg)
+            .dimmed(&t, disabled && !closing);
         if row.description.is_some() {
             // Two lines need room above and below that one line gets from the row height.
             style = style.py(6);
         }
         let node = ui.open(style, Content::Box);
-        if !disabled {
+        if !disabled && !closing {
             ui.ctx.widgets.push((id, node));
             ui.ctx.menu_items.push((id, node));
         }
@@ -189,7 +271,7 @@ impl<'a> Ui<'a> {
             let icon_size = t.font_size + 2.0;
             if let Some(icon) = row.icon {
                 ui.menu_icons.1 = true;
-                ui.icon_leaf(icon, icon_size, color);
+                ui.icon_leaf(icon, icon_size, icon_color);
             } else if ui.menu_icons.0 {
                 ui.leaf(
                     Style::default().w(icon_size).h(icon_size),
@@ -200,13 +282,13 @@ impl<'a> Ui<'a> {
             match row.description.clone() {
                 Some(description) => {
                     ui.open(Style::column().gap(1), Content::Box);
-                    ui.text_leaf_range(row.text.clone(), t.font_size, color, false);
+                    ui.text_leaf_range(row.text.clone(), t.font_size, text_color, false);
                     let muted = t.muted_foreground;
                     ui.text_leaf_range(description, t.font_size_sm, muted, false);
                     ui.ctx.tree.close();
                 }
                 None => {
-                    ui.text_leaf_range(row.text.clone(), t.font_size, color, false);
+                    ui.text_leaf_range(row.text.clone(), t.font_size, text_color, false);
                 }
             }
             ui.spacer();
@@ -226,6 +308,9 @@ impl<'a> Ui<'a> {
             }
         });
         ui.ctx.tree.close();
+        if closing {
+            return response;
+        }
         let role = match (row.checked, row.toggled) {
             (Some(_), _) => accesskit::Role::ListBoxOption,
             (None, Some(_)) => accesskit::Role::MenuItemCheckBox,

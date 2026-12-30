@@ -48,6 +48,7 @@ mod markdown_blocks;
 mod markdown_code;
 mod markdown_fade;
 mod markdown_inline;
+mod markdown_link_menu;
 mod markdown_media;
 mod markdown_stream;
 mod markdown_syntax;

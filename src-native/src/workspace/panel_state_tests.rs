@@ -119,16 +119,222 @@ fn file_icons_and_sizes_distinguish_folders_and_file_categories() {
         directory: false,
         size: Some(512),
     };
+    let vid = WorkspaceEntry {
+        name: "demo.mp4".into(),
+        path: "demo.mp4".into(),
+        directory: false,
+        size: Some(57 * 1024 * 1024),
+    };
     let (f_icon, f_color) = entry_visual(&folder, false);
     let (c_icon, c_color) = entry_visual(&code, false);
     let (i_icon, _) = entry_visual(&img, false);
+    let (v_icon, _) = entry_visual(&vid, false);
     assert_eq!(f_icon, IconName::Folder);
     assert_eq!(c_icon, IconName::FileCode);
     assert_eq!(i_icon, IconName::Image);
+    assert_eq!(v_icon, IconName::FileVideo);
     assert_ne!(f_color, c_color);
     assert_eq!(format_size(512), "512 B");
     assert_eq!(format_size(2048), "2.0 KB");
     assert_eq!(format_size(15 * 1024), "15 KB");
+}
+
+#[test]
+fn file_pane_video_large_file_card_and_context_menu_actions() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(dir.path().join("clips")).unwrap();
+    std::fs::write(dir.path().join("movie.mp4"), vec![0u8; 700 * 1024]).unwrap();
+    std::fs::write(dir.path().join("archive.bin"), vec![1u8; 600 * 1024]).unwrap();
+
+    let mut app = Preview(fixture(false));
+    app.0.cwd = dir.path().to_string_lossy().into_owned();
+    app.0.panel = Panel::default();
+    app.0.panel.open_files();
+
+    let mut ctx = Context::new(cpui::Theme {
+        motion: 0.0,
+        ..skin::theme(false)
+    });
+    let mut target = Offscreen::new(1200.0, 820.0, 1.0).unwrap();
+    let pump = |ctx: &mut Context, target: &mut Offscreen, app: &mut Preview| {
+        for _ in 0..8 {
+            ctx.frame(target, app);
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    };
+    pump(&mut ctx, &mut target, &mut app);
+
+    let find = |ctx: &Context, label: &str| {
+        ctx.accessibility().nodes.iter().find_map(|(_, n)| {
+            n.label()
+                .or_else(|| n.value())
+                .filter(|t| *t == label)
+                .and_then(|_| n.bounds())
+        })
+    };
+
+    // Header exposes "在访达中打开" / "在资源管理器中打开".
+    assert!(
+        find(&ctx, super::file_icons::open_dir_label()).is_some(),
+        "Files header should include open-in-file-manager button"
+    );
+
+    // Right-click video file row -> menu has 播放视频, 用默认应用打开, and reveal_label().
+    let mp4_bounds = find(&ctx, "movie.mp4").expect("movie.mp4 row");
+    ctx.input.pointer = Some((
+        ((mp4_bounds.x0 + mp4_bounds.x1) * 0.5) as f32,
+        ((mp4_bounds.y0 + mp4_bounds.y1) * 0.5) as f32,
+    ));
+    ctx.frame(&mut target, &mut app);
+    ctx.input.secondary = true;
+    ctx.frame(&mut target, &mut app);
+    ctx.input.secondary = false;
+    ctx.frame(&mut target, &mut app);
+
+    assert!(find(&ctx, "播放视频").is_some(), "missing 播放视频 in file menu");
+    assert!(
+        find(&ctx, "用默认应用打开").is_some(),
+        "missing 用默认应用打开 in file menu"
+    );
+    assert!(
+        find(&ctx, super::file_icons::reveal_label()).is_some(),
+        "missing reveal item in file menu"
+    );
+    if std::env::var_os("PIAZZA_NATIVE_PREVIEW").is_some() {
+        crate::settings::visual::save(&target, "files-video-context-menu");
+    }
+
+    // Right-click folder row -> menu includes BOTH open_dir_label() and reveal_label().
+    let folder_bounds = find(&ctx, "clips").expect("clips folder row");
+    ctx.input.pointer = Some((
+        ((folder_bounds.x0 + folder_bounds.x1) * 0.5) as f32,
+        ((folder_bounds.y0 + folder_bounds.y1) * 0.5) as f32,
+    ));
+    ctx.frame(&mut target, &mut app);
+    ctx.input.secondary = true;
+    ctx.frame(&mut target, &mut app);
+    ctx.input.secondary = false;
+    ctx.frame(&mut target, &mut app);
+    assert!(
+        find(&ctx, super::file_icons::open_dir_label()).is_some(),
+        "folder menu should offer open_dir_label()"
+    );
+    assert!(
+        find(&ctx, super::file_icons::reveal_label()).is_some(),
+        "folder menu should offer reveal_label()"
+    );
+
+    // Dismiss menu and open large non-media file -> shows friendly fallback card with buttons.
+    ctx.input.keys.push(Key::Escape);
+    ctx.frame(&mut target, &mut app);
+    ctx.input.keys.clear();
+    app.0.panel.open_file_preview("archive.bin".into());
+    pump(&mut ctx, &mut target, &mut app);
+    if std::env::var_os("PIAZZA_NATIVE_PREVIEW").is_some() {
+        crate::settings::visual::save(&target, "files-large-fallback-card");
+    }
+    assert!(
+        find(&ctx, "用默认应用打开").is_some(),
+        "large/binary preview card should show 用默认应用打开 button"
+    );
+    assert!(
+        find(&ctx, super::file_icons::reveal_label()).is_some(),
+        "large/binary preview card should show reveal button"
+    );
+
+    // Open video file -> enters built-in video preview with MP4 badge, comfortable wider width,
+    // and toolbar actions that stay within bounds even when narrowed.
+    let tree_width = app.0.panel.width;
+    app.0.panel.open_file_preview("movie.mp4".into());
+    pump(&mut ctx, &mut target, &mut app);
+    if std::env::var_os("PIAZZA_NATIVE_PREVIEW").is_some() {
+        crate::settings::visual::save(&target, "files-video-preview");
+    }
+    assert!(
+        (480.0..=540.0).contains(&app.0.panel.width) && app.0.panel.width > tree_width,
+        "video preview should auto-expand right panel to a balanced 480..=540 width (got {}, tree was {})",
+        app.0.panel.width,
+        tree_width
+    );
+    assert!(
+        ctx.accessibility()
+            .nodes
+            .iter()
+            .any(|(_, n)| n.value().is_some_and(|v| v.contains("MP4 ·"))),
+        "video preview should show MP4 metadata pill"
+    );
+    assert!(
+        find(&ctx, "用默认应用打开").is_some(),
+        "video preview should expose 用默认应用打开"
+    );
+    assert!(
+        find(&ctx, super::file_icons::reveal_label()).is_some(),
+        "video preview should expose reveal button"
+    );
+
+    // Holding/dragging the resize handle while previewing video must NEVER collapse viewport
+    // bounds to 0x0 (which previously hid the WebView), and narrowing to MIN_WIDTH keeps all
+    // toolbar buttons strictly inside the panel.
+    let handle_x = 1200.0 - app.0.panel.width + 4.0;
+    ctx.input.pointer = Some((handle_x, 420.0));
+    ctx.frame(&mut target, &mut app);
+    (ctx.input.down, ctx.input.pressed) = (true, true);
+    ctx.frame(&mut target, &mut app);
+    ctx.input.pressed = false;
+    // Hold stationary for several frames (long-press on resize handle): viewport bounds must stay valid!
+    for _ in 0..4 {
+        ctx.frame(&mut target, &mut app);
+        let b = app.0.panel.tabs[0]
+            .media_bounds()
+            .expect("media viewport bounds while holding resize handle");
+        assert!(
+            b.w > 200.0 && b.h > 200.0,
+            "media viewport collapsed during resize hold (would hide video!): {b:?}"
+        );
+    }
+    ctx.input.pointer = Some((handle_x + 220.0, 420.0));
+    for _ in 0..3 {
+        ctx.frame(&mut target, &mut app);
+        let b = app.0.panel.tabs[0]
+            .media_bounds()
+            .expect("media viewport bounds while dragging resize handle");
+        assert!(
+            b.w > 200.0 && b.h > 200.0,
+            "media viewport collapsed during resize drag: {b:?}"
+        );
+    }
+    (ctx.input.down, ctx.input.released) = (false, true);
+    ctx.frame(&mut target, &mut app);
+    ctx.input.released = false;
+    pump(&mut ctx, &mut target, &mut app);
+    if std::env::var_os("PIAZZA_NATIVE_PREVIEW").is_some() {
+        crate::settings::visual::save(&target, "files-video-preview-narrow");
+    }
+    let open_btn = find(&ctx, "打开")
+        .or_else(|| find(&ctx, "用默认应用打开"))
+        .expect("narrow video preview should still show open button");
+    assert!(
+        (open_btn.x1 as f32) <= 1200.0 - 8.0,
+        "video toolbar button must not clip past right panel edge: {open_btn:?}"
+    );
+
+    // Clicking back returns to tree view and stops media preview.
+    let back_btn = find(&ctx, "返回文件列表").expect("back button");
+    ctx.input.pointer = Some((
+        ((back_btn.x0 + back_btn.x1) * 0.5) as f32,
+        ((back_btn.y0 + back_btn.y1) * 0.5) as f32,
+    ));
+    ctx.frame(&mut target, &mut app);
+    (ctx.input.down, ctx.input.pressed) = (true, true);
+    ctx.frame(&mut target, &mut app);
+    (ctx.input.down, ctx.input.pressed, ctx.input.released) = (false, false, true);
+    ctx.frame(&mut target, &mut app);
+    ctx.input.released = false;
+    pump(&mut ctx, &mut target, &mut app);
+    assert!(
+        !app.0.panel.tabs[0].is_video_preview(),
+        "returning to file tree should leave video preview state"
+    );
 }
 
 #[test]

@@ -1,6 +1,6 @@
 use cpui::{IconName, Response, Ui};
 
-use super::file_icons::{open_dir_label, reveal_label};
+use super::file_icons::{is_audio, is_html, is_raster_image, is_video, open_dir_label, reveal_label};
 use crate::files::WorkspaceEntry;
 
 pub enum FileAction {
@@ -72,13 +72,42 @@ pub fn entry_context_menu(
                 if ui.menu_item("刷新此目录").icon(IconName::Refresh).clicked() {
                     action = Some(FileAction::RefreshDir(entry.path.clone()));
                 }
-            } else {
-                if super::file_pane::is_html(&entry.path)
-                    && ui.menu_item("查看源码").icon(IconName::FileCode).clicked()
+                ui.menu_separator();
+                if ui
+                    .menu_item(open_dir_label())
+                    .icon(IconName::FolderOpen)
+                    .clicked()
                 {
-                    action = Some(FileAction::OpenSource(entry.path.clone()));
+                    action = Some(FileAction::OpenExternal(entry.path.clone()));
                 }
-                if ui.menu_item("打开预览").icon(IconName::FileText).clicked() {
+                if ui
+                    .menu_item(reveal_label())
+                    .icon(IconName::Folder)
+                    .clicked()
+                {
+                    action = Some(FileAction::Reveal(entry.path.clone()));
+                }
+            } else {
+                if is_html(&entry.path) {
+                    if ui.menu_item("浏览器预览").icon(IconName::Globe).clicked() {
+                        action = Some(FileAction::OpenFile(entry.path.clone()));
+                    }
+                    if ui.menu_item("查看源码").icon(IconName::FileCode).clicked() {
+                        action = Some(FileAction::OpenSource(entry.path.clone()));
+                    }
+                } else if is_video(&entry.path) {
+                    if ui.menu_item("播放视频").icon(IconName::Play).clicked() {
+                        action = Some(FileAction::OpenFile(entry.path.clone()));
+                    }
+                } else if is_audio(&entry.path) {
+                    if ui.menu_item("播放音频").icon(IconName::Play).clicked() {
+                        action = Some(FileAction::OpenFile(entry.path.clone()));
+                    }
+                } else if is_raster_image(&entry.path) {
+                    if ui.menu_item("查看图像").icon(IconName::Image).clicked() {
+                        action = Some(FileAction::OpenFile(entry.path.clone()));
+                    }
+                } else if ui.menu_item("打开预览").icon(IconName::FileText).clicked() {
                     action = Some(FileAction::OpenFile(entry.path.clone()));
                 }
                 if ui
@@ -88,14 +117,14 @@ pub fn entry_context_menu(
                 {
                     action = Some(FileAction::OpenExternal(entry.path.clone()));
                 }
-            }
-            ui.menu_separator();
-            if ui
-                .menu_item(reveal_label())
-                .icon(IconName::FolderOpen)
-                .clicked()
-            {
-                action = Some(FileAction::Reveal(entry.path.clone()));
+                ui.menu_separator();
+                if ui
+                    .menu_item(reveal_label())
+                    .icon(IconName::FolderOpen)
+                    .clicked()
+                {
+                    action = Some(FileAction::Reveal(entry.path.clone()));
+                }
             }
             if ui.menu_item("复制相对路径").icon(IconName::Copy).clicked() {
                 action = Some(FileAction::CopyRelative(entry.path.clone()));

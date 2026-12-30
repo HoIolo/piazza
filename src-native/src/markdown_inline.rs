@@ -1,6 +1,12 @@
 use cpui::{Color, CursorIcon, Font, FontWeight, Ui};
 
-use crate::{markdown_fade::FadeWindow, skin};
+use crate::{
+    chat_ui::motion::ease,
+    markdown_fade::FadeWindow,
+    markdown_link_menu::{self, InlineAction},
+    skin,
+    skin_tokens::motion_factor,
+};
 
 pub const MD_LINE_HEIGHT: f32 = if cfg!(windows) { 1.65 } else { 1.68 };
 
@@ -68,7 +74,8 @@ pub fn render_inline(
     base_color: Color,
     max_w: f32,
     fade: Option<FadeWindow>,
-) -> Option<String> {
+    cwd: &str,
+) -> Option<InlineAction> {
     render_inline_styled(
         ui,
         spans,
@@ -77,9 +84,11 @@ pub fn render_inline(
         FontWeight::NORMAL,
         max_w,
         fade,
+        cwd,
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn render_inline_styled(
     ui: &mut Ui<'_>,
     spans: &[InlineSpan],
@@ -88,7 +97,8 @@ pub fn render_inline_styled(
     base_weight: FontWeight,
     max_w: f32,
     fade: Option<FadeWindow>,
-) -> Option<String> {
+    cwd: &str,
+) -> Option<InlineAction> {
     if spans.is_empty() {
         return None;
     }
@@ -137,11 +147,28 @@ pub fn render_inline_styled(
     } else {
         Color::hex(0x2f3744)
     };
+    let link_hover_color = if dark {
+        colors.blue_link.mix(Color::hex(0xffffff), 0.22)
+    } else {
+        colors.blue_link.mix(Color::hex(0x003d7a), 0.22)
+    };
+    let path_hover_bg = if dark {
+        colors.blue_link.alpha(0.16)
+    } else {
+        colors.blue_link.alpha(0.09)
+    };
+    let path_hover_border = if dark {
+        colors.blue_link.alpha(0.38)
+    } else {
+        colors.blue_link.alpha(0.28)
+    };
     let line_h = (size * MD_LINE_HEIGHT).round();
     let mono = Font::mono((size - 1.5).max(11.5));
     let last_idx = lines.len().saturating_sub(1);
+    let prev_hovered_link: Option<usize> = ui.local("md-link-grp-hov", || None);
+    let mut next_hovered_link: Option<usize> = None;
 
-    let mut clicked_link = None;
+    let mut action = None;
     ui.column().w_fill().min_w(0.0).gap(0.0).children(|ui| {
         for (li, line) in lines.iter().enumerate() {
             let row = ui.row().w_fill().gap(0.0).items_baseline();
@@ -153,13 +180,22 @@ pub fn render_inline_styled(
                                 text,
                                 style,
                                 url,
+                                link_id,
                                 offset,
                                 len,
                             } => {
                                 let weight = effective_weight(base_weight, style.strong);
                                 let strong = style.strong || base_weight.0 >= FontWeight::MEDIUM.0;
+                                let group_hover = link_id.map_or(0.0, |lid| {
+                                    ui.animate_curve(
+                                        ("md-link-grp", lid),
+                                        f32::from(prev_hovered_link == Some(lid)),
+                                        motion_factor("dur-fast"),
+                                        ease,
+                                    )
+                                });
                                 let color = if url.is_some() {
-                                    colors.blue_link
+                                    colors.blue_link.mix(link_hover_color, group_hover)
                                 } else if style.strike {
                                     colors.tertiary
                                 } else if style.strong {
@@ -171,8 +207,6 @@ pub fn render_inline_styled(
                                 } else {
                                     base_color
                                 };
-                                let link_hovered =
-                                    url.is_some() && ui.local(("md-link-hov", *offset), || false);
                                 let mut el = apply_weight(
                                     ui.text(text)
                                         .text_size(size)
@@ -187,22 +221,26 @@ pub fn render_inline_styled(
                                 if style.strike {
                                     el = el.strikethrough();
                                 }
-                                if link_hovered {
-                                    el = el.underline();
-                                }
                                 if let Some(dest) = url {
+                                    el = el
+                                        .underline_alpha(group_hover)
+                                        .hover_underline()
+                                        .hover_color(link_hover_color)
+                                        .hover_cursor(CursorIcon::Pointer);
                                     let resp = match fade.and_then(|f| f.slice(*offset, *len)) {
                                         Some(tf) => el.text_fade(tf).response(),
                                         None => el.response(),
                                     };
-                                    ui.local_mut(("md-link-hov", *offset), || false, |h| {
-                                        *h = resp.hovered();
-                                    });
                                     if resp.hovered() {
-                                        ui.set_cursor(CursorIcon::Pointer);
+                                        next_hovered_link = *link_id;
+                                    }
+                                    if let Some(menu_act) =
+                                        markdown_link_menu::link_context_menu(ui, &resp, dest, cwd)
+                                    {
+                                        action = Some(menu_act);
                                     }
                                     if resp.clicked() && !ui.has_text_selection() {
-                                        clicked_link = Some(dest.clone());
+                                        action = Some(InlineAction::OpenLink(dest.clone()));
                                     }
                                 } else if let Some(tf) = fade.and_then(|f| f.slice(*offset, *len)) {
                                     el.text_fade(tf);
@@ -215,6 +253,21 @@ pub fn render_inline_styled(
                                     f.element_opacity(*offset as f32 + *len as f32 * 0.5)
                                 });
                                 let tf = fade.and_then(|f| f.slice(*offset, *len));
+                                let is_local_path = ui.local_mut(
+                                    ("md-code-local", *offset),
+                                    || (String::new(), String::new(), false),
+                                    |cached| {
+                                        if cached.0 != cwd || cached.1 != *code {
+                                            cached.0.clear();
+                                            cached.0.push_str(cwd);
+                                            cached.1.clear();
+                                            cached.1.push_str(code);
+                                            cached.2 =
+                                                markdown_link_menu::is_existing_local_code(code, cwd);
+                                        }
+                                        cached.2
+                                    },
+                                );
                                 let too_wide = ui.text_width(mono, code) + 14.0 + pad_l + pad_r > max_w;
                                 let outer = ui.row().pl(pad_l).pr(pad_r).items_baseline();
                                 let outer = if too_wide { outer.max_w(max_w) } else { outer };
@@ -225,29 +278,65 @@ pub fn render_inline_styled(
                                         .py(0.5)
                                         .rounded(5.5)
                                         .border(1, code_border.alpha(code_border.a * pill_a))
-                                        .bg(code_bg.alpha(code_bg.a * pill_a));
+                                        .bg(code_bg.alpha(code_bg.a * pill_a))
+                                        .when(is_local_path, |c| {
+                                            c.hover(|s| {
+                                                s.bg(path_hover_bg)
+                                                    .border(1, path_hover_border)
+                                            })
+                                        });
                                     let inner_max = (max_w - pad_l - pad_r - 13.0).max(28.0);
                                     let pill = if too_wide {
                                         pill.max_w((max_w - pad_l - pad_r).max(40.0))
                                     } else {
                                         pill
                                     };
-                                    pill.children(|ui| {
-                                        let el = ui
-                                            .text(code)
-                                            .mono()
-                                            .text_size((size - 1.5).max(11.5))
-                                            .text_color(code_fg)
-                                            .selectable();
-                                        let el = if too_wide {
-                                            el.w(inner_max)
-                                        } else {
-                                            el.no_shrink()
-                                        };
-                                        if let Some(tf) = tf {
-                                            el.text_fade(tf);
-                                        }
-                                    });
+                                    let (text_resp, pill_resp) =
+                                        pill.children_with_response(|ui| {
+                                            let el = ui
+                                                .text(code)
+                                                .mono()
+                                                .text_size((size - 1.5).max(11.5))
+                                                .text_color(code_fg)
+                                                .selectable()
+                                                .when(is_local_path, |t| {
+                                                    t.hover_underline()
+                                                        .hover_color(colors.blue_link)
+                                                        .hover_cursor(CursorIcon::Pointer)
+                                                });
+                                            let el = if too_wide {
+                                                el.w(inner_max)
+                                            } else {
+                                                el.no_shrink()
+                                            };
+                                            match tf {
+                                                Some(tf) => el.text_fade(tf).response(),
+                                                None => el.response(),
+                                            }
+                                        });
+                                    if is_local_path && (pill_resp.hovered() || text_resp.hovered())
+                                    {
+                                        ui.set_cursor(CursorIcon::Pointer);
+                                    }
+                                    if pill_resp.secondary_clicked() && !text_resp.secondary_clicked()
+                                    {
+                                        ui.open_context_menu(&text_resp);
+                                    }
+                                    if let Some(menu_act) = markdown_link_menu::code_context_menu(
+                                        ui,
+                                        &text_resp,
+                                        code,
+                                        cwd,
+                                    ) {
+                                        action = Some(menu_act);
+                                    }
+                                    if is_local_path
+                                        && (text_resp.clicked() || pill_resp.clicked())
+                                        && !ui.has_text_selection()
+                                    {
+                                        action =
+                                            Some(InlineAction::OpenLink(code.trim().to_owned()));
+                                    }
                                 });
                             }
                         }
@@ -255,7 +344,11 @@ pub fn render_inline_styled(
                 });
         }
     });
-    clicked_link
+    if next_hovered_link != prev_hovered_link {
+        ui.local_mut("md-link-grp-hov", || None, |h| *h = next_hovered_link);
+        ui.request_repaint();
+    }
+    action
 }
 
 enum LineRun {
@@ -263,6 +356,7 @@ enum LineRun {
         text: String,
         style: InlineStyle,
         url: Option<String>,
+        link_id: Option<usize>,
         offset: usize,
         len: usize,
     },
@@ -318,7 +412,7 @@ fn layout_lines(
     let mut char_offset = 0usize;
     let mono = Font::mono((size - 1.5).max(11.5));
 
-    for span in spans {
+    for (span_idx, span) in spans.iter().enumerate() {
         match span {
             InlineSpan::Code(code) => {
                 let len = code.chars().count();
@@ -341,6 +435,7 @@ fn layout_lines(
                     text,
                     *style,
                     None,
+                    None,
                     font_for(size, *style, base_weight),
                     max_w,
                     &mut lines,
@@ -354,6 +449,7 @@ fn layout_lines(
                     label,
                     *style,
                     Some(url.as_str()),
+                    Some(span_idx),
                     font_for(size, *style, base_weight),
                     max_w,
                     &mut lines,
@@ -376,6 +472,7 @@ fn pack_text(
     text: &str,
     style: InlineStyle,
     url: Option<&str>,
+    link_id: Option<usize>,
     font: Font,
     max_w: f32,
     lines: &mut Vec<Vec<LineRun>>,
@@ -418,7 +515,7 @@ fn pack_text(
                     lines.push(Vec::new());
                     *used = 0.0;
                 }
-                push_run(lines.last_mut().unwrap(), s, style, url, sub_off, 1);
+                push_run(lines.last_mut().unwrap(), s, style, url, link_id, sub_off, 1);
                 *used += cw;
                 sub_off += 1;
             }
@@ -430,6 +527,7 @@ fn pack_text(
             unit,
             style,
             url,
+            link_id,
             *char_offset,
             unit_chars,
         );
@@ -443,6 +541,7 @@ fn push_run(
     piece: &str,
     style: InlineStyle,
     url: Option<&str>,
+    link_id: Option<usize>,
     offset: usize,
     len: usize,
 ) {
@@ -450,11 +549,13 @@ fn push_run(
         text,
         style: prev_style,
         url: prev_url,
+        link_id: prev_lid,
         offset: prev_off,
         len: prev_len,
     }) = line.last_mut()
         && *prev_style == style
         && prev_url.as_deref() == url
+        && *prev_lid == link_id
         && *prev_off + *prev_len == offset
     {
         text.push_str(piece);
@@ -465,6 +566,7 @@ fn push_run(
         text: piece.to_owned(),
         style,
         url: url.map(str::to_owned),
+        link_id,
         offset,
         len,
     });

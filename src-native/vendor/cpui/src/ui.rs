@@ -183,7 +183,7 @@ pub(crate) struct TextSpec {
     fade: Option<TextFade>,
     line_height: f32,
     strike: bool,
-    underline: bool,
+    underline: f32,
     wrap: bool,
     preformatted: bool,
     /// Unwrapped text may shrink and be truncated.
@@ -221,6 +221,8 @@ pub struct Ui<'a> {
     resuming_row: bool,
     /// In a disabled scope.
     disabled: bool,
+    /// In a passive closing overlay: non-interactive without visually dimming children.
+    pub(crate) passive_closing: bool,
     /// In a field with an error: controls show it in their frame.
     invalid: bool,
     text_color: Option<Color>,
@@ -251,6 +253,7 @@ impl<'a> Ui<'a> {
             single_line: false,
             resuming_row: false,
             disabled: false,
+            passive_closing: false,
             invalid: false,
             text_color: None,
             text_size: None,
@@ -771,6 +774,34 @@ impl<'a> Ui<'a> {
         (result, id, node)
     }
 
+    /// Passive floating panel used during non-blocking exit transitions: passes pointer events
+    /// through, does not occlude native webviews, and disables interactive children.
+    pub(crate) fn panel_layer_passive<R>(
+        &mut self,
+        place: Place,
+        style: Style,
+        margin: f32,
+        f: impl FnOnce(&mut Ui<'a>) -> R,
+    ) -> R {
+        let (_, window) = self.renderer.logical_size();
+        let border = style.border.map_or(0.0, |(width, _)| width);
+        let body = Style::column()
+            .w_fill()
+            .gap(style.gap)
+            .padding(style.padding)
+            .max_h((window - 2.0 * margin - 2.0 * border).max(0.0));
+        let panel = Style {
+            gap: 0.0,
+            padding: Default::default(),
+            ..style
+        };
+        let prev_closing = self.passive_closing;
+        self.passive_closing = true;
+        let (result, _, _) = self.float_layer(place, panel, false, |ui| ui.scroll_area(body, f));
+        self.passive_closing = prev_closing;
+        result
+    }
+
     /// Returns the content width of the current container, to choose a layout by available space.
     ///
     /// A new width rebuilds within the frame. Before the first layout, the window width.
@@ -1234,7 +1265,7 @@ impl<'a> Ui<'a> {
             fade: None,
             line_height: 1.5,
             strike: false,
-            underline: false,
+            underline: 0.0,
             wrap: false,
             preformatted: false,
             shrink: false,

@@ -1,5 +1,6 @@
 #[cfg(test)]
 mod tests {
+    #[cfg(windows)]
     use std::time::{Duration, Instant};
 
     use cpui::{App, Context, Offscreen, Ui};
@@ -240,6 +241,248 @@ mod tests {
         for _ in 0..4 {
             ctx2.frame(&mut big, &mut pv);
         }
+    }
+
+    #[test]
+    fn user_message_long_url_wraps_inside_bubble_without_overflow() {
+        let prompt = "https://www.bilibili.com/video/BV1g41DzoEcP/?spm_id_from=333.337.search-card.all.click&vd_source=10493ecd97895adb6012c\n这个你帮我下一下";
+        for (tag, open_panel) in [("wide", false), ("narrow", true)] {
+            let mut app = fixture(false);
+            app.chat.messages.clear();
+            app.chat.messages.push(Message {
+                role: "user".into(),
+                text: prompt.into(),
+                timestamp: Some(1_764_585_640_000),
+                ..Message::default()
+            });
+            app.chat.messages.push(Message {
+                role: "assistant".into(),
+                text: "视频已下载完成。".into(),
+                timestamp: Some(1_764_585_641_000),
+                completed_at: Some("2025-12-01T10:40:53.000Z".into()),
+                ..Message::default()
+            });
+            app.panel = crate::workspace::Panel::default();
+            if open_panel {
+                app.panel.open_files();
+            }
+            let mut pv = Preview(app);
+            let mut ctx = Context::new(cpui::Theme {
+                motion: 0.0,
+                ..skin::theme(false)
+            });
+            let mut target = Offscreen::new(1200.0, 820.0, 1.0).unwrap();
+            for _ in 0..5 {
+                ctx.frame(&mut target, &mut pv);
+            }
+            if std::env::var_os("PIAZZA_NATIVE_PREVIEW").is_some() {
+                crate::settings::visual::save(&target, &format!("url-bubble-{tag}"));
+            }
+            let bounds = ctx
+                .accessibility()
+                .nodes
+                .iter()
+                .find_map(|(_, n)| {
+                    n.value()
+                        .filter(|v| v.contains("BV1g41DzoEcP"))
+                        .and_then(|_| n.bounds())
+                })
+                .expect("user message URL text node");
+            let stage_right = if open_panel {
+                1200.0 - pv.0.panel.width
+            } else {
+                1200.0
+            };
+            assert!(
+                (bounds.x1 as f32) < stage_right - 16.0,
+                "{tag}: URL text overflowed past bubble/stage right edge: bounds={bounds:?}, stage_right={stage_right}"
+            );
+            assert!(
+                (bounds.y1 - bounds.y0) > 55.0,
+                "{tag}: URL text should wrap across multiple lines, got height {}",
+                bounds.y1 - bounds.y0
+            );
+        }
+    }
+
+    #[test]
+    fn chat_file_link_and_inline_path_support_right_click_context_menu() {
+        let dir = tempfile::tempdir().unwrap();
+        let video_name = "demo_clip.mp4";
+        let video_path = dir.path().join(video_name);
+        std::fs::write(&video_path, vec![0u8; 640 * 1024]).unwrap();
+        let sub_dir = dir.path().join("downloads");
+        std::fs::create_dir_all(&sub_dir).unwrap();
+        let sub_dir_str = dunce::simplified(&sub_dir).to_string_lossy().into_owned();
+
+        let mut app = fixture(false);
+        app.cwd = dir.path().to_string_lossy().into_owned();
+        app.chat.cwd = app.cwd.clone();
+        app.panel = crate::workspace::Panel::default();
+        app.chat.messages.clear();
+        app.chat.messages.push(Message {
+            role: "user".into(),
+            text: "下载这个视频".into(),
+            timestamp: Some(1_764_585_640_000),
+            ..Message::default()
+        });
+        app.chat.messages.push(Message {
+            role: "assistant".into(),
+            text: format!(
+                "视频已下载完成：\n\n- 文件：[{video_name}]({video_name})\n- 保存位置：`{sub_dir_str}`\n"
+            ),
+            timestamp: Some(1_764_585_641_000),
+            completed_at: Some("2025-12-01T10:40:53.000Z".into()),
+            ..Message::default()
+        });
+
+        let mut pv = Preview(app);
+        let mut ctx = Context::new(cpui::Theme {
+            motion: 0.0,
+            ..skin::theme(false)
+        });
+        let mut target = Offscreen::new(1200.0, 820.0, 1.0).unwrap();
+        for _ in 0..5 {
+            ctx.frame(&mut target, &mut pv);
+        }
+
+        let find_node = |ctx: &Context, needle: &str| {
+            ctx.accessibility().nodes.iter().find_map(|(_, n)| {
+                n.label()
+                    .or_else(|| n.value())
+                    .filter(|t| *t == needle)
+                    .and_then(|_| n.bounds())
+            })
+        };
+
+        // 1. Hover the video file link in chat -> pointer cursor + visible hover underline.
+        let link_bounds = find_node(&ctx, video_name).expect("video link bounds");
+        let before_hover = target.snapshot().pixels.to_vec();
+        ctx.input.pointer = Some((
+            ((link_bounds.x0 + link_bounds.x1) * 0.5) as f32,
+            ((link_bounds.y0 + link_bounds.y1) * 0.5) as f32,
+        ));
+        let hover_out = ctx.frame(&mut target, &mut pv);
+        assert_eq!(
+            hover_out.cursor,
+            cpui::CursorIcon::Pointer,
+            "hovering a chat file link must immediately show CursorIcon::Pointer"
+        );
+        let after_hover = target.snapshot();
+        let underline_changed = ((link_bounds.y1 as u32).saturating_sub(4)
+            ..=(link_bounds.y1 as u32 + 2).min(after_hover.height.saturating_sub(1)))
+            .flat_map(|y| {
+                ((link_bounds.x0 as u32)..(link_bounds.x1 as u32).min(after_hover.width))
+                    .map(move |x| (x, y))
+            })
+            .filter(|&(x, y)| {
+                let idx = (y * after_hover.width + x) as usize;
+                after_hover.pixels[idx] != before_hover[idx]
+            })
+            .count();
+        assert!(
+            underline_changed >= 20,
+            "hovering a chat file link must draw a visible underline on the exact hover frame (changed_px={underline_changed})"
+        );
+        if std::env::var_os("PIAZZA_NATIVE_PREVIEW").is_some() {
+            crate::settings::visual::save(&target, "chat-file-link-hover");
+        }
+
+        // Right-click the video file link in chat -> opens file context menu.
+        ctx.input.secondary = true;
+        ctx.frame(&mut target, &mut pv);
+        ctx.input.secondary = false;
+        ctx.frame(&mut target, &mut pv);
+
+        let play_item = find_node(&ctx, "播放视频").expect("missing 播放视频 in chat file menu");
+        assert!(
+            find_node(&ctx, "用默认应用打开").is_some(),
+            "missing 用默认应用打开 in chat file menu"
+        );
+        assert!(
+            find_node(&ctx, crate::workspace::file_icons::reveal_label()).is_some(),
+            "missing reveal item in chat file menu"
+        );
+        let copy_item = find_node(&ctx, "复制路径").expect("missing 复制路径 in chat file menu");
+
+        // Hover "播放视频" -> must show Pointer cursor AND visible row hover highlight vs unhovered row.
+        ctx.input.pointer = Some((
+            ((play_item.x0 + play_item.x1) * 0.5) as f32,
+            ((play_item.y0 + play_item.y1) * 0.5) as f32,
+        ));
+        let menu_hover_out = ctx.frame(&mut target, &mut pv);
+        assert_eq!(
+            menu_hover_out.cursor,
+            cpui::CursorIcon::Pointer,
+            "hovering a context menu item must show CursorIcon::Pointer"
+        );
+        let menu_snap = target.snapshot();
+        let sample_luma = |x: u32, y: u32| -> u32 {
+            let px = menu_snap.pixels[(y * menu_snap.width + x) as usize];
+            ((px >> 16) & 0xff) + ((px >> 8) & 0xff) + (px & 0xff)
+        };
+        let sample_x = (play_item.x1 as u32).saturating_sub(14);
+        let hov_luma = sample_luma(sample_x, ((play_item.y0 + play_item.y1) * 0.5) as u32);
+        let idle_luma = sample_luma(sample_x, ((copy_item.y0 + copy_item.y1) * 0.5) as u32);
+        assert!(
+            idle_luma > hov_luma + 20,
+            "hovered context menu row must be visibly highlighted compared to idle row (idle_luma={idle_luma}, hov_luma={hov_luma})"
+        );
+        if std::env::var_os("PIAZZA_NATIVE_PREVIEW").is_some() {
+            crate::settings::visual::save(&target, "chat-file-link-context-menu");
+        }
+
+        // Click "播放视频" -> opens Files panel directly in built-in video preview (not 512 KB error).
+        (ctx.input.down, ctx.input.pressed) = (true, true);
+        ctx.frame(&mut target, &mut pv);
+        (ctx.input.down, ctx.input.pressed, ctx.input.released) = (false, false, true);
+        ctx.frame(&mut target, &mut pv);
+        ctx.input.released = false;
+        for _ in 0..4 {
+            ctx.frame(&mut target, &mut pv);
+        }
+        assert!(pv.0.panel.open, "clicking 播放视频 should open right panel");
+        assert!(
+            find_node(&ctx, "用默认应用打开").is_some(),
+            "video preview bar should expose 用默认应用打开"
+        );
+        assert!(
+            ctx.accessibility().nodes.iter().all(|(_, n)| {
+                !n.value()
+                    .unwrap_or_default()
+                    .contains("文件超过 512 KB")
+            }),
+            "video file must not hit the 512 KB text preview error"
+        );
+        if std::env::var_os("PIAZZA_NATIVE_PREVIEW").is_some() {
+            crate::settings::visual::save(&target, "chat-video-preview-open");
+        }
+
+        // 2. Hover & right-click inline code directory path -> pointer cursor + folder menu.
+        let dir_bounds = find_node(&ctx, &sub_dir_str).expect("inline dir code bounds");
+        ctx.input.pointer = Some((
+            ((dir_bounds.x0 + dir_bounds.x1) * 0.5) as f32,
+            ((dir_bounds.y0 + dir_bounds.y1) * 0.5) as f32,
+        ));
+        let dir_hover_out = ctx.frame(&mut target, &mut pv);
+        assert_eq!(
+            dir_hover_out.cursor,
+            cpui::CursorIcon::Pointer,
+            "hovering an existing inline local path must show CursorIcon::Pointer"
+        );
+        ctx.input.secondary = true;
+        ctx.frame(&mut target, &mut pv);
+        ctx.input.secondary = false;
+        ctx.frame(&mut target, &mut pv);
+
+        assert!(
+            find_node(&ctx, crate::workspace::file_icons::open_dir_label()).is_some(),
+            "missing open folder item on inline directory path"
+        );
+        assert!(
+            find_node(&ctx, crate::workspace::file_icons::reveal_label()).is_some(),
+            "missing reveal item on inline directory path"
+        );
     }
 
     const SHOWCASE_MD: &str = r#"# Markdown 排版与阅读体验优化

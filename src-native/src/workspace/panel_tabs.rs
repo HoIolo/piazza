@@ -92,9 +92,29 @@ impl Tab {
     }
 
     pub fn hide(&mut self) {
-        #[cfg(any(windows, target_os = "macos"))]
-        if let Content::Browser(browser) = &mut self.content {
-            browser.hide();
+        match &mut self.content {
+            Content::Files(files) => files.hide(),
+            #[cfg(any(windows, target_os = "macos"))]
+            Content::Browser(browser) => browser.hide(),
+            _ => {}
+        }
+    }
+
+    pub fn stop_media(&mut self) {
+        if let Content::Files(files) = &mut self.content {
+            files.stop_media();
+        }
+    }
+
+    pub fn is_video_preview(&self) -> bool {
+        matches!(&self.content, Content::Files(files) if files.is_video_preview())
+    }
+
+    #[cfg(test)]
+    pub fn media_bounds(&self) -> Option<cpui::Rect> {
+        match &self.content {
+            Content::Files(files) => files.media_bounds(),
+            _ => None,
         }
     }
 
@@ -129,7 +149,7 @@ impl Tab {
         swarm: &mut crate::swarm::SwarmState,
     ) -> (Option<String>, Option<crate::swarm::SwarmUiAction>) {
         match &mut self.content {
-            Content::Files(files) => return (files.view(ui, cwd), None),
+            Content::Files(files) => return (files.view(ui, cwd, covered), None),
             Content::Review(review) => review.view(ui, cwd),
             Content::Side(chat) => chat.ui(ui, cwd, session, width, trust, self.id),
             #[cfg(any(windows, target_os = "macos"))]

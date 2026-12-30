@@ -20,6 +20,32 @@ pub fn attach_webview(
     bounds: wry::Rect,
     background: RGBA,
 ) -> Result<(WebView, mpsc::Receiver<Navigation>), String> {
+    attach_webview_opts(context, parent, dir, wake, url, bounds, background, false)
+}
+
+pub fn attach_media_webview(
+    context: &mut Option<WebContext>,
+    parent: &Parent,
+    dir: &Path,
+    wake: cpui::Waker,
+    url: &str,
+    bounds: wry::Rect,
+    background: RGBA,
+) -> Result<(WebView, mpsc::Receiver<Navigation>), String> {
+    attach_webview_opts(context, parent, dir, wake, url, bounds, background, true)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn attach_webview_opts(
+    context: &mut Option<WebContext>,
+    parent: &Parent,
+    dir: &Path,
+    wake: cpui::Waker,
+    url: &str,
+    bounds: wry::Rect,
+    background: RGBA,
+    autoplay: bool,
+) -> Result<(WebView, mpsc::Receiver<Navigation>), String> {
     std::fs::create_dir_all(dir).map_err(err)?;
     let (sender, receiver) = mpsc::channel();
     let popup = sender.clone();
@@ -31,6 +57,7 @@ pub fn attach_webview(
         .with_bounds(bounds)
         .with_url(url)
         .with_visible(false)
+        .with_autoplay(autoplay)
         .with_background_color(background)
         .with_on_page_load_handler(move |event, loaded_url| {
             if matches!(event, PageLoadEvent::Finished) && loaded_url != "about:blank" {
@@ -39,6 +66,9 @@ pub fn attach_webview(
             }
         })
         .with_navigation_handler(move |url| {
+            if url == "about:blank" {
+                return true;
+            }
             if !is_web(&url) {
                 return false;
             }

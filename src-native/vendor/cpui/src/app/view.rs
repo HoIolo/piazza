@@ -606,6 +606,22 @@ impl View {
                 button: MouseButton::Left,
                 ..
             } => {
+                #[cfg(target_os = "macos")]
+                if state == ElementState::Pressed
+                    && self.modifiers.control_key()
+                    && !self.modifiers.super_key()
+                {
+                    (self.ctx.input.secondary, self.ctx.input.touch) = (true, false);
+                    if trace {
+                        eprintln!(
+                            "cpui: ctrl+click secondary press at {:?}",
+                            self.ctx.input.pointer
+                        );
+                    }
+                    self.touched = true;
+                    self.redraw();
+                    return;
+                }
                 let input = &mut self.ctx.input;
                 input.touch = false;
                 match state {

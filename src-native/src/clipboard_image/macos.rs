@@ -65,5 +65,5 @@ unsafe fn ns_data_bytes(data: *mut AnyObject) -> Option<Vec<u8>> {
     if len == 0 || ptr.is_null() {
         return None;
     }
-    Some(std::slice::from_raw_parts(ptr, len).to_vec())
+    unsafe { Some(std::slice::from_raw_parts(ptr, len).to_vec()) }
 }

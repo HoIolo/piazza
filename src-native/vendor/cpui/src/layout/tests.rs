@@ -405,6 +405,22 @@ fn text_wraps_inside_a_capped_container() {
 }
 
 #[test]
+fn unbreakable_long_word_wraps_inside_a_capped_column_without_overflow() {
+    let mut t = Tree::default();
+    t.open(Style::column().w(600));
+    let bubble = t.open(Style::column().max_w(320).p(16));
+    let url = t.wrap_leaf(Style::default(), (900.0, 20.0), 700.0);
+    t.close();
+    t.layout();
+    assert_eq!(rect(&t, bubble).2, 320.0);
+    assert_eq!(
+        rect(&t, url).2,
+        288.0,
+        "text leaf with min_content > inner must still fit inside bubble content box"
+    );
+}
+
+#[test]
 fn heights_respect_their_limits() {
     let mut t = Tree::default();
     t.open(Style::column().h(300));

@@ -204,7 +204,7 @@ impl<'a> Ui<'a> {
     pub fn open_context_menu(&mut self, target: &Response) {
         if let Some(at) = self.ctx.input.pointer {
             let frame = self.ctx.frames;
-            self.ctx.menus.insert(target.id, (at, frame));
+            self.ctx.menus.insert(target.id, (at, frame, true));
             self.ctx.focus = Some(target.id);
             self.ctx.focus_claimed = true;
             self.ctx.focus_visible = false;
@@ -809,24 +809,43 @@ impl<'a> ContextMenu<'_, 'a> {
         let frame = ui.ctx.frames;
         let opening = target.secondary_clicked;
         if opening && let Some(at) = ui.ctx.input.pointer {
-            ui.ctx.menus.insert(target.id, (at, frame));
+            ui.ctx.menus.insert(target.id, (at, frame, true));
         }
         let entry = ui.ctx.menus.get_mut(&target.id)?;
         entry.1 = frame;
         let at = entry.0;
-        (ui.ctx).claim_keys(KeySet::of(&[Key::Up, Key::Down]));
-        let panel = ui.peek_id(Kind::Overlay);
-        let outside = Rect::new(0.0, 0.0, 0.0, 0.0);
-        if !opening && (ui.ctx.input.secondary || ui.dismissed(panel, outside)) {
-            ui.ctx.menus.remove(&target.id);
-            return None;
+        let mut open = entry.2;
+        if open {
+            (ui.ctx).claim_keys(KeySet::of(&[Key::Up, Key::Down]));
+            let panel = ui.peek_id(Kind::Overlay);
+            let outside = Rect::new(0.0, 0.0, 0.0, 0.0);
+            if !opening && (ui.ctx.input.secondary || ui.dismissed(panel, outside)) {
+                open = false;
+                if ui.ctx.theme.motion <= 0.0 {
+                    ui.ctx.menus.remove(&target.id);
+                    return None;
+                }
+                if let Some(entry) = ui.ctx.menus.get_mut(&target.id) {
+                    entry.2 = false;
+                }
+            }
         }
         let place = Place::At(at.0, at.1);
+        if !open {
+            if !ui.menu_panel_closing(place, |s| s.min_w(MENU_MIN_WIDTH), f) {
+                ui.ctx.menus.remove(&target.id);
+            }
+            return None;
+        }
         let (result, chosen) =
             ui.menu_panel(place, |s| s.min_w(MENU_MIN_WIDTH), accesskit::Role::Menu, f);
         if chosen {
-            ui.ctx.menus.remove(&target.id);
             ui.ctx.focus = None;
+            if ui.ctx.theme.motion <= 0.0 {
+                ui.ctx.menus.remove(&target.id);
+            } else if let Some(entry) = ui.ctx.menus.get_mut(&target.id) {
+                entry.2 = false;
+            }
         }
         Some(result)
     }

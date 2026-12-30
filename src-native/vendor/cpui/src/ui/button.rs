@@ -356,6 +356,9 @@ impl Widget for Button {
         {
             ui.ctx.trigger(action);
         }
+        if !disabled && (response.hovered || response.pressed) {
+            ui.ctx.cursor = crate::input::CursorIcon::Pointer;
+        }
         let t = ui.ctx.theme;
         let hover = ui.ctx.animate(id, 0, if response.hovered { 1.0 } else { 0.0 });
         let clear = t.muted.alpha(0.0);

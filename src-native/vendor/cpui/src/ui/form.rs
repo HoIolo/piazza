@@ -331,7 +331,7 @@ impl Ui<'_> {
             fade: None,
             line_height: 1.5,
             strike: false,
-            underline: false,
+            underline: 0.0,
             wrap: false,
             preformatted: false,
             shrink: false,

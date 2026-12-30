@@ -86,7 +86,6 @@ impl Panel {
                         },
                     )
                     .overflow_hidden()
-                    .disabled(self.sizing.dragging())
                     .children(|ui| {
                         ui.column()
                             .fill()
@@ -134,13 +133,12 @@ impl Panel {
     ) -> Option<crate::swarm::SwarmUiAction> {
         let mut preview = None;
         let mut swarm_action = None;
-        // Keep native child webviews hidden while the panel slides in/out, fades, or resizes,
-        // preventing uninitialized child HWNDs from clipping CPUI's surface with stale pixels.
+        // Keep native child webviews hidden while the panel slides in/out or is covered by a
+        // dialog, while letting an already-visible WebView/video resize live during handle drag.
         let covered = covered
             || !self.open
             || !self.sizing.settled()
             || shown < 0.999
-            || self.sizing.dragging()
             || dialogs::covered(ui);
         for tab in &mut self.tabs {
             if self.selected == Some(tab.id) {

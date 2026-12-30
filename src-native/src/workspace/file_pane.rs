@@ -1,15 +1,17 @@
 use std::{
     collections::{HashMap, HashSet},
-    path::Path,
+    path::{Path, PathBuf},
 };
 
-use cpui::Ui;
+use cpui::{Bitmap, Ui};
 
-pub use super::file_view::is_html;
+pub use super::file_icons::is_html;
 use super::{
     file_dialogs::{self, FileModal, Mutation},
+    file_icons::{is_audio, is_raster_image, is_video},
     file_menu::FileAction,
     file_view::{self, HeaderEvent},
+    media_preview::MediaPlayer,
 };
 use crate::{
     background::Job,
@@ -18,9 +20,63 @@ use crate::{
     form_controls, skin,
 };
 
-struct FilePreview {
-    path: String,
-    text: String,
+const MAX_INLINE_IMAGE_BYTES: u64 = 32 * 1024 * 1024;
+
+enum FilePreview {
+    Text {
+        path: String,
+        text: String,
+    },
+    Video {
+        path: String,
+        abs: PathBuf,
+        size: u64,
+    },
+    Audio {
+        path: String,
+        abs: PathBuf,
+        size: u64,
+    },
+    Image {
+        path: String,
+        abs: PathBuf,
+        size: u64,
+        bitmap: Bitmap,
+        raw_bytes: Vec<u8>,
+    },
+    Unsupported {
+        path: String,
+        abs: PathBuf,
+        size: Option<u64>,
+        reason: String,
+    },
+}
+
+impl FilePreview {
+    fn path(&self) -> &str {
+        match self {
+            Self::Text { path, .. }
+            | Self::Video { path, .. }
+            | Self::Audio { path, .. }
+            | Self::Image { path, .. }
+            | Self::Unsupported { path, .. } => path.as_str(),
+        }
+    }
+}
+
+enum LoadedFile {
+    Text(String),
+    Image {
+        abs: PathBuf,
+        size: u64,
+        bitmap: Bitmap,
+        raw_bytes: Vec<u8>,
+    },
+    Unsupported {
+        abs: PathBuf,
+        size: Option<u64>,
+        reason: String,
+    },
 }
 
 #[derive(Default)]
@@ -33,8 +89,9 @@ pub struct Files {
     expanded: HashSet<String>,
     loading_dirs: HashMap<String, Job<Vec<WorkspaceEntry>>>,
     preview: Option<FilePreview>,
-    pending_preview: Option<(String, Job<String>)>,
+    pending_preview: Option<(String, Job<LoadedFile>)>,
     pending_external_open: Option<String>,
+    media: MediaPlayer,
     error: Option<String>,
     modal: Option<FileModal>,
 }
@@ -44,12 +101,32 @@ impl Files {
         self.pending_external_open = Some(path);
     }
 
-    pub fn view(&mut self, ui: &mut Ui<'_>, cwd: &str) -> Option<String> {
+    pub fn hide(&mut self) {
+        self.media.pause_and_hide();
+    }
+
+    pub fn stop_media(&mut self) {
+        self.media.stop();
+    }
+
+    pub fn is_video_preview(&self) -> bool {
+        matches!(self.preview, Some(FilePreview::Video { .. }))
+            || self.pending_external_open.as_deref().is_some_and(is_video)
+    }
+
+    #[cfg(test)]
+    pub fn media_bounds(&self) -> Option<cpui::Rect> {
+        self.media.last_bounds()
+    }
+
+    pub fn view(&mut self, ui: &mut Ui<'_>, cwd: &str, covered: bool) -> Option<String> {
         if cwd.is_empty() {
+            self.media.stop();
             ui.text("先打开项目目录。").muted();
             return None;
         }
         if self.cwd != cwd {
+            self.media.stop();
             let pending = self.pending_external_open.take();
             *self = Self {
                 cwd: cwd.into(),
@@ -66,7 +143,7 @@ impl Files {
         let preview_path = self
             .preview
             .as_ref()
-            .map(|p| p.path.as_str())
+            .map(FilePreview::path)
             .or_else(|| self.pending_preview.as_ref().map(|(p, _)| p.as_str()));
         let mut open_browser = None;
         let mut action = None;
@@ -85,28 +162,71 @@ impl Files {
                     ui.text("正在读取…").muted();
                 });
             }
-            if let Some(preview) = &self.preview {
-                open_browser = file_view::text_preview(
-                    ui,
-                    cwd,
-                    &preview.path,
-                    &preview.text,
-                    &mut self.wrap,
-                    &mut self.error,
-                );
-            } else if self.pending_preview.is_none()
-                && let Some(root) = &self.root_entries
-            {
-                form_controls::search_input(ui, &mut self.query, "搜索文件或文件夹").show();
-                let loading_set: HashSet<String> = self.loading_dirs.keys().cloned().collect();
-                action = file_view::tree_rows(
-                    ui,
-                    root,
-                    &self.children,
-                    &self.expanded,
-                    &loading_set,
-                    &self.query,
-                );
+            match &self.preview {
+                Some(FilePreview::Text { path, text }) => {
+                    self.media.hide();
+                    open_browser = file_view::text_preview(
+                        ui,
+                        cwd,
+                        path,
+                        text,
+                        &mut self.wrap,
+                        &mut self.error,
+                    );
+                }
+                Some(FilePreview::Video { path, abs, size }) => {
+                    file_view::media_preview_bar(ui, abs, path, *size, true, &mut self.error);
+                    self.media.view(ui, abs, true, covered);
+                }
+                Some(FilePreview::Audio { path, abs, size }) => {
+                    file_view::media_preview_bar(ui, abs, path, *size, false, &mut self.error);
+                    self.media.view(ui, abs, false, covered);
+                }
+                Some(FilePreview::Image {
+                    path,
+                    abs,
+                    size,
+                    bitmap,
+                    raw_bytes,
+                }) => {
+                    self.media.hide();
+                    file_view::image_preview(
+                        ui,
+                        abs,
+                        path,
+                        *size,
+                        bitmap,
+                        raw_bytes,
+                        &mut self.error,
+                    );
+                }
+                Some(FilePreview::Unsupported {
+                    path,
+                    abs,
+                    size,
+                    reason,
+                }) => {
+                    self.media.hide();
+                    file_view::unsupported_preview(ui, abs, path, *size, reason, &mut self.error);
+                }
+                None => {
+                    self.media.hide();
+                    if self.pending_preview.is_none()
+                        && let Some(root) = &self.root_entries
+                    {
+                        form_controls::search_input(ui, &mut self.query, "搜索文件或文件夹").show();
+                        let loading_set: HashSet<String> =
+                            self.loading_dirs.keys().cloned().collect();
+                        action = file_view::tree_rows(
+                            ui,
+                            root,
+                            &self.children,
+                            &self.expanded,
+                            &loading_set,
+                            &self.query,
+                        );
+                    }
+                }
             }
         });
 
@@ -117,6 +237,7 @@ impl Files {
             if let FileAction::OpenFile(path) = &act
                 && is_html(path)
             {
+                self.media.stop();
                 open_browser = Some(path.clone());
             } else {
                 self.apply_action(ui, act);
@@ -131,9 +252,15 @@ impl Files {
     fn handle_header(&mut self, ui: &mut Ui<'_>, event: HeaderEvent) {
         match event {
             HeaderEvent::BackToTree => {
+                self.media.stop();
                 self.preview = None;
                 self.pending_preview = None;
                 self.error = None;
+            }
+            HeaderEvent::OpenInFileManager => {
+                if let Err(err) = external::open_default(Path::new(&self.cwd)) {
+                    self.error = Some(err);
+                }
             }
             HeaderEvent::NewFile => self.open_modal(
                 ui,
@@ -170,10 +297,12 @@ impl Files {
                     }
                 }
             }
-            FileAction::OpenFile(path) | FileAction::OpenSource(path) => self.load_file(ui, path),
+            FileAction::OpenFile(path) => self.load_file(ui, path),
+            FileAction::OpenSource(path) => self.load_text_source(ui, path),
             FileAction::OpenExternal(path) => {
-                if let Err(err) = open::that(Path::new(&self.cwd).join(&path)) {
-                    self.error = Some(err.to_string());
+                let abs = Path::new(&self.cwd).join(&path);
+                if let Err(err) = external::open_default(&abs) {
+                    self.error = Some(err);
                 }
             }
             FileAction::Reveal(path) => {
@@ -183,8 +312,8 @@ impl Files {
                 }
             }
             FileAction::OpenCurrentDir => {
-                if let Err(err) = open::that(Path::new(&self.cwd)) {
-                    self.error = Some(err.to_string());
+                if let Err(err) = external::open_default(Path::new(&self.cwd)) {
+                    self.error = Some(err);
                 }
             }
             FileAction::CopyRelative(path) => ui.copy_text(&path.replace('\\', "/")),
@@ -280,12 +409,77 @@ impl Files {
     }
 
     fn load_file(&mut self, ui: &Ui<'_>, path: String) {
+        self.media.stop();
         self.preview = None;
+        self.pending_preview = None;
         self.error = None;
+        let resolved = match files::workspace_path(&self.cwd, &path) {
+            Ok(abs) => abs,
+            Err(err) => {
+                self.error = Some(err);
+                return;
+            }
+        };
+        if !resolved.is_file() {
+            self.error = Some("只能预览普通文件".into());
+            return;
+        }
+        let size = std::fs::metadata(&resolved).map(|m| m.len()).ok();
+        if is_video(&path) {
+            self.preview = Some(FilePreview::Video {
+                path,
+                abs: resolved,
+                size: size.unwrap_or(0),
+            });
+            return;
+        }
+        if is_audio(&path) {
+            self.preview = Some(FilePreview::Audio {
+                path,
+                abs: resolved,
+                size: size.unwrap_or(0),
+            });
+            return;
+        }
+        let cwd = self.cwd.clone();
+        let req = path.clone();
+        let abs = resolved.clone();
+        let job = Job::run(ui.waker(), move || {
+            if is_raster_image(&req) {
+                return Ok(load_image_or_fallback(abs, size));
+            }
+            match files::preview_workspace_file(&cwd, &req) {
+                Ok(text) => Ok(LoadedFile::Text(text)),
+                Err(reason) => Ok(LoadedFile::Unsupported { abs, size, reason }),
+            }
+        });
+        self.pending_preview = Some((path, job));
+    }
+
+    fn load_text_source(&mut self, ui: &Ui<'_>, path: String) {
+        self.media.stop();
+        self.preview = None;
+        self.pending_preview = None;
+        self.error = None;
+        let resolved = match files::workspace_path(&self.cwd, &path) {
+            Ok(abs) => abs,
+            Err(err) => {
+                self.error = Some(err);
+                return;
+            }
+        };
+        let size = std::fs::metadata(&resolved).map(|m| m.len()).ok();
         let cwd = self.cwd.clone();
         let req = path.clone();
         let job = Job::run(ui.waker(), move || {
-            files::preview_workspace_file(&cwd, &req)
+            match files::preview_workspace_file(&cwd, &req) {
+                Ok(text) => Ok(LoadedFile::Text(text)),
+                Err(reason) => Ok(LoadedFile::Unsupported {
+                    abs: resolved,
+                    size,
+                    reason,
+                }),
+            }
         });
         self.pending_preview = Some((path, job));
     }
@@ -316,9 +510,73 @@ impl Files {
             let path = path.clone();
             self.pending_preview = None;
             match res {
-                Ok(text) => self.preview = Some(FilePreview { path, text }),
+                Ok(LoadedFile::Text(text)) => {
+                    self.preview = Some(FilePreview::Text { path, text });
+                }
+                Ok(LoadedFile::Image {
+                    abs,
+                    size,
+                    bitmap,
+                    raw_bytes,
+                }) => {
+                    self.preview = Some(FilePreview::Image {
+                        path,
+                        abs,
+                        size,
+                        bitmap,
+                        raw_bytes,
+                    });
+                }
+                Ok(LoadedFile::Unsupported { abs, size, reason }) => {
+                    self.preview = Some(FilePreview::Unsupported {
+                        path,
+                        abs,
+                        size,
+                        reason,
+                    });
+                }
                 Err(err) => self.error = Some(err),
             }
         }
+    }
+}
+
+fn load_image_or_fallback(abs: PathBuf, size: Option<u64>) -> LoadedFile {
+    let sz = size.unwrap_or(0);
+    if sz == 0 || sz > MAX_INLINE_IMAGE_BYTES {
+        return LoadedFile::Unsupported {
+            abs,
+            size,
+            reason: "图片过大或为空，请使用系统应用打开".into(),
+        };
+    }
+    let Ok(raw_bytes) = std::fs::read(&abs) else {
+        return LoadedFile::Unsupported {
+            abs,
+            size,
+            reason: "无法读取图片文件".into(),
+        };
+    };
+    let decoded = if raw_bytes.starts_with(&[0xff, 0xd8]) {
+        Bitmap::from_jpeg(&raw_bytes).ok()
+    } else if raw_bytes.starts_with(&[0x89, b'P', b'N', b'G']) {
+        Bitmap::from_png(&raw_bytes).ok()
+    } else {
+        Bitmap::from_png(&raw_bytes)
+            .or_else(|_| Bitmap::from_jpeg(&raw_bytes))
+            .ok()
+    };
+    match decoded {
+        Some(bitmap) => LoadedFile::Image {
+            abs,
+            size: sz,
+            bitmap,
+            raw_bytes,
+        },
+        None => LoadedFile::Unsupported {
+            abs,
+            size,
+            reason: "暂不支持内置解码此图片，请使用系统应用打开".into(),
+        },
     }
 }

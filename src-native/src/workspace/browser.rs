@@ -162,6 +162,21 @@ impl Browser {
                     }
                 });
                 ui.row().items_center().gap(2.0).children(|ui| {
+                    if let Some(local) = &self.active_local
+                        && ui
+                            .button(super::file_icons::reveal_label())
+                            .icon(IconName::FolderOpen)
+                            .icon_only()
+                            .small()
+                            .ghost()
+                            .tooltip(super::file_icons::reveal_label())
+                            .tooltip_side(Side::Top)
+                            .clicked()
+                        && let Err(error) =
+                            crate::external::reveal_in_file_manager(&local.to_string_lossy())
+                    {
+                        self.error = Some(error);
+                    }
                     if let Some(target) = &open_target
                         && ui
                             .button("在默认浏览器中打开")

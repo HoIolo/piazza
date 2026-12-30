@@ -19,6 +19,8 @@ pub struct Width {
     settled: bool,
     persist: bool,
     changed: bool,
+    media_expanded: bool,
+    user_overrode_media: bool,
 }
 
 impl Width {
@@ -38,6 +40,15 @@ impl Width {
         self.settled
     }
 
+    pub fn set_media_expanded(&mut self, active: bool) {
+        if self.media_expanded != active {
+            self.media_expanded = active;
+            if active {
+                self.user_overrode_media = false;
+            }
+        }
+    }
+
     pub fn update(&mut self, ui: &mut Ui<'_>, open: bool, sidebar: f32) -> f32 {
         let window = ui.window_size().0;
         self.max = (window - sidebar - CHAT_MIN).max(MIN_WIDTH);
@@ -47,7 +58,11 @@ impl Width {
         }
         if let Some((pointer, width)) = self.drag
             && let Some((x, _)) = ui.input().pointer
+            && (pointer - x).abs() >= 0.5
         {
+            if self.media_expanded {
+                self.user_overrode_media = true;
+            }
             self.set_preferred(Some(self.clamp(width + pointer - x)));
         }
         #[cfg(target_os = "macos")]
@@ -56,7 +71,25 @@ impl Width {
         let default = 460.0_f32
             .max(skin::layout().right_panel)
             .min(window * 0.40);
-        self.current = self.clamp(self.preferred.unwrap_or(default));
+        let base = self.clamp(self.preferred.unwrap_or(default));
+        let video_w = self.clamp(base.max((window * 0.40).clamp(480.0, 540.0)));
+        let boost = ui.animate_curve(
+            "workspace-panel-media-boost",
+            f32::from(self.media_expanded && !self.user_overrode_media),
+            motion_factor("dur-base"),
+            ease,
+        );
+        self.current = if self.dragging() {
+            if self.user_overrode_media || !self.media_expanded {
+                base
+            } else {
+                self.drag.map_or(video_w, |(_, start_w)| self.clamp(start_w))
+            }
+        } else if self.user_overrode_media {
+            base
+        } else {
+            (base + (video_w - base) * boost).round()
+        };
         let shown = ui.animate_curve(
             "workspace-panel-width",
             f32::from(open),
@@ -121,6 +154,7 @@ impl Width {
             ui.set_cursor(CursorIcon::ResizeHorizontal);
         }
         if response.double_clicked() {
+            self.user_overrode_media = false;
             self.set_preferred(None);
             ui.request_repaint();
         } else if response.hovered() && ui.input().pressed {
@@ -135,6 +169,9 @@ impl Width {
             (Key::End, self.max),
         ] {
             if ui.key_pressed_on(&response, key) {
+                if self.media_expanded {
+                    self.user_overrode_media = true;
+                }
                 self.set_preferred(Some(self.clamp(next)));
                 ui.request_repaint();
             }

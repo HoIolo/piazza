@@ -3,18 +3,28 @@ use std::{
     path::Path,
 };
 
-use cpui::{CursorIcon, IconName, Rect, Ui};
+use cpui::{Bitmap, CursorIcon, IconName, Rect, Side, Ui};
 
+pub use super::file_icons::is_html;
 use super::{
-    file_icons::{entry_visual_expanded, format_size, reveal_label},
+    file_icons::{
+        entry_visual_expanded, ext_upper, file_visual_for_name, format_size, open_dir_label,
+        reveal_label,
+    },
     file_menu::{self, FileAction},
 };
-use crate::{external, files::WorkspaceEntry, skin};
+use crate::{
+    external,
+    files::WorkspaceEntry,
+    image_lightbox::{self, LightboxImage},
+    skin,
+};
 
 const INDENT_STEP: f32 = 16.0;
 
 pub enum HeaderEvent {
     BackToTree,
+    OpenInFileManager,
     NewFile,
     NewFolder,
     Refresh,
@@ -56,6 +66,8 @@ pub fn header_bar(ui: &mut Ui<'_>, cwd: &str, preview_path: Option<&str>) -> Opt
                     .icon_only()
                     .small()
                     .ghost()
+                    .tooltip("返回文件列表")
+                    .tooltip_side(Side::Top)
                     .clicked()
             {
                 event = Some(HeaderEvent::BackToTree);
@@ -80,11 +92,23 @@ pub fn header_bar(ui: &mut Ui<'_>, cwd: &str, preview_path: Option<&str>) -> Opt
                 });
             if browsing {
                 if ui
+                    .button(open_dir_label())
+                    .icon(IconName::FolderOpen)
+                    .icon_only()
+                    .small()
+                    .ghost()
+                    .tooltip(open_dir_label())
+                    .clicked()
+                {
+                    event = Some(HeaderEvent::OpenInFileManager);
+                }
+                if ui
                     .button("新建文件")
                     .icon(IconName::File)
                     .icon_only()
                     .small()
                     .ghost()
+                    .tooltip("新建文件")
                     .clicked()
                 {
                     event = Some(HeaderEvent::NewFile);
@@ -95,6 +119,7 @@ pub fn header_bar(ui: &mut Ui<'_>, cwd: &str, preview_path: Option<&str>) -> Opt
                     .icon_only()
                     .small()
                     .ghost()
+                    .tooltip("新建文件夹")
                     .clicked()
                 {
                     event = Some(HeaderEvent::NewFolder);
@@ -105,6 +130,7 @@ pub fn header_bar(ui: &mut Ui<'_>, cwd: &str, preview_path: Option<&str>) -> Opt
                     .icon_only()
                     .small()
                     .ghost()
+                    .tooltip("刷新目录")
                     .clicked()
                 {
                     event = Some(HeaderEvent::Refresh);
@@ -292,6 +318,37 @@ fn indent_guides(ui: &mut Ui<'_>, depth: usize) {
         });
 }
 
+fn row_quick_btn(ui: &mut Ui<'_>, icon: IconName, label: &str) -> cpui::Response {
+    let colors = skin::palette(ui.theme().is_dark());
+    let hov = ui.local(("file-qbtn-hov", label), || false);
+    let tint_t = ui.animate_curve(
+        ("file-qbtn-tint", label),
+        f32::from(hov),
+        crate::skin_tokens::motion_factor("dur-fast"),
+        crate::chat_ui::motion::ease,
+    );
+    let icon_color = colors.secondary.mix(colors.primary, tint_t);
+    let (_, resp) = ui
+        .row()
+        .size(22.0, 22.0)
+        .center()
+        .rounded(5.0)
+        .hover(|s| s.bg(colors.selected))
+        .as_button(label, None)
+        .children_with_response(|ui| {
+            ui.icon(icon).size(13).text_color(icon_color).passive();
+        });
+    if resp.hovered() != hov {
+        ui.local_mut(("file-qbtn-hov", label), || false, |h| *h = resp.hovered());
+        ui.request_repaint();
+    }
+    if resp.hovered() {
+        ui.set_cursor(CursorIcon::Pointer);
+        ui.tooltip(&resp, label);
+    }
+    resp
+}
+
 fn entry_row(
     ui: &mut Ui<'_>,
     entry: &WorkspaceEntry,
@@ -303,11 +360,19 @@ fn entry_row(
     let (layout, colors) = (skin::layout(), skin::palette(dark));
     let (icon, icon_color) = entry_visual_expanded(entry, expanded, dark);
     let hovered = ui.local("file-row-hov", || false);
-    let name_color = if entry.directory || hovered {
+    let actions_alpha = ui.animate_curve(
+        "file-row-actions",
+        f32::from(hovered),
+        crate::skin_tokens::motion_factor("dur-fast"),
+        crate::chat_ui::motion::ease,
+    );
+    let name_color = if entry.directory {
         colors.primary
     } else {
-        colors.secondary
+        colors.secondary.mix(colors.primary, actions_alpha)
     };
+    let mut quick_action = None;
+    let mut quick_secondary = false;
     let (_, row) = ui
         .row()
         .w_fill()
@@ -319,7 +384,7 @@ fn entry_row(
         .hover(|s| s.bg(colors.hover))
         .children_with_response(|ui| {
             indent_guides(ui, depth);
-            // Leading tree chevron slot (14px wide; aligned spacer for files)
+            // Leading tree chevron slot (16px wide; aligned spacer for files)
             ui.row().w(16.0).h_fill().center().children(|ui| {
                 if entry.directory {
                     let chevron = if expanded {
@@ -342,39 +407,67 @@ fn entry_row(
                 .items_center()
                 .children(|ui| {
                     ui.icon(icon).size(15).text_color(icon_color).passive();
-                    if entry.directory {
-                        ui.text(&entry.name)
-                            .text_size(13.5)
-                            .text_color(name_color)
-                            .truncate()
-                            .w_fill();
-                        if loading {
-                            ui.text("…")
-                                .text_size(12.0)
-                                .text_color(colors.tertiary)
-                                .no_shrink();
-                        }
-                    } else {
-                        ui.text(&entry.name)
-                            .text_size(13.5)
-                            .text_color(name_color)
-                            .truncate()
-                            .w_fill();
-                        if let Some(size) = entry.size {
-                            ui.text(format_size(size))
-                                .text_size(11.5)
-                                .text_color(colors.tertiary)
-                                .no_shrink();
-                        }
+                    ui.text(&entry.name)
+                        .text_size(13.5)
+                        .text_color(name_color)
+                        .truncate()
+                        .w_fill();
+                    if loading {
+                        ui.text("…")
+                            .text_size(12.0)
+                            .text_color(colors.tertiary)
+                            .no_shrink();
+                    } else if actions_alpha > 0.02 {
+                        ui.row()
+                            .gap(2.0)
+                            .items_center()
+                            .opacity(actions_alpha)
+                            .offset((1.0 - actions_alpha) * 4.0, 0.0)
+                            .children(|ui| {
+                                if entry.directory {
+                                    let open_btn =
+                                        row_quick_btn(ui, IconName::FolderOpen, open_dir_label());
+                                    if open_btn.clicked() {
+                                        quick_action =
+                                            Some(FileAction::OpenExternal(entry.path.clone()));
+                                    }
+                                    quick_secondary |= open_btn.secondary_clicked();
+                                } else {
+                                    let ext_btn =
+                                        row_quick_btn(ui, IconName::ExternalLink, "用默认应用打开");
+                                    if ext_btn.clicked() {
+                                        quick_action =
+                                            Some(FileAction::OpenExternal(entry.path.clone()));
+                                    }
+                                    quick_secondary |= ext_btn.secondary_clicked();
+                                    let rev_btn =
+                                        row_quick_btn(ui, IconName::FolderOpen, reveal_label());
+                                    if rev_btn.clicked() {
+                                        quick_action = Some(FileAction::Reveal(entry.path.clone()));
+                                    }
+                                    quick_secondary |= rev_btn.secondary_clicked();
+                                }
+                            });
+                    } else if let Some(size) = entry.size {
+                        ui.text(format_size(size))
+                            .text_size(11.5)
+                            .text_color(colors.tertiary)
+                            .no_shrink();
                     }
                 });
         });
-    ui.local_mut("file-row-hov", || false, |h| *h = row.hovered());
+    if row.hovered() != hovered {
+        ui.local_mut("file-row-hov", || false, |h| *h = row.hovered());
+        ui.request_repaint();
+    }
     if row.hovered() {
         ui.set_cursor(CursorIcon::Pointer);
     }
+    if quick_secondary {
+        ui.open_context_menu(&row);
+    }
     let menu_action = file_menu::entry_context_menu(ui, &row, entry, expanded);
-    let action = menu_action.or_else(|| {
+    let action = quick_action.or(menu_action).or_else(|| {
         row.clicked().then(|| {
             if entry.directory {
                 FileAction::ToggleDir(entry.path.clone())
@@ -383,7 +476,7 @@ fn entry_row(
             }
         })
     });
-    (action, row.secondary_clicked())
+    (action, row.secondary_clicked() || quick_secondary)
 }
 
 fn placeholder_row(
@@ -477,16 +570,16 @@ pub fn text_preview(
                 *error = Some(err);
             }
             if ui
-                .button("系统打开")
+                .button("用默认应用打开")
                 .icon(IconName::ExternalLink)
                 .icon_only()
                 .small()
                 .ghost()
-                .tooltip("系统打开")
+                .tooltip("用默认应用打开")
                 .clicked()
-                && let Err(err) = open::that(&abs)
+                && let Err(err) = external::open_default(&abs)
             {
-                *error = Some(err.to_string());
+                *error = Some(err);
             }
         });
     ui.key((path, *wrap), |ui| {
@@ -495,9 +588,285 @@ pub fn text_preview(
     open_browser
 }
 
-pub fn is_html(path: &str) -> bool {
-    Path::new(path)
-        .extension()
-        .and_then(|ext| ext.to_str())
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("html") || ext.eq_ignore_ascii_case("htm"))
+pub fn media_preview_bar(
+    ui: &mut Ui<'_>,
+    abs: &Path,
+    path: &str,
+    size: u64,
+    is_video: bool,
+    error: &mut Option<String>,
+) {
+    let (layout, colors) = (skin::layout(), skin::palette(ui.theme().is_dark()));
+    let kind_tag = ext_upper(path).unwrap_or_else(|| {
+        if is_video {
+            "VIDEO".into()
+        } else {
+            "AUDIO".into()
+        }
+    });
+    let meta = format!("{kind_tag} · {}", format_size(size));
+    let avail = ui.available_width();
+    let compact_reveal = avail < 360.0;
+    let compact_open = avail < 310.0;
+    ui.row()
+        .w_fill()
+        .py(2.0)
+        .gap(layout.tiny)
+        .items_center()
+        .children(|ui| {
+            ui.row()
+                .px(8.0)
+                .py(3.0)
+                .gap(5.0)
+                .items_center()
+                .rounded(6.0)
+                .bg(colors.hover)
+                .children(|ui| {
+                    ui.icon(if is_video {
+                        IconName::FileVideo
+                    } else {
+                        IconName::FileAudio
+                    })
+                    .size(13)
+                    .text_color(colors.secondary)
+                    .passive();
+                    ui.text(&meta)
+                        .text_size(11.5)
+                        .text_color(colors.secondary)
+                        .no_shrink();
+                });
+            ui.spacer();
+            if ui
+                .button(reveal_label())
+                .icon(IconName::FolderOpen)
+                .when(compact_reveal, |b| b.icon_only())
+                .small()
+                .ghost()
+                .tooltip(reveal_label())
+                .tooltip_side(Side::Top)
+                .clicked()
+                && let Err(err) = external::reveal_in_file_manager(&abs.to_string_lossy())
+            {
+                *error = Some(err);
+            }
+            if ui
+                .button(if compact_open {
+                    "打开"
+                } else {
+                    "用默认应用打开"
+                })
+                .icon(IconName::ExternalLink)
+                .small()
+                .outline()
+                .tooltip("用默认应用打开")
+                .tooltip_side(Side::Top)
+                .clicked()
+                && let Err(err) = external::open_default(abs)
+            {
+                *error = Some(err);
+            }
+        });
+}
+
+pub fn image_preview(
+    ui: &mut Ui<'_>,
+    abs: &Path,
+    path: &str,
+    size: u64,
+    bitmap: &Bitmap,
+    raw_bytes: &[u8],
+    error: &mut Option<String>,
+) {
+    let (layout, colors) = (skin::layout(), skin::palette(ui.theme().is_dark()));
+    let (sw, sh) = bitmap.size();
+    let meta = format!("{sw}×{sh} · {}", format_size(size));
+    let compact = ui.available_width() < 360.0;
+    let mut open_lightbox = false;
+    ui.row()
+        .w_fill()
+        .py(2.0)
+        .gap(layout.tiny)
+        .items_center()
+        .children(|ui| {
+            ui.text(&meta)
+                .text_size(11.5)
+                .text_color(colors.tertiary)
+                .no_shrink();
+            ui.spacer();
+            if ui
+                .button("放大查看")
+                .icon(IconName::Image)
+                .when(compact, |b| b.icon_only())
+                .small()
+                .ghost()
+                .tooltip("放大查看")
+                .clicked()
+            {
+                open_lightbox = true;
+            }
+            if ui
+                .button(reveal_label())
+                .icon(IconName::FolderOpen)
+                .when(compact, |b| b.icon_only())
+                .small()
+                .ghost()
+                .tooltip(reveal_label())
+                .clicked()
+                && let Err(err) = external::reveal_in_file_manager(&abs.to_string_lossy())
+            {
+                *error = Some(err);
+            }
+            if ui
+                .button("用默认应用打开")
+                .icon(IconName::ExternalLink)
+                .small()
+                .outline()
+                .tooltip("用默认应用打开")
+                .clicked()
+                && let Err(err) = external::open_default(abs)
+            {
+                *error = Some(err);
+            }
+        });
+    let avail_w = (ui.available_width() - 24.0).clamp(120.0, 720.0);
+    let max_h = 460.0_f32;
+    let scale = if sw > 0 && sh > 0 {
+        (avail_w / sw as f32).min(max_h / sh as f32).min(1.0)
+    } else {
+        1.0
+    };
+    let disp_w = (sw as f32 * scale).round().max(32.0);
+    let disp_h = (sh as f32 * scale).round().max(32.0);
+    ui.column()
+        .fill()
+        .rounded(layout.item_radius)
+        .bg(colors.canvas.alpha(1.0))
+        .border(1, colors.border_subtle)
+        .center()
+        .p(layout.medium)
+        .children(|ui| {
+            let (_, resp) = ui
+                .row()
+                .size(disp_w, disp_h)
+                .rounded(layout.item_radius)
+                .overflow_hidden()
+                .as_button("放大查看图像", None)
+                .children_with_response(|ui| {
+                    ui.image(bitmap).size(disp_w, disp_h).passive();
+                });
+            if resp.hovered() {
+                ui.set_cursor(CursorIcon::Pointer);
+            }
+            if resp.clicked() {
+                open_lightbox = true;
+            }
+        });
+    if open_lightbox {
+        let name = Path::new(path)
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| path.to_owned());
+        image_lightbox::open(
+            vec![LightboxImage {
+                name,
+                bitmap: bitmap.clone(),
+                raw_bytes: raw_bytes.to_vec(),
+            }],
+            0,
+        );
+    }
+}
+
+pub fn unsupported_preview(
+    ui: &mut Ui<'_>,
+    abs: &Path,
+    path: &str,
+    size: Option<u64>,
+    reason: &str,
+    error: &mut Option<String>,
+) {
+    let dark = ui.theme().is_dark();
+    let (layout, colors) = (skin::layout(), skin::palette(dark));
+    let name = Path::new(path)
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| path.to_owned());
+    let (icon, icon_color) = file_visual_for_name(&name, dark);
+    let subtitle = match (ext_upper(&name), size) {
+        (Some(ext), Some(sz)) => format!("{ext} · {}", format_size(sz)),
+        (None, Some(sz)) => format_size(sz),
+        (Some(ext), None) => ext,
+        (None, None) => String::new(),
+    };
+    ui.column()
+        .fill()
+        .rounded(layout.item_radius)
+        .bg(colors.canvas.alpha(1.0))
+        .border(1, colors.border_subtle)
+        .center()
+        .p(layout.gutter)
+        .children(|ui| {
+            ui.column()
+                .max_w(340.0)
+                .items_center()
+                .gap(layout.medium)
+                .children(|ui| {
+                    ui.row()
+                        .size(48.0, 48.0)
+                        .center()
+                        .rounded(12.0)
+                        .bg(colors.hover)
+                        .children(|ui| {
+                            ui.icon(icon).size(24).text_color(icon_color).passive();
+                        });
+                    ui.column()
+                        .w_fill()
+                        .items_center()
+                        .gap(4.0)
+                        .children(|ui| {
+                            ui.text(&name)
+                                .text_size(14.0)
+                                .font_medium()
+                                .text_color(colors.primary)
+                                .text_align(cpui::Align::Center)
+                                .w_fill();
+                            if !subtitle.is_empty() {
+                                ui.text(&subtitle)
+                                    .text_size(12.0)
+                                    .text_color(colors.tertiary);
+                            }
+                            ui.text(reason)
+                                .text_size(12.5)
+                                .text_color(colors.secondary)
+                                .text_align(cpui::Align::Center)
+                                .w_fill();
+                        });
+                    ui.row()
+                        .gap(layout.small)
+                        .items_center()
+                        .children(|ui| {
+                            if ui
+                                .button("用默认应用打开")
+                                .icon(IconName::ExternalLink)
+                                .primary()
+                                .small()
+                                .clicked()
+                                && let Err(err) = external::open_default(abs)
+                            {
+                                *error = Some(err);
+                            }
+                            if ui
+                                .button(reveal_label())
+                                .icon(IconName::FolderOpen)
+                                .outline()
+                                .small()
+                                .clicked()
+                                && let Err(err) =
+                                    external::reveal_in_file_manager(&abs.to_string_lossy())
+                            {
+                                *error = Some(err);
+                            }
+                        });
+                });
+        });
 }

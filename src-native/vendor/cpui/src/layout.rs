@@ -453,7 +453,7 @@ impl Tree {
                     let size = match place {
                         Place::Fill => window,
                         _ if axis == Axis::X && c.shrink => {
-                            get(c.rect, axis).min(window - 2.0 * FLOAT_GAP).max(c.min_w)
+                            get(c.rect, axis).min((window - 2.0 * FLOAT_GAP).max(0.0))
                         }
                         _ => get(c.rect, axis),
                     };
@@ -476,9 +476,10 @@ impl Tree {
                         set(&mut c.rect, axis, clamp(&c.style, axis, inner));
                     }
                     Sizing::Grow(w) if along && w > 0.0 => weight += w,
-                    // Shrinkable content stays within the parent, so text wraps.
+                    // Shrinkable content stays within the parent, so text wraps even when a
+                    // single unbreakable run (such as a long URL) exceeds `inner`.
                     Sizing::Fit if !along && shrinks => {
-                        let w = get(c.rect, axis).min(inner).max(c.min_w);
+                        let w = clamp(&c.style, axis, get(c.rect, axis).min(inner));
                         set(&mut c.rect, axis, w);
                     }
                     _ => {}
@@ -516,9 +517,10 @@ impl Tree {
     /// minimum if the total violation is positive, else only those above maximum. Freezing both
     /// at once would lose the space freed by the latter.
     fn share(&mut self, i: usize, axis: Axis, mut avail: f32, mut weight: f32) {
+        let avail_cap = avail.max(0.0);
         let floor = |c: &Node| {
             if axis == Axis::X && c.shrink {
-                c.min_w
+                c.min_w.min(avail_cap).max(limits(&c.style, axis).0)
             } else {
                 get(c.rect, axis)
             }
@@ -659,7 +661,7 @@ impl Tree {
                 continue;
             }
             if c.shrink {
-                c.rect.w = c.rect.w.min(inner).max(c.min_w);
+                c.rect.w = clamp(&c.style, Axis::X, c.rect.w.min(inner));
             }
             let w = c.rect.w;
             if start != NONE && used + gap + w > inner + 0.5 {

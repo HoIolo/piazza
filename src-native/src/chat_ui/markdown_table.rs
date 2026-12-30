@@ -107,7 +107,8 @@ pub fn render_table(
     rows: &[TableRow],
     max_w: f32,
     fade: Option<FadeWindow>,
-) -> Option<String> {
+    cwd: &str,
+) -> Option<crate::markdown_link_menu::InlineAction> {
     let cols = headers
         .len()
         .max(rows.iter().map(Vec::len).max().unwrap_or(0));
@@ -181,6 +182,7 @@ pub fn render_table(
                                             FontWeight::SEMIBOLD,
                                             cell_w,
                                             cf,
+                                            cwd,
                                         )
                                     });
                                 if hit.is_some() {
@@ -226,6 +228,7 @@ pub fn render_table(
                                             cell_wgt,
                                             cell_w,
                                             cf,
+                                            cwd,
                                         )
                                     });
                                 if hit.is_some() {

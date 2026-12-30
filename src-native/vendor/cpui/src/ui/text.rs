@@ -27,6 +27,9 @@ pub struct Text {
     spec: TextSpec,
     heading: bool,
     selectable: bool,
+    hover_underline: bool,
+    hover_color: Option<Color>,
+    hover_cursor: Option<CursorIcon>,
 }
 
 impl<'a> Ui<'a> {
@@ -57,7 +60,7 @@ impl<'a> Ui<'a> {
             fade: None,
             line_height: 1.5,
             strike: false,
-            underline: false,
+            underline: 0.0,
             wrap: !self.single_line,
             preformatted: false,
             shrink: true,
@@ -69,6 +72,9 @@ impl<'a> Ui<'a> {
             spec,
             heading: false,
             selectable: false,
+            hover_underline: false,
+            hover_color: None,
+            hover_cursor: None,
         };
         Element::new(self, text)
     }
@@ -182,7 +188,27 @@ impl Element<'_, '_, Text> {
 
     /// Draws a subtle underline beneath the text.
     pub fn underline(self) -> Self {
-        self.with(|t| t.spec.underline = true)
+        self.with(|t| t.spec.underline = 1.0)
+    }
+
+    /// Draws an underline beneath the text with a custom opacity multiplier (`0.0..=1.0`).
+    pub fn underline_alpha(self, alpha: f32) -> Self {
+        self.with(|t| t.spec.underline = alpha.clamp(0.0, 1.0))
+    }
+
+    /// Smoothly fades an underline in while hovered.
+    pub fn hover_underline(self) -> Self {
+        self.with(|t| t.hover_underline = true)
+    }
+
+    /// Smoothly blends the text color toward `color` while hovered.
+    pub fn hover_color(self, color: Color) -> Self {
+        self.with(|t| t.hover_color = Some(color))
+    }
+
+    /// Sets the pointer cursor shown while hovering (or pressing before a text drag).
+    pub fn hover_cursor(self, cursor: CursorIcon) -> Self {
+        self.with(|t| t.hover_cursor = Some(cursor))
     }
 
     /// Preserves explicit lines and their full width inside a horizontal scroll area.
@@ -476,16 +502,38 @@ impl Element<'_, '_, Text> {
 }
 
 impl Widget for Text {
-    fn show(self, ui: &mut Ui<'_>) -> Response {
+    fn show(mut self, ui: &mut Ui<'_>) -> Response {
         let text = self.spec.text.clone();
         let response = ui.respond(self.id);
+        let interactive_hover =
+            self.hover_underline || self.hover_color.is_some() || self.hover_cursor.is_some();
+        if self.hover_underline || self.hover_color.is_some() {
+            let hover = ui.ctx.animate_slower(
+                self.id,
+                0,
+                if response.hovered { 1.0 } else { 0.0 },
+                0.67,
+            );
+            if self.hover_underline {
+                self.spec.underline = self.spec.underline.max(hover);
+            }
+            if let Some(target) = self.hover_color {
+                self.spec.color = self.spec.color.mix(target, hover);
+            }
+        }
         let node = ui.text_node(self.spec);
-        if self.selectable {
+        if self.selectable || interactive_hover {
             let ctx = &mut *ui.ctx;
             ctx.widgets.push((self.id, node));
-            ctx.selectables.push((self.id, node));
+            if self.selectable {
+                ctx.selectables.push((self.id, node));
+            }
             if ctx.hot == Some(self.id) || ctx.active == Some(self.id) {
-                ctx.cursor = CursorIcon::Text;
+                if let Some(cursor) = self.hover_cursor {
+                    ctx.cursor = cursor;
+                } else if self.selectable {
+                    ctx.cursor = CursorIcon::Text;
+                }
             }
         }
         let role = if self.heading {

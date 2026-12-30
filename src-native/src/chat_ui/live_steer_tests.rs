@@ -1,5 +1,5 @@
 use crate::{
-    chat::{Chat, same_path},
+    chat::Chat,
     chat_ui::{
         exchange::group_into_exchanges,
         live_steer::PendingSteer,

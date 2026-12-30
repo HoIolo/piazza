@@ -487,7 +487,7 @@ impl Widget for TextInput<'_> {
                 }
             }
         }
-        if !disabled && ctx.menus.contains_key(&id) && ctx.focus == Some(id) {
+        if !disabled && ctx.menus.get(&id).is_some_and(|e| e.2) && ctx.focus == Some(id) {
             ctx.focus_claimed = true;
         }
         if !disabled {

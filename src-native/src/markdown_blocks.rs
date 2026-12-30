@@ -197,7 +197,11 @@ pub fn render_block(
     let colors = skin::palette(dark);
     let (body_ink, heading_ink, secondary_ink) = reading_ink(dark);
     let body_size = ui.theme().font_size;
-    let mut clicked_link = None;
+    let cwd = chat_ui
+        .as_deref()
+        .map(|s| s.cwd.clone())
+        .unwrap_or_default();
+    let mut inline_action = None;
     match block {
         MdBlock::Heading { level, spans } => {
             let (size, color, weight) = match level {
@@ -206,8 +210,8 @@ pub fn render_block(
                 HeadingLevel::H3 => (body_size + 1.5, heading_ink, cpui::FontWeight::SEMIBOLD),
                 _ => (body_size, body_ink, cpui::FontWeight::SEMIBOLD),
             };
-            clicked_link = ui.column().w_fill().min_w(0.0).children(|ui| {
-                render_inline_styled(ui, spans, size, color, weight, max_w, fade)
+            inline_action = ui.column().w_fill().min_w(0.0).children(|ui| {
+                render_inline_styled(ui, spans, size, color, weight, max_w, fade, &cwd)
             });
         }
         MdBlock::ListItem {
@@ -215,8 +219,9 @@ pub fn render_block(
             depth,
             spans,
         } => {
-            clicked_link =
-                render_list_item(ui, marker, *depth, spans, body_size, body_ink, max_w, fade);
+            inline_action = render_list_item(
+                ui, marker, *depth, spans, body_size, body_ink, max_w, fade, &cwd,
+            );
         }
         MdBlock::BlockQuote { spans } => {
             let bar_a = fade.map_or(1.0, |f| f.element_opacity(0.0));
@@ -231,7 +236,7 @@ pub fn render_block(
                 Color::hex(0x0f172a).alpha(0.028 * bar_a)
             };
             let inner_w = (max_w - 42.0).max(80.0);
-            clicked_link = ui
+            inline_action = ui
                 .row()
                 .w_fill()
                 .min_w(0.0)
@@ -246,13 +251,13 @@ pub fn render_block(
                         p.rounded(Rect::new(0.0, 1.0, 3.0, (h - 2.0).max(2.0)), 1.5, bar);
                     });
                     ui.column().fill().min_w(0.0).children(|ui| {
-                        render_inline(ui, spans, body_size, secondary_ink, inner_w, fade)
+                        render_inline(ui, spans, body_size, secondary_ink, inner_w, fade, &cwd)
                     })
                 });
         }
         MdBlock::Paragraph { spans } => {
-            clicked_link = ui.column().w_fill().min_w(0.0).children(|ui| {
-                render_inline(ui, spans, body_size, body_ink, max_w, fade)
+            inline_action = ui.column().w_fill().min_w(0.0).children(|ui| {
+                render_inline(ui, spans, body_size, body_ink, max_w, fade, &cwd)
             });
         }
         MdBlock::Code { lang, code } => {
@@ -260,7 +265,7 @@ pub fn render_block(
             return;
         }
         MdBlock::Table { headers, rows } => {
-            clicked_link = render_table(ui, headers, rows, max_w, fade);
+            inline_action = render_table(ui, headers, rows, max_w, fade, &cwd);
         }
         MdBlock::Image { alt, src } => {
             crate::markdown_media::render_image(ui, chat_ui, alt, src, max_w, fade);
@@ -273,8 +278,16 @@ pub fn render_block(
                 .children(|ui| crate::chat_ui::divider(ui, c));
         }
     }
-    if let Some(dest) = clicked_link {
-        crate::markdown_media::open_link(chat_ui, &dest);
+    match inline_action {
+        Some(crate::markdown_link_menu::InlineAction::OpenLink(dest)) => {
+            crate::markdown_media::open_link(chat_ui, &dest);
+        }
+        Some(crate::markdown_link_menu::InlineAction::OpenWorkspaceFile(rel)) => {
+            if let Some(state) = chat_ui {
+                state.pending_open_file = Some(rel);
+            }
+        }
+        None => {}
     }
 }
 
@@ -288,7 +301,8 @@ fn render_list_item(
     body_ink: Color,
     max_w: f32,
     fade: Option<FadeWindow>,
-) -> Option<String> {
+    cwd: &str,
+) -> Option<crate::markdown_link_menu::InlineAction> {
     let colors = skin::palette(ui.theme().is_dark());
     let indent = 4.0 + depth.saturating_sub(1) as f32 * 20.0;
     let marker_w = match marker {
@@ -374,6 +388,6 @@ fn render_list_item(
             ui.column()
                 .fill()
                 .min_w(0.0)
-                .children(|ui| render_inline(ui, spans, size, text_color, inner_w, fade))
+                .children(|ui| render_inline(ui, spans, size, text_color, inner_w, fade, cwd))
         })
 }

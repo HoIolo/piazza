@@ -329,7 +329,7 @@ fn breaks_between(prev: &str, next: &str) -> bool {
     if no_break_after(p) || no_break_before(n) {
         return false;
     }
-    if matches!(p, '/' | '\\' | '|' | ',' | ';') {
+    if matches!(p, '/' | '\\' | '|' | ',' | ';' | '?' | '&' | '=') {
         return true;
     }
     is_cjk(p) || is_cjk(n)

@@ -186,7 +186,8 @@ impl Context {
                 selection.hash(&mut h);
                 text(t).hash(&mut h);
                 hash_font(*font, &mut h);
-                (ellipsis, *align as u8, line_height.to_bits(), *strike, *underline).hash(&mut h);
+                let under_byte = (underline.clamp(0.0, 1.0) * 255.0).round() as u8;
+                (ellipsis, *align as u8, line_height.to_bits(), *strike, under_byte).hash(&mut h);
                 for &(a, b) in &self.lines[lines.start as usize..lines.end as usize] {
                     (a - t.start, b - t.start).hash(&mut h);
                 }

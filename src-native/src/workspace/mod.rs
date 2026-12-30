@@ -5,10 +5,11 @@ mod browser_address;
 #[cfg(any(windows, target_os = "macos"))]
 mod browser_host;
 mod file_dialogs;
-mod file_icons;
+pub(crate) mod file_icons;
 mod file_menu;
 mod file_pane;
 mod file_view;
+mod media_preview;
 mod panel_header;
 mod panel_launcher;
 pub mod panel_resize_style;
@@ -99,6 +100,13 @@ impl Panel {
     }
 
     pub fn update_width(&mut self, ui: &mut Ui<'_>, sidebar: f32, allowed: bool) {
+        let video_active = self.open
+            && allowed
+            && self
+                .tabs
+                .iter()
+                .any(|tab| self.selected == Some(tab.id) && tab.is_video_preview());
+        self.sizing.set_media_expanded(video_active);
         self.width = self.sizing.update(ui, self.open && allowed, sidebar);
         if !self.open || !allowed {
             panel_tabs::hide_all(&mut self.tabs);
@@ -124,6 +132,7 @@ impl Panel {
 
     fn remove(&mut self, id: u64) {
         if let Some(index) = self.tabs.iter().position(|tab| tab.id == id) {
+            self.tabs[index].stop_media();
             self.tabs.remove(index);
             if self.tabs.is_empty() {
                 (self.open, self.selected) = (false, None);

@@ -601,6 +601,8 @@ impl<'u, 'a> Container<'u, 'a> {
                     if self.button.is_some() {
                         ui.focus_order(id, node);
                     }
+                } else if respond {
+                    ui.ctx.passive_rects.push((id, node));
                 }
                 let result = ui.nested(id, f);
                 ui.ctx.tree.close();

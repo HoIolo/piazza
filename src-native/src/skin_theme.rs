@@ -13,7 +13,6 @@ pub fn theme(dark: bool) -> Theme {
 pub fn theme_with_scale(dark: bool, font_size: f32) -> Theme {
     let base = if dark { Theme::dark() } else { Theme::light() };
     let tokens = palette(dark);
-    let selected = tokens.sidebar_highlight;
     let motion = token("dur-base", false)
         .trim_end_matches("ms")
         .parse::<f32>()
@@ -24,7 +23,9 @@ pub fn theme_with_scale(dark: bool, font_size: f32) -> Theme {
         background: tokens.window_bg,
         foreground: tokens.primary,
         surface: tokens.surface,
-        muted: tokens.sidebar.mix(selected.alpha(1.0), selected.a),
+        muted: tokens
+            .surface
+            .mix(tokens.primary, if dark { 0.10 } else { 0.08 }),
         muted_foreground: tokens.secondary,
         accent_foreground: tokens.composer_primary_text,
         border: tokens.border,

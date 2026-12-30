@@ -91,7 +91,12 @@ pub fn render_header(ui: &mut Ui<'_>, changes: &[FileChange]) -> bool {
     open_review
 }
 
-pub fn render_file_row(ui: &mut Ui<'_>, change: &FileChange) -> bool {
+pub enum FileRowAction {
+    OpenReview,
+    OpenPreview,
+}
+
+pub fn render_file_row(ui: &mut Ui<'_>, change: &FileChange, cwd: &str) -> Option<FileRowAction> {
     let layout = skin::layout();
     let colors = skin::palette(ui.theme().is_dark());
     let (dir, name) = split_path(&change.path);
@@ -136,5 +141,41 @@ pub fn render_file_row(ui: &mut Ui<'_>, change: &FileChange) -> bool {
     if row.hovered() {
         ui.set_cursor(CursorIcon::Pointer);
     }
-    row.clicked()
+    let menu_act = ui
+        .context_menu(&row)
+        .children(|ui| {
+            let abs = std::path::Path::new(cwd).join(&change.path);
+            let abs_str = dunce::simplified(&abs).to_string_lossy().into_owned();
+            let mut act = None;
+            if ui.menu_item("查看改动").icon(IconName::GitBranch).clicked() {
+                act = Some(FileRowAction::OpenReview);
+            }
+            if ui.menu_item("打开预览").icon(IconName::FileText).clicked() {
+                act = Some(FileRowAction::OpenPreview);
+            }
+            if ui
+                .menu_item("用默认应用打开")
+                .icon(IconName::ExternalLink)
+                .clicked()
+            {
+                let _ = crate::external::open_default(&abs);
+            }
+            ui.menu_separator();
+            if ui
+                .menu_item(crate::workspace::file_icons::reveal_label())
+                .icon(IconName::FolderOpen)
+                .clicked()
+            {
+                let _ = crate::external::reveal_in_file_manager(&abs_str);
+            }
+            if ui.menu_item("复制相对路径").icon(IconName::Copy).clicked() {
+                ui.copy_text(&change.path.replace('\\', "/"));
+            }
+            if ui.menu_item("复制绝对路径").icon(IconName::Copy).clicked() {
+                ui.copy_text(&abs_str);
+            }
+            act
+        })
+        .flatten();
+    menu_act.or_else(|| row.clicked().then_some(FileRowAction::OpenReview))
 }

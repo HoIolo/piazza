@@ -221,8 +221,8 @@ pub struct Context {
     pub(crate) culled: Vec<(Id, u32, f32, f32)>,
     /// Their content width after the last layout, and the frame last queried.
     pub(crate) widths: IdMap<Id, (f32, u64)>,
-    /// Context menus: position and frame last seen.
-    pub(crate) menus: IdMap<Id, ((f32, f32), u64)>,
+    /// Context menus: position, frame last seen, and whether open (false while fading out).
+    pub(crate) menus: IdMap<Id, ((f32, f32), u64, bool)>,
     /// Open dialogs and the frame last declared.
     pub(crate) dialogs: IdMap<Id, u64>,
     /// Of each open dialog: the focus before it showed, and whether its ring was visible.
@@ -855,7 +855,7 @@ impl Context {
         self.wraps.retain(|_, &mut (_, _, seen)| seen == frame);
         self.edits.retain(|_, &mut (_, seen)| seen == frame);
         self.popups.retain(|_, seen| *seen == frame);
-        self.menus.retain(|_, &mut (_, seen)| seen == frame);
+        self.menus.retain(|_, &mut (_, seen, _)| seen == frame);
         // A dialog may not be declared on the frame it opens: keep it one more.
         self.dialogs.retain(|_, seen| *seen + 1 >= frame);
         self.dialog_focus

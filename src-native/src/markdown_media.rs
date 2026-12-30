@@ -136,7 +136,11 @@ pub fn resolve_local_path(raw: &str, cwd: &str) -> Option<ResolvedLocal> {
     if path_str.is_empty() {
         return None;
     }
-    let raw_path = PathBuf::from(path_str);
+    let raw_path = if path_str == "~" || path_str.starts_with("~/") {
+        crate::external::expand_home(path_str)
+    } else {
+        PathBuf::from(path_str)
+    };
     let abs = if raw_path.is_absolute() || looks_like_win_abs(path_str) {
         raw_path
     } else if !cwd.is_empty() {
@@ -173,7 +177,7 @@ pub fn open_link(chat_ui: Option<&mut UiState>, dest: &str) {
         return;
     }
     if resolved.abs.exists() {
-        let _ = open::that_detached(&resolved.abs);
+        let _ = crate::external::open_default(&resolved.abs);
     }
 }
 
@@ -259,6 +263,12 @@ pub fn render_image(
                     if resp.hovered() {
                         ui.set_cursor(CursorIcon::Pointer);
                     }
+                    let _ = crate::markdown_link_menu::path_context_menu(
+                        ui,
+                        &resp,
+                        path,
+                        resolved.as_ref().and_then(|r| r.rel_in_cwd.as_deref()),
+                    );
                     clicked = resp.clicked();
                 }
                 Some(None) => {
@@ -374,7 +384,7 @@ fn decode_file_card(path: &Path, max_w: f32, max_h: f32) -> Option<DecodedCard> 
     })
 }
 
-fn open_image_in_lightbox(path: &Path) -> bool {
+pub(crate) fn open_image_in_lightbox(path: &Path) -> bool {
     let Ok(raw_bytes) = std::fs::read(path) else {
         return false;
     };
