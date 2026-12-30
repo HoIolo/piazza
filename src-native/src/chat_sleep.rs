@@ -180,12 +180,15 @@ impl Chat {
         if self.model.is_none()
             || self.busy()
             || self.images.loading()
-            || (self.draft.trim().is_empty() && !self.images.has_images())
+            || (self.draft.trim().is_empty()
+                && !self.images.has_images()
+                && self.session_refs.is_empty())
         {
             self.ui.send_flight.disarm();
             return;
         }
         if !self.images.has_images()
+            && self.session_refs.is_empty()
             && let Some((to, text)) = self.swarm.parse_direct_mention_prefix(&self.draft)
             && !text.is_empty()
         {
@@ -197,7 +200,9 @@ impl Chat {
         // Optimistically commit the turn to the UI immediately (clear composer, play send-flight,
         // render user bubble + live status line), then dispatch the RPC prompt once the worker
         // finishes handshaking — eliminating any visible freeze when sending after idle sleep.
-        let prompt = std::mem::take(&mut self.draft);
+        let raw_draft = std::mem::take(&mut self.draft);
+        let refs = std::mem::take(&mut self.session_refs);
+        let prompt = crate::composer_session_refs::compose_prompt(&raw_draft, &refs);
         let sent_images = self.images.message_images();
         let images_content = self.images.content();
         let flight_text = prompt.clone();

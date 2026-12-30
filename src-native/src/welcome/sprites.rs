@@ -3,7 +3,7 @@ use std::cell::RefCell;
 use cpui::Bitmap;
 
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
-pub(super) enum Clip {
+pub(crate) enum Clip {
     #[default]
     Rest,
     Idle,
@@ -35,7 +35,7 @@ impl Clip {
         }
     }
 
-    pub(super) fn count(self) -> usize {
+    pub(crate) fn count(self) -> usize {
         match self {
             Self::Rest | Self::Perch => 1,
             Self::Idle | Self::Blink => 20,
@@ -74,7 +74,7 @@ thread_local! {
     static PET_FRAMES: RefCell<Frames> = RefCell::default();
 }
 
-pub(super) fn panda_frame(clip: Clip, index: usize, side: usize) -> Option<Bitmap> {
+pub(crate) fn panda_frame(clip: Clip, index: usize, side: usize) -> Option<Bitmap> {
     PANDA_FRAMES.with(|cell| cell.borrow_mut().get(clip, index, side))
 }
 

@@ -14,7 +14,11 @@ import {
   runDreamConsolidation,
   shouldRunAutoDream,
 } from './memory-dream.mjs'
-import { formatSessionSearchHits, searchPastSessionsRaw } from './memory-sessions.mjs'
+import {
+  formatSessionSearchHits,
+  readPastSessionByPath,
+  searchPastSessionsRaw,
+} from './memory-sessions.mjs'
 import {
   containsSensitiveSecret,
   deleteMemoryEntry,
@@ -494,6 +498,38 @@ export function createMemoryExtension({
         return {
           content: [{ type: 'text', text: formatSessionSearchHits(hits, query) }],
           details: { count: hits.length, sessionIds: hits.map((h) => h.sessionId) },
+        }
+      },
+    })
+
+    pi.registerTool({
+      name: 'session_read',
+      label: '读取引用会话',
+      description:
+        '读取用户通过「引用会话」附带的指定本地历史会话（.jsonl）。当用户消息中包含「引用会话：{"title":...,"path":...}」时，调用此工具传入 path 即可获取该会话活跃分支的干净对话内容（已过滤图片与冗长工具输出），无需直接 read 原始 JSONL。支持跨项目读取，不受记忆开关限制。',
+      parameters: Type.Object({
+        path: Type.String({
+          minLength: 1,
+          description: '用户消息「引用会话」中提供的本地 .jsonl 会话路径',
+        }),
+        query: Type.Optional(
+          Type.String({
+            description: '可选：按中英文关键词在该会话中聚焦检索相关片段；不传则返回开篇背景与最新轮次',
+          }),
+        ),
+        tailTurns: Type.Optional(
+          Type.Number({
+            minimum: 2,
+            maximum: 30,
+            description: '可选：默认返回最新 8 条对话，可调大至 30',
+          }),
+        ),
+      }),
+      async execute(_toolCallId, { path, query, tailTurns }) {
+        const res = readPastSessionByPath(agentDir, path, { query, tailTurns })
+        return {
+          content: [{ type: 'text', text: res.text }],
+          details: { ok: res.ok, title: res.title, totalTurns: res.totalTurns },
         }
       },
     })

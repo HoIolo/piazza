@@ -669,6 +669,11 @@ impl<'a> Ui<'a> {
         self.ctx.repaint = true;
     }
 
+    /// Requests another layout pass in the current frame before painting.
+    pub fn request_relayout(&mut self) {
+        self.ctx.relayout = true;
+    }
+
     /// Schedule one frame without polling between animation ticks. Earlier wakes win.
     pub fn request_repaint_after(&mut self, delay: std::time::Duration) {
         self.ctx.wake_at(self.ctx.now() + delay);

@@ -23,6 +23,7 @@ impl Piazza {
                 self.chat.cancel();
             }
             self.bg_chats.cancel_all_busy();
+            self.panel.cancel_all_busy();
         }
         self.projects.start_if_needed(waker);
         if self.projects.poll() {
@@ -54,13 +55,20 @@ impl Piazza {
                 .ensure_sessions_visible(&mut self.projects, waker);
         }
         let refresh_fg = self.chat.poll();
-        if let Some(path) = &self.chat.session_file
+        if let Some(path) = self.chat.session_file.clone()
             && self.chat.session_persisted
-            && self.selected.as_ref() != Some(path)
+            && self.selected.as_deref() != Some(path.as_str())
         {
-            self.selected = Some(path.clone());
+            if let Some(prev) = self.selected.as_deref()
+                && !crate::chat::same_path(prev, &path)
+            {
+                self.panel
+                    .switch_session(&self.cwd, Some(prev), &self.cwd, Some(&path));
+            }
+            self.selected = Some(path);
         }
         let refresh_bg = self.bg_chats.poll();
+        self.panel.poll_all();
         if refresh_fg || refresh_bg {
             self.projects.refresh(waker);
         }
@@ -76,6 +84,12 @@ impl Piazza {
                 waker,
             );
         }
+        self.updater.poll(ui);
+        let boot_ready = !self.projects.groups.is_empty()
+            || self.chat.connected
+            || self.chat.sleeping
+            || self.chat.error.is_some();
+        self.updater.maybe_auto_check(waker, boot_ready);
     }
 
     pub(crate) fn choose_project(&mut self, ui: &mut Ui<'_>) {
@@ -99,7 +113,25 @@ impl Piazza {
             }
             return;
         }
+        let prev_cwd = self.cwd.clone();
+        let outgoing_session = if self.chat.session_persisted
+            || self.selected.is_some()
+            || self.chat.has_pending_work()
+        {
+            self.chat
+                .session_path()
+                .or(self.selected.as_deref())
+                .map(str::to_owned)
+        } else {
+            None
+        };
         let cwd_changed = !crate::chat::same_path(&self.cwd, &cwd);
+        self.panel.switch_session(
+            &prev_cwd,
+            outgoing_session.as_deref(),
+            &cwd,
+            session.as_deref(),
+        );
         self.chat.remember_position();
         let positions = std::mem::take(&mut self.chat.history_positions);
         let live = self.bg_chats.take_matching(&cwd, session.as_deref());
@@ -165,7 +197,7 @@ impl Piazza {
 
     pub(crate) fn discard_and_fresh_session(&mut self, ui: &mut Ui<'_>) {
         self.chat = crate::chat::Chat::default();
-        self.panel.close_swarm();
+        self.panel.discard_current();
         self.selected = None;
         self.title.clear();
         self.renaming = false;

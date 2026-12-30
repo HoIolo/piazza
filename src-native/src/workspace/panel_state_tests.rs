@@ -790,3 +790,155 @@ fn popup_overlaps_reports_open_popover_and_occluding_overlay_same_frame() {
     ctx.frame(&mut target, &mut app);
     assert!(!app.overlapped);
 }
+
+#[test]
+fn right_panel_follows_session_switch_and_folds_smoothly_when_target_closed() {
+    let cwd = r"C:\Users\admin\Desktop".to_owned();
+    let s1 = r"C:\Users\admin\.pi\agent\sessions\s1.jsonl".to_owned();
+    let s2 = r"C:\Users\admin\.pi\agent\sessions\s2.jsonl".to_owned();
+    let mut app = Preview(fixture(false));
+    app.0.cwd = cwd.clone();
+    app.0.selected = Some(s1.clone());
+    app.0.chat.session_file = Some(s1.clone());
+    app.0.chat.session_persisted = true;
+    app.0.panel = Panel::default();
+    app.0.panel.open = true;
+    let s1_side = app.0.panel.open_tab(Kind::SideChat).id;
+
+    let mut ctx = Context::new(skin::theme(false));
+    let mut target = Offscreen::new(1200.0, 820.0, 1.0).unwrap();
+    let start = std::time::Instant::now();
+    for i in 0..16 {
+        ctx.input.time = Some(start + std::time::Duration::from_millis(i * 30));
+        ctx.frame(&mut target, &mut app);
+    }
+    let open_w = app.0.panel.width;
+    assert!(
+        open_w >= PANEL_MIN_WIDTH,
+        "s1 panel should be open (w={open_w})"
+    );
+
+    // Switching to s2 (which never opened the right panel) folds the panel smoothly without flashing launcher.
+    let waker = cpui::Waker::new(|| {});
+    app.0
+        .switch_to(cwd.clone(), Some(s2.clone()), "会话2".into(), &waker);
+    assert!(!app.0.panel.open);
+    assert!(app.0.panel.tabs.is_empty());
+    assert_eq!(app.0.panel.sessions.len(), 1);
+
+    // Mid-collapse frame: width smoothly shrinks (not hard-cut to 0) and launcher does not appear.
+    ctx.input.time = Some(start + std::time::Duration::from_millis(16 * 30 + 60));
+    ctx.frame(&mut target, &mut app);
+    let mid_w = app.0.panel.width;
+    assert!(
+        mid_w > 1.0 && mid_w < open_w,
+        "expected smooth collapse mid-frame (mid={mid_w}, open={open_w})"
+    );
+    let launcher_flashed = ctx
+        .accessibility()
+        .nodes
+        .iter()
+        .any(|(_, n)| n.label() == Some("侧边聊天"));
+    assert!(
+        !launcher_flashed,
+        "empty launcher must not flash while panel collapses on session switch"
+    );
+
+    // After collapse finishes, width reaches 0.
+    for i in 1..=16 {
+        ctx.input.time = Some(start + std::time::Duration::from_millis(16 * 30 + 60 + i * 35));
+        ctx.frame(&mut target, &mut app);
+    }
+    assert!(
+        app.0.panel.width < 1.0,
+        "s2 panel should be fully collapsed (w={})",
+        app.0.panel.width
+    );
+
+    // Open Files on s2 -> gets a globally unique tab ID distinct from s1's SideChat.
+    app.0.panel.open_files();
+    let s2_files = app.0.panel.selected.expect("s2 files tab");
+    assert_ne!(s2_files, s1_side);
+
+    // Switch back to s1 -> restores s1's SideChat tab and open state, while parking s2's Files.
+    app.0
+        .switch_to(cwd.clone(), Some(s1.clone()), "会话1".into(), &waker);
+    assert!(app.0.panel.open);
+    assert_eq!(app.0.panel.selected, Some(s1_side));
+    assert_eq!(app.0.panel.tabs.len(), 1);
+    assert!(app.0.panel.tabs[0].kind == Kind::SideChat);
+
+    // Switch back to s2 -> restores s2's Files tab.
+    app.0
+        .switch_to(cwd.clone(), Some(s2.clone()), "会话2".into(), &waker);
+    assert!(app.0.panel.open);
+    assert_eq!(app.0.panel.selected, Some(s2_files));
+    assert_eq!(app.0.panel.tabs.len(), 1);
+    assert!(app.0.panel.tabs[0].kind == Kind::Files);
+
+    // Fresh new session (None) starts collapsed with empty tabs; s2 stays parked.
+    app.0.switch_to(cwd.clone(), None, String::new(), &waker);
+    assert!(!app.0.panel.open);
+    assert!(app.0.panel.tabs.is_empty());
+    assert_eq!(app.0.panel.sessions.len(), 2);
+
+    // Deleting s1 forgets its parked panel.
+    app.0.panel.forget_session(&s1);
+    assert_eq!(app.0.panel.sessions.len(), 1);
+    app.0
+        .switch_to(cwd.clone(), Some(s1), "会话1".into(), &waker);
+    assert!(!app.0.panel.open);
+    assert!(app.0.panel.tabs.is_empty());
+}
+
+#[test]
+fn collapsed_panel_preserves_tabs_per_session_and_never_evicts_busy_side_chat() {
+    let cwd = r"C:\Users\admin\Desktop";
+    let s_busy = r"C:\Users\admin\.pi\agent\sessions\busy.jsonl";
+    let s_collapsed = r"C:\Users\admin\.pi\agent\sessions\collapsed.jsonl";
+
+    let mut panel = Panel::default();
+    // Session 1: open SideChat, mark busy, then switch away.
+    panel.open = true;
+    let busy_id = panel.open_tab(Kind::SideChat).id;
+    panel.tabs[0].set_busy_for_test(true);
+
+    // Switch to session 2, open Files, collapse without closing tab.
+    panel.switch_session(cwd, Some(s_busy), cwd, Some(s_collapsed));
+    assert!(!panel.open);
+    assert!(panel.tabs.is_empty());
+    assert!(panel.parked_status_for(cwd, s_busy).running);
+    assert!(panel.project_running(cwd, cwd));
+    panel.open_files();
+    let files_id = panel.selected;
+    panel.open = false;
+
+    // Switch through 16 more idle sessions to trigger idle LRU eviction.
+    let mut prev = s_collapsed.to_owned();
+    for i in 0..16 {
+        let next = format!(r"C:\Users\admin\.pi\agent\sessions\idle-{i}.jsonl");
+        panel.switch_session(cwd, Some(&prev), cwd, Some(&next));
+        panel.open_files();
+        prev = next;
+    }
+    panel.switch_session(cwd, Some(&prev), cwd, None);
+
+    // Busy side chat must NEVER be evicted and still reports running status.
+    assert!(panel.parked_status_for(cwd, s_busy).running);
+    panel.switch_session(cwd, None, cwd, Some(s_busy));
+    assert!(panel.open);
+    assert_eq!(panel.selected, Some(busy_id));
+    assert!(panel.active_status().running);
+
+    // Verify collapsed session with tabs kept its collapsed open=false state when parked & restored.
+    panel.switch_session(cwd, Some(s_busy), cwd, Some(s_collapsed));
+    panel.open_files();
+    let collapsed_id = panel.selected;
+    panel.open = false;
+    panel.switch_session(cwd, Some(s_collapsed), cwd, Some(s_busy));
+    panel.switch_session(cwd, Some(s_busy), cwd, Some(s_collapsed));
+    assert!(!panel.open);
+    assert_eq!(panel.selected, collapsed_id);
+    assert_eq!(panel.tabs.len(), 1);
+    let _ = files_id;
+}

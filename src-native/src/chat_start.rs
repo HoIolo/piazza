@@ -35,13 +35,18 @@ impl Chat {
 
     pub fn connect(&mut self, cwd: String, session: Option<String>, waker: Waker) {
         self.remember_position();
-        let draft = self
-            .matches(&cwd, session.as_deref())
-            .then(|| (mem::take(&mut self.draft), mem::take(&mut self.images)));
+        let draft = self.matches(&cwd, session.as_deref()).then(|| {
+            (
+                mem::take(&mut self.draft),
+                mem::take(&mut self.images),
+                mem::take(&mut self.session_refs),
+            )
+        });
         self.prepare(cwd, session, None, false);
-        if let Some((text, images)) = draft {
+        if let Some((text, images, session_refs)) = draft {
             self.draft = text;
             self.images = images;
+            self.session_refs = session_refs;
         }
         self.start_worker(waker);
     }

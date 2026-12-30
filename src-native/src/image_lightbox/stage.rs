@@ -25,7 +25,7 @@ impl StageState {
     pub fn render_layers(
         ui: &mut Ui<'_>,
         bitmap: &Bitmap,
-        total: usize,
+        (index, total): (usize, usize),
         zoom: f32,
         pan: (f32, f32),
         alpha: f32,
@@ -49,11 +49,17 @@ impl StageState {
             .bg(colors.canvas.alpha(bg_alpha))
             .children_with_response(|_| {});
         let (ix, iy) = ((win_w - dw) * 0.5 + pan.0, 72.0 + (ah - dh) * 0.5 + pan.1);
+        let fade = ui.animate_from(
+            ("lightbox-image", index),
+            0.0,
+            1.0,
+            crate::skin_motion::fast_motion_factor(),
+        );
         let (_, img) = ui
             .overlay(Place::Exact(ix, iy))
             .size(dw, dh)
             .rounded(8.0)
-            .opacity(alpha)
+            .opacity(alpha * fade)
             .disabled(!open)
             .shadow(32, 8, colors.popover_shadow)
             .children_with_response(|ui| {

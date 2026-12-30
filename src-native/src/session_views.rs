@@ -30,6 +30,7 @@ pub(crate) struct View {
     ui: UiState,
     draft: String,
     images: Images,
+    session_refs: Vec<crate::composer_session_refs::SessionRef>,
     model: Option<Model>,
     thinking_level: String,
     context_usage: Option<(u64, u64)>,
@@ -57,7 +58,11 @@ impl RecentViews {
             return;
         };
         self.forget(&path);
-        if chat.messages.is_empty() && chat.draft.is_empty() && !chat.images.has_images() {
+        if chat.messages.is_empty()
+            && chat.draft.is_empty()
+            && !chat.images.has_images()
+            && chat.session_refs.is_empty()
+        {
             return;
         }
         let mut view = View::detach(chat, path);
@@ -92,7 +97,14 @@ impl RecentViews {
 
 impl View {
     fn weight(&self) -> usize {
-        self.bytes + self.draft.capacity() + self.images.estimated_bytes()
+        self.bytes
+            + self.draft.capacity()
+            + self.images.estimated_bytes()
+            + self
+                .session_refs
+                .iter()
+                .map(crate::composer_session_refs::SessionRef::estimated_bytes)
+                .sum::<usize>()
     }
 
     fn detach(chat: &mut Chat, path: String) -> Self {
@@ -106,6 +118,7 @@ impl View {
             bytes: chat.history_bytes,
             draft: mem::take(&mut chat.draft),
             images: mem::take(&mut chat.images),
+            session_refs: mem::take(&mut chat.session_refs),
             model: chat.model.take(),
             thinking_level: mem::take(&mut chat.thinking_level),
             context_usage: chat.context_usage,
@@ -135,6 +148,7 @@ impl View {
         chat.ui = self.ui;
         chat.draft = self.draft;
         chat.images = self.images;
+        chat.session_refs = self.session_refs;
         chat.model_choice.clone_from(&self.model);
         chat.model = self.model;
         chat.thinking_level = self.thinking_level;

@@ -38,7 +38,7 @@ use crate::wrap::Wrapped;
 pub(crate) type KeptLines = (Wrapped, Vec<(usize, usize)>, u64);
 
 /// Maximum build passes per frame.
-const MAX_PASSES: u32 = 4;
+const MAX_PASSES: u32 = 6;
 
 /// The focused widget that takes input method text. The candidate window opens at `caret`, relative
 /// to the content box of `node`.

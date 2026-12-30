@@ -80,6 +80,7 @@ pub fn render(
     ui: &mut Ui<'_>,
     state: &mut UiState,
     msg: &Message,
+    prior: &[Message],
     msg_key: &str,
     exchange_idx: usize,
     tools: &HashMap<String, ToolExec>,
@@ -88,6 +89,7 @@ pub fn render(
     hide_footer: bool,
     forkable: bool,
     turn_metrics: Option<&super::token_metrics::TurnTokenSummary>,
+    inner_width: f32,
 ) -> Option<AssistantAction> {
     let layout = skin::layout();
     let failure = msg
@@ -135,12 +137,25 @@ pub fn render(
                     GroupedSeg::Text(text) => {
                         let active_stream = streaming && !thinking_active && is_last;
                         let seg_key = format!("{msg_key}:s{idx}");
-                        markdown::ui_streaming(
+                        let reads: Vec<_> = if text.contains("![") {
+                            prior
+                                .iter()
+                                .flat_map(|m| &m.segments)
+                                .filter(|s| s.kind == "toolCall" && s.name == "read")
+                                .filter_map(|s| live.get(&s.id).or_else(|| tools.get(&s.id)))
+                                .filter(|t| !t.is_error && !t.running && t.images.len() == 1)
+                                .collect()
+                        } else {
+                            Vec::new()
+                        };
+                        markdown::ui_with_images_in_width(
                             ui,
                             Some(state),
                             Some(&seg_key),
                             text,
                             active_stream,
+                            &reads,
+                            Some(inner_width),
                         );
                     }
                     GroupedSeg::Tools(ids) => {

@@ -9,6 +9,7 @@ import { createSwarmExtension } from './swarm.mjs'
 import { nativeHistoryReply, nativeImageReply } from './native-history.mjs'
 import { isNativeImage } from './native-images.mjs'
 import { installNativeResume } from './native-resume.mjs'
+import { installSessionHeaders } from './session-headers.mjs'
 import { configurePiHttp } from './system-proxy.mjs'
 
 /*
@@ -342,6 +343,7 @@ async function runSession() {
       } : undefined,
     })
     const { modelRuntime, resourceLoader } = services
+    installSessionHeaders(modelRuntime, sessionManager)
     currentModelRuntime = modelRuntime
     const model = values.model
       ? values.provider

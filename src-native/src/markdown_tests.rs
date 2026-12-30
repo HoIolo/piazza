@@ -67,6 +67,25 @@ mod tests {
     }
 
     #[test]
+    fn unrelated_unicode_paths_are_safe_in_changes_and_markdown() {
+        use crate::{chat_ui::file_change_collect::relativize, markdown_media::resolve_local_path};
+
+        // The workspace length lands inside a UTF-8 character in each unrelated path.
+        let cwd = r"C:\Users\alice\Desktop";
+        for path in ["D:/AI/other-tool/启动应用.bat", "D:/AI/other-tool/新📁.txt"] {
+            assert!(!path.is_char_boundary(cwd.len()));
+            assert_eq!(relativize(path, cwd), path);
+            assert!(resolve_local_path(path, cwd).unwrap().rel_in_cwd.is_none());
+        }
+        let nested = r"\\?\C:\Users\alice\Desktop\资料\启动.bat";
+        assert_eq!(relativize(nested, cwd), "资料/启动.bat");
+        let sibling = "C:/Users/alice/Desktop-old/启动.bat";
+        assert_eq!(relativize(sibling, cwd), sibling);
+        #[cfg(windows)]
+        assert_eq!(relativize(nested, r"c:\users\ALICE\desktop\"), "资料/启动.bat");
+    }
+
+    #[test]
     fn multi_file_apply_patch_and_turn_git_delta_merge_cleanly() {
         use crate::chat_ui::file_change_collect::{
             FileChange, extract_patch_changes, merge_file_changes,
@@ -214,6 +233,74 @@ mod tests {
             blue_pixels > 4_000,
             "expected inline local PNG to paint visibly, found only {blue_pixels} blue pixels"
         );
+    }
+
+    #[test]
+    fn relative_image_uses_only_unambiguous_reads_from_its_own_turn() {
+        use base64::Engine;
+        use serde_json::json;
+
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = fixture(false);
+        app.cwd = dir.path().to_string_lossy().into_owned();
+        app.chat.cwd = app.cwd.clone();
+        let data = base64::engine::general_purpose::STANDARD
+            .encode(include_bytes!("../icons/128x128.png"));
+        let read = |id: &str, root: &str| {
+            let args = json!({"path":format!("{root}/preview/关键 帧.png")});
+            json!({"role":"assistant","segments":[{"kind":"toolCall","id":id,
+                "name":"read","argsJson":args.to_string()}]})
+        };
+        let result = |id: &str| {
+            json!({"role":"toolResult","toolCallId":id,
+            "images":[{"mimeType":"image/png","data":data}]})
+        };
+        let answer = |alt: &str| {
+            json!({"role":"assistant",
+            "text":format!("![{alt}](preview/关键%20帧.png)")})
+        };
+        app.chat.messages = serde_json::from_value(json!([
+            {"role":"user","text":"preview"},
+            read("a", "/project"), result("a"), answer("本轮"),
+            {"role":"user","text":"next"}, answer("跨轮"),
+            {"role":"user","text":"two"},
+            read("b", "/one"), result("b"), read("c", "/two"), result("c"), answer("重名")
+        ]))
+        .unwrap();
+        let mut preview = Preview(app);
+        let mut ctx = Context::new(cpui::Theme {
+            motion: 0.0,
+            ..skin::theme(false)
+        });
+        let mut target = Offscreen::new(1120.0, 960.0, 1.0).unwrap();
+        let start = Instant::now();
+        let bounds = loop {
+            ctx.frame(&mut target, &mut preview);
+            let tree = ctx.accessibility();
+            let images: Vec<_> = tree
+                .nodes
+                .iter()
+                .filter(|(_, n)| n.label().is_some_and(|s| s.starts_with("查看图像：")))
+                .collect();
+            if let Some((_, image)) = images.first() {
+                assert_eq!(images.len(), 1);
+                assert_eq!(image.label(), Some("查看图像：本轮"));
+                break image.bounds().unwrap();
+            }
+            assert!(start.elapsed() < Duration::from_secs(3), "no inline image");
+            std::thread::sleep(Duration::from_millis(10));
+        };
+        ctx.input.pointer = Some(((bounds.x0 + 30.) as f32, (bounds.y0 + 30.) as f32));
+        ctx.frame(&mut target, &mut preview);
+        ctx.input.down = true;
+        ctx.input.pressed = true;
+        ctx.frame(&mut target, &mut preview);
+        ctx.input.down = false;
+        ctx.input.released = true;
+        ctx.frame(&mut target, &mut preview);
+        assert!(crate::image_lightbox::is_open());
+        ctx.input.keys.push(cpui::Key::Escape);
+        ctx.frame(&mut target, &mut preview);
     }
 
     #[test]

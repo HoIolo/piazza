@@ -107,6 +107,7 @@ impl Panes {
         section: Section,
         cwd: &str,
         error: &mut Option<String>,
+        updater: &mut crate::updater::Updater,
     ) -> bool {
         match section {
             Section::Appearance => self.appearance.ui(ui, error),
@@ -127,7 +128,7 @@ impl Panes {
             Section::Packages => self.packages.ui(ui),
             Section::System => self.system.ui(ui),
             Section::About => {
-                shortcuts_about::about(ui);
+                shortcuts_about::about(ui, updater);
                 false
             }
         }

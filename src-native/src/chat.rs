@@ -17,6 +17,7 @@ pub struct Chat {
     pub commands: Vec<PiCommand>,
     pub draft: String,
     pub images: crate::compose_images::Images,
+    pub session_refs: Vec<crate::composer_session_refs::SessionRef>,
     pub error: Option<String>,
     pub stream: String,
     pub thinking_stream: String,

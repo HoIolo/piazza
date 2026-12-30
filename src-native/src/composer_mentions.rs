@@ -3,7 +3,8 @@ use cpui::{Align, Key, Place, Rect, Side, Ui};
 use crate::{
     chat::Chat,
     composer_menu,
-    composer_mention_list::{MentionItems, render_list},
+    composer_mention_list::{MentionItems, MentionSelection, render_list},
+    composer_session_refs,
     context_bar::search_row,
     sessions::ProjectGroup,
     skin,
@@ -19,7 +20,7 @@ pub fn mention_query(draft: &str) -> Option<(usize, &str)> {
 }
 
 /// Active inline `@` mention span (works both when idle and during active turns/Swarms so
-/// users can autocomplete `@worker` or `@file` mid-run).
+/// users can autocomplete `@worker`, `@file`, or `@session` mid-run).
 pub fn active_inline_query(chat: &Chat) -> Option<(usize, String)> {
     if chat.attach_open || chat.mention_dismissed.as_deref() == Some(chat.draft.as_str()) {
         return None;
@@ -39,25 +40,35 @@ pub fn handle_keys(
     ui: &mut Ui<'_>,
     projects: &[ProjectGroup],
     busy: bool,
-) -> Option<(usize, String)> {
-    if chat.mention_last_draft != chat.draft {
-        chat.mention_index = 0;
-        chat.mention_last_draft = chat.draft.clone();
-    }
-    let (start, query) = active_inline_query(chat)?;
-    if ui.take_key(Key::Escape) {
-        chat.mention_dismissed = Some(chat.draft.clone());
+) -> Option<(Option<usize>, MentionSelection)> {
+    let (start, query, inline) = if chat.attach_open {
+        let key = format!("\0attach:{}", chat.attach_query);
+        if chat.mention_last_draft != key {
+            chat.mention_index = 0;
+            chat.mention_last_draft = key;
+        }
+        (None, chat.attach_query.clone(), false)
+    } else {
+        if chat.mention_last_draft != chat.draft {
+            chat.mention_index = 0;
+            chat.mention_last_draft = chat.draft.clone();
+        }
+        let (start, query) = active_inline_query(chat)?;
+        if ui.take_key(Key::Escape) {
+            chat.mention_dismissed = Some(chat.draft.clone());
+            return None;
+        }
+        (Some(start), query, true)
+    };
+    let items = MentionItems::collect(chat, projects, &query, busy, inline);
+    let selections = items.selectable_items();
+    if selections.is_empty() || ui.input().shift || ui.input().command {
         return None;
     }
-    let items = MentionItems::collect(chat, projects, &query, busy, true);
-    let insertions = items.selectable_insertions();
-    if insertions.is_empty() || ui.input().shift || ui.input().command {
-        return None;
-    }
-    let len = insertions.len();
+    let len = selections.len();
     chat.mention_index = chat.mention_index.min(len - 1);
     if ui.take_key(Key::Enter) || ui.take_key(Key::Tab) {
-        return Some((start, insertions[chat.mention_index].clone()));
+        return Some((start, selections[chat.mention_index].clone()));
     }
     if ui.take_key(Key::Up) {
         chat.mention_index = (chat.mention_index + len - 1) % len;
@@ -67,15 +78,26 @@ pub fn handle_keys(
     None
 }
 
-pub fn apply_insert(chat: &mut Chat, start: Option<usize>, insert: &str) {
+pub fn apply_selection(chat: &mut Chat, start: Option<usize>, selection: MentionSelection) {
     chat.attach_open = false;
-    if let Some(start) = start {
-        chat.draft.truncate(start);
-    } else if !chat.draft.is_empty() && !chat.draft.ends_with(' ') {
-        chat.draft.push(' ');
+    chat.attach_query.clear();
+    match selection {
+        MentionSelection::Text(insert) => {
+            if let Some(start) = start {
+                chat.draft.truncate(start);
+            } else if !chat.draft.is_empty() && !chat.draft.ends_with(' ') {
+                chat.draft.push(' ');
+            }
+            chat.draft.push_str(&insert);
+            chat.draft.push(' ');
+        }
+        MentionSelection::Session(session_ref) => {
+            if let Some(start) = start {
+                chat.draft.truncate(start);
+            }
+            composer_session_refs::add_ref(&mut chat.session_refs, session_ref);
+        }
     }
-    chat.draft.push_str(insert);
-    chat.draft.push(' ');
     chat.mention_index = 0;
     chat.mention_dismissed = None;
     chat.mention_last_draft = chat.draft.clone();
@@ -126,11 +148,10 @@ pub fn popup(
         side: Side::Top,
         align: Align::Start,
     };
-    let active = inline.is_some().then(|| {
-        let count = items.selectable_insertions().len();
-        chat.mention_index.min(count.saturating_sub(1))
-    });
-    let (mut chosen, mut pick_disk) = (None::<String>, false);
+    let count = items.selectable_items().len();
+    let active = (count > 0 && (inline.is_some() || chat.attach_open))
+        .then(|| chat.mention_index.min(count.saturating_sub(1)));
+    let (mut chosen, mut pick_disk) = (None::<MentionSelection>, false);
     let loading = chat.mention_search.loading();
     let (_, panel_resp) = ui
         .overlay(place)
@@ -172,7 +193,7 @@ pub fn popup(
             } else {
                 composer_menu::footer_hints(
                     ui,
-                    &[("@", "引用文件"), ("/", "斜杠命令"), ("Esc", "关闭")],
+                    &[("@", "引用文件/会话"), ("/", "斜杠命令"), ("Esc", "关闭")],
                 );
             }
         });
@@ -192,7 +213,7 @@ pub fn popup(
     if pick_disk {
         chat.attach_open = false;
         chat.images.open_picker(ui, file_key);
-    } else if let Some(insert) = chosen {
-        apply_insert(chat, inline.map(|(s, _)| s), &insert);
+    } else if let Some(selection) = chosen {
+        apply_selection(chat, inline.map(|(s, _)| s), selection);
     }
 }

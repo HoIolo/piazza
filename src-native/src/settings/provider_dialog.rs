@@ -1,3 +1,5 @@
+mod headers;
+
 use cpui::Ui;
 use serde_json::{Value, json};
 use url::Url;
@@ -20,6 +22,7 @@ pub(super) struct ProviderDialog {
     api: String,
     base_url: String,
     api_key: String,
+    headers: headers::HeaderDraft,
     first: ModelDraft,
     advanced: bool,
     auto_fetch: bool,
@@ -46,6 +49,7 @@ impl ProviderDialog {
             api: read("api"),
             base_url: read("baseUrl"),
             api_key: read("apiKey"),
+            headers: headers::HeaderDraft::read(cfg),
             ..Self::default()
         };
         ui.open_dialog(DIALOG_ID);
@@ -141,6 +145,7 @@ impl ProviderDialog {
                         });
                     });
                 });
+                self.headers.ui(ui, &self.base_url, &self.api);
                 let compatible = model_discovery::supported(&self.api);
                 ui.reveal_height("provider-discovery", compatible, ease, |ui| {
                     let different_host = !new
@@ -249,7 +254,7 @@ impl ProviderDialog {
             ));
         }
         let mut cfg = if let Some(old) = &self.original_key {
-            providers.remove(old).ok_or("找不到要编辑的服务商")?
+            providers.get(old).cloned().ok_or("找不到要编辑的服务商")?
         } else {
             let mut models = Vec::new();
             if !self.first.id.trim().is_empty() {
@@ -260,6 +265,7 @@ impl ProviderDialog {
             json!({ "models": models })
         };
         let fields = cfg.as_object_mut().ok_or("服务商配置须为 JSON 对象")?;
+        self.headers.apply(fields)?;
         for (field, value) in [
             ("api", self.api.as_str()),
             ("baseUrl", url),
@@ -271,6 +277,11 @@ impl ProviderDialog {
             } else {
                 fields.insert(field.to_owned(), json!(value));
             }
+        }
+        if let Some(old) = &self.original_key
+            && old != key
+        {
+            providers.remove(old);
         }
         providers.insert(key.to_owned(), cfg);
         Ok(key.to_owned())

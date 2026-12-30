@@ -135,6 +135,33 @@ impl<'a> Ui<'a> {
         false
     }
 
+    /// Shifts a scroll area's offset by `delta` logical pixels (for example when content above the
+    /// viewport changes height or older rows are prepended) without cancelling an active smooth
+    /// mouse-wheel glide. Returns the new clamped offset when changed.
+    pub fn shift_scroll_offset(&mut self, response: &super::Response, delta: f32) -> Option<f32> {
+        if delta.abs() <= 0.01 {
+            return None;
+        }
+        let state = self.ctx.scroll.get_mut(&response.id)?;
+        if state.extent <= 0.0 {
+            return None;
+        }
+        let max = (state.extent - state.viewport).max(0.0);
+        let next = (state.offset + delta).clamp(0.0, max);
+        if (next - state.offset).abs() <= 0.01 {
+            return None;
+        }
+        state.offset = next;
+        state.stick = next >= max - 2.0;
+        for &(id, node, _) in &self.ctx.scrollers {
+            if id == response.id {
+                self.ctx.tree.nodes[node as usize].scroll = next;
+            }
+        }
+        self.ctx.relayout = true;
+        Some(next)
+    }
+
     /// Last frame's state of scroll area `id`, first applying a scrollbar drag.
     pub(super) fn scroll_state(&mut self, id: Id) -> ScrollState {
         let thumb = id.with("thumb");

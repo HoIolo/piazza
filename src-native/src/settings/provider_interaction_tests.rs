@@ -3,6 +3,57 @@ use crate::settings::accounts_rpc::CatalogModel;
 
 const CODEX: &str = "查看 OpenAI Codex 模型";
 
+#[test]
+fn provider_headers_are_editable_and_masked_in_the_drawer() {
+    let mut s = Scene::new(1200., 820., false);
+    s.app.0.settings.open_models();
+    s.pane().preview_providers();
+    let doc = json!({"providers":{"opengo":{
+        "api":"openai-completions","baseUrl":"https://api.commandcode.ai/provider/v1",
+        "models":[{"id":"demo"}],"headers":{"X-Custom":"private-value"},
+        "compat":{"sendSessionAffinityHeaders":true}
+    }}});
+    s.pane().doc = Some(Ok(doc.clone()));
+    s.settle();
+    s.click("编辑服务商");
+    assert!(!s.has("添加请求头"));
+    s.click("请求头与会话");
+    s.click("跟随默认");
+    s.click("添加会话 ID");
+    let tree = s.ctx.accessibility();
+    assert!(
+        tree.nodes
+            .iter()
+            .any(|(_, n)| n.value() == Some("CommandCode-Session-Id"))
+    );
+    assert!(
+        !tree
+            .nodes
+            .iter()
+            .any(|(_, n)| n.value() == Some("private-value"))
+    );
+    assert_eq!(
+        tree.nodes
+            .iter()
+            .filter(|(_, n)| n.label() == Some("删除请求头"))
+            .count(),
+        2
+    );
+    if std::env::var_os("PIAZZA_NATIVE_PREVIEW").is_some() {
+        save(&s.target, "provider-headers");
+    }
+    s.click("删除请求头");
+    s.click("添加请求头");
+    s.click("取消");
+    assert_eq!(s.pane().doc.as_ref().unwrap().as_ref().unwrap(), &doc);
+    s.click("添加自定义服务商");
+    s.click("请求头与会话");
+    s.click("开启");
+    assert!(!s.has("删除请求头"));
+    s.click("取消");
+    assert!(!s.app.0.settings.take_runtime_change(true));
+}
+
 fn sample_providers() -> serde_json::Value {
     let mut doc = json!({"providers": {}});
     for i in 1..=3 {

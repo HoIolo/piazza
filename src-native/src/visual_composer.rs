@@ -484,3 +484,153 @@ fn digits_after_cjk_do_not_jitter_during_ime_preedit() {
         "digits/text before IME preedit shifted or resized ({diff_px} changed pixels)"
     );
 }
+
+#[test]
+fn session_mention_wraps_highlighted_pill_and_renders_structured_bubble_card() {
+    use crate::{
+        chat_ui::{
+            attachments::{AttachmentKind, format_prompt_attachments, split_prompt_attachments},
+            types::Message,
+        },
+        composer_mention_list::{MentionItems, MentionSelection},
+        composer_session_refs::{SessionRef, compose_prompt},
+        sessions::{ProjectGroup, SessionMeta},
+    };
+
+    let mut base = fixture(false);
+    let cwd = r"C:\Users\admin\Desktop".to_owned();
+    let cur_path = r"C:\Users\admin\.pi\agent\sessions\cur.jsonl".to_owned();
+    let ref_path = r"C:\Users\admin\.pi\agent\sessions\h3.jsonl".to_owned();
+    let other_path = r"C:\Users\admin\.pi\agent\sessions\other.jsonl".to_owned();
+    base.cwd = cwd.clone();
+    base.chat.cwd = cwd.clone();
+    base.chat.session_file = Some(cur_path.clone());
+    base.chat.connected = true;
+    base.projects.groups = vec![
+        ProjectGroup {
+            cwd: r"C:\Users\admin\other".into(),
+            name: "other".into(),
+            latest_ms: 500,
+            sessions: vec![SessionMeta {
+                id: "o1".into(),
+                path: other_path.clone(),
+                title: "其他项目会话".into(),
+                timestamp: "2026-12-29".into(),
+                modified_ms: 500,
+                created_ms: 500,
+            }],
+        },
+        ProjectGroup {
+            cwd: cwd.clone(),
+            name: "Desktop".into(),
+            latest_ms: 900,
+            sessions: vec![
+                SessionMeta {
+                    id: "cur".into(),
+                    path: cur_path.clone(),
+                    title: "当前会话不应出现".into(),
+                    timestamp: "2026-12-30".into(),
+                    modified_ms: 950,
+                    created_ms: 950,
+                },
+                SessionMeta {
+                    id: "h3".into(),
+                    path: ref_path.clone(),
+                    title: "夸克网盘分享的 H3 加速效果检查".into(),
+                    timestamp: "2026-12-30".into(),
+                    modified_ms: 900,
+                    created_ms: 900,
+                },
+            ],
+        },
+    ];
+
+    // Empty query surfaces recent sessions (current project first, excluding active session).
+    let empty_items = MentionItems::collect(&base.chat, &base.projects.groups, "", false, true);
+    assert_eq!(empty_items.sessions.len(), 2);
+    assert_eq!(empty_items.sessions[0].reference.path, ref_path);
+    assert_eq!(empty_items.sessions[1].reference.path, other_path);
+
+    // Inline @H3 matches the H3 session and Enter attaches a highlighted wrapped pill while stripping @H3.
+    base.chat.draft = "请结合 @H3".into();
+    let filtered = MentionItems::collect(&base.chat, &base.projects.groups, "H3", false, true);
+    assert_eq!(
+        filtered.selectable_items(),
+        vec![MentionSelection::Session(SessionRef {
+            title: "夸克网盘分享的 H3 加速效果检查".into(),
+            project: "Desktop".into(),
+            path: ref_path.clone(),
+        })]
+    );
+
+    let (mut app, mut ctx) = (
+        Preview(base),
+        Context::new(cpui::Theme {
+            motion: 0.0,
+            ..skin::theme(false)
+        }),
+    );
+    let mut target = Offscreen::new(1200.0, 820.0, 1.0).unwrap();
+    ctx.frame(&mut target, &mut app);
+    ctx.input.keys.push(cpui::Key::Enter);
+    ctx.frame(&mut target, &mut app);
+    ctx.frame(&mut target, &mut app);
+
+    assert_eq!(app.0.chat.draft, "请结合 ");
+    assert_eq!(app.0.chat.session_refs.len(), 1);
+    assert_eq!(app.0.chat.session_refs[0].path, ref_path);
+
+    // Highlighted pill renders inside composer with accessible remove button.
+    let remove_bounds = ctx
+        .accessibility()
+        .nodes
+        .iter()
+        .find_map(|(_, n)| {
+            (n.label() == Some("移除引用会话：夸克网盘分享的 H3 加速效果检查"))
+                .then(|| n.bounds())
+                .flatten()
+        })
+        .expect("highlighted session reference pill remove button must render in composer");
+
+    // Composed wire prompt round-trips losslessly and renders cleanly as a bubble card.
+    let wired = compose_prompt("帮我补装缺的节点", &app.0.chat.session_refs);
+    let (body, attachments) = split_prompt_attachments(&wired);
+    assert_eq!(body, "帮我补装缺的节点");
+    assert_eq!(attachments.len(), 1);
+    assert_eq!(
+        attachments[0].kind,
+        AttachmentKind::Session {
+            path: ref_path.clone(),
+            project: "Desktop".into(),
+        }
+    );
+    assert_eq!(format_prompt_attachments(&body, &attachments), wired);
+
+    app.0.chat.messages.push(Message {
+        role: "user".into(),
+        text: wired,
+        ..Message::default()
+    });
+    ctx.frame(&mut target, &mut app);
+    let has_bubble_card = ctx
+        .accessibility()
+        .nodes
+        .iter()
+        .any(|(_, n)| n.value() == Some("引用会话 · Desktop"));
+    assert!(
+        has_bubble_card,
+        "sent user message should render structured 引用会话 card instead of raw JSON"
+    );
+
+    // Clicking the pill's remove button clears the session reference cleanly.
+    click(
+        &mut ctx,
+        &mut target,
+        &mut app,
+        (
+            ((remove_bounds.x0 + remove_bounds.x1) * 0.5) as f32,
+            ((remove_bounds.y0 + remove_bounds.y1) * 0.5) as f32,
+        ),
+    );
+    assert!(app.0.chat.session_refs.is_empty());
+}

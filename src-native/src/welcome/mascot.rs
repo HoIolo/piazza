@@ -14,7 +14,7 @@ struct Player {
     hovered: bool,
 }
 
-pub(super) fn timing() -> (Duration, Duration) {
+pub(crate) fn timing() -> (Duration, Duration) {
     static TIMING: OnceLock<(Duration, Duration)> = OnceLock::new();
     *TIMING.get_or_init(|| {
         let duration = |key| {

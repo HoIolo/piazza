@@ -9,6 +9,27 @@ use crate::{
 };
 
 #[test]
+fn gallery_skips_bad_data_without_changing_the_original_download_number() {
+    use super::gallery::Gallery;
+    use std::sync::Arc;
+
+    let png = Arc::new(
+        base64::engine::general_purpose::STANDARD.encode(include_bytes!("../../icons/128x128.png")),
+    );
+    let sources = vec![(1, png.clone()), (2, Arc::new("bad".into())), (3, png)];
+    assert!(Gallery::encoded(sources.clone(), 0).is_none());
+    assert!(Gallery::encoded(sources.clone(), 2).is_none());
+    let mut gallery = Gallery::encoded(sources, 3).unwrap();
+    assert_eq!(gallery.current.name, "image-4.png");
+    assert!(gallery.step(-1));
+    assert_eq!((gallery.index, gallery.len()), (0, 2));
+    assert_eq!(gallery.current.name, "image-2.png");
+    assert!(!gallery.step(-1));
+    assert!(gallery.step(1));
+    assert_eq!(gallery.current.name, "image-4.png");
+}
+
+#[test]
 fn clicking_composer_and_message_thumbnails_opens_lightbox() {
     let mut app = fixture(false);
     let png = include_bytes!("../../icons/128x128.png").to_vec();

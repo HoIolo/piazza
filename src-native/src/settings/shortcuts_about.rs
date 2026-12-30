@@ -50,22 +50,60 @@ fn shortcut_card(ui: &mut Ui<'_>, title: &str, items: &[(&str, &[&str])]) {
     });
 }
 
-pub(super) fn about(ui: &mut Ui<'_>) {
+pub(super) fn about(ui: &mut Ui<'_>, updater: &mut crate::updater::Updater) {
     let colors = skin::palette(ui.theme().is_dark());
+    let status = updater.about_status_text();
+    let checking = matches!(updater.phase, crate::updater::UpdatePhase::Checking { .. });
+    let has_modal_state = matches!(
+        updater.phase,
+        crate::updater::UpdatePhase::Available(_)
+            | crate::updater::UpdatePhase::Downloading { .. }
+            | crate::updater::UpdatePhase::Extracting { .. }
+            | crate::updater::UpdatePhase::ReadyToInstall { .. }
+    );
+    let action_label = match &updater.phase {
+        crate::updater::UpdatePhase::Checking { .. } => "检查中…",
+        crate::updater::UpdatePhase::Available(_) => "查看新版本",
+        crate::updater::UpdatePhase::Downloading { .. }
+        | crate::updater::UpdatePhase::Extracting { .. } => "查看进度",
+        crate::updater::UpdatePhase::ReadyToInstall { .. } => "重启更新",
+        _ => "检查更新",
+    };
+
     primitives::card(ui, Some("Piazza"), |ui| {
-        primitives::row(
-            ui,
-            "当前版本",
-            Some("Piazza · CPUI + Pi Runtime"),
-            |ui| {
+        primitives::row(ui, "当前版本", Some(&status), |ui| {
+            ui.row().gap(8.0).items_center().children(|ui| {
                 primitives::pill(
                     ui,
                     concat!("v", env!("CARGO_PKG_VERSION")),
                     colors.primary,
                     colors.hover,
                 );
-            },
-        );
+                let clicked = ui
+                    .button(action_label)
+                    .outline()
+                    .small()
+                    .disabled(checking)
+                    .clicked();
+                if clicked {
+                    if has_modal_state {
+                        updater.open_modal();
+                    } else {
+                        updater.check_manual(&ui.waker(), false);
+                    }
+                }
+            });
+        });
+        primitives::divider(ui);
+        let mut auto_check = updater.auto_check();
+        if primitives::toggle_row(
+            ui,
+            "启动时自动检查更新",
+            "每 12 小时静默检查一次 GitHub 新版本，发现更新时弹窗提醒",
+            &mut auto_check,
+        ) {
+            updater.set_auto_check(auto_check);
+        }
         primitives::divider(ui);
         primitives::row(
             ui,

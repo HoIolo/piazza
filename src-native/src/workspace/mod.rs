@@ -13,6 +13,7 @@ mod media_preview;
 mod panel_header;
 mod panel_launcher;
 pub mod panel_resize_style;
+mod panel_sessions;
 #[cfg(test)]
 mod panel_state_tests;
 mod panel_tab_button;
@@ -44,6 +45,7 @@ pub struct Panel {
     next_id: u64,
     closing: Option<u64>,
     sizing: panel_width::Width,
+    sessions: panel_sessions::SessionPanels,
 }
 
 impl Panel {
@@ -97,6 +99,80 @@ impl Panel {
 
     pub fn hide_browsers(&mut self) {
         panel_tabs::hide_all(&mut self.tabs);
+    }
+
+    pub fn switch_session(
+        &mut self,
+        from_cwd: &str,
+        from_session: Option<&str>,
+        to_cwd: &str,
+        to_session: Option<&str>,
+    ) {
+        panel_tabs::hide_all(&mut self.tabs);
+        self.closing = None;
+        let outgoing = panel_sessions::SessionSnapshot {
+            open: self.open,
+            tabs: std::mem::take(&mut self.tabs),
+            selected: self.selected.take(),
+        };
+        if let Some(prev) = from_session.filter(|s| !s.is_empty())
+            && !from_cwd.is_empty()
+        {
+            self.sessions.save(from_cwd, prev, outgoing);
+        } else {
+            let mut discarded = outgoing.tabs;
+            panel_tabs::stop_all_media(&mut discarded);
+        }
+        let next = to_session
+            .filter(|s| !s.is_empty())
+            .and_then(|s| self.sessions.take(to_cwd, s))
+            .unwrap_or_default();
+        self.open = next.open;
+        self.tabs = next.tabs;
+        self.selected = next.selected;
+    }
+
+    pub fn discard_current(&mut self) {
+        panel_tabs::stop_all_media(&mut self.tabs);
+        self.open = false;
+        self.tabs.clear();
+        self.selected = None;
+        self.closing = None;
+    }
+
+    pub fn forget_session(&mut self, path: &str) {
+        self.sessions.forget(path);
+    }
+
+    pub fn poll_all(&mut self) {
+        for tab in &mut self.tabs {
+            tab.poll();
+        }
+        self.sessions.poll_all();
+    }
+
+    pub fn cancel_all_busy(&mut self) {
+        for tab in &mut self.tabs {
+            tab.cancel_busy();
+        }
+        self.sessions.cancel_all_busy();
+    }
+
+    pub fn has_pending_work(&self) -> bool {
+        self.tabs.iter().any(Tab::has_pending_work) || self.sessions.has_pending_work()
+    }
+
+    pub fn active_status(&self) -> crate::chat_pool::BgStatus {
+        panel_sessions::status_of(&self.tabs)
+    }
+
+    pub fn parked_status_for(&self, cwd: &str, path: &str) -> crate::chat_pool::BgStatus {
+        self.sessions.status_for(cwd, path)
+    }
+
+    pub fn project_running(&self, active_cwd: &str, cwd: &str) -> bool {
+        (crate::chat::same_path(active_cwd, cwd) && self.active_status().running)
+            || self.sessions.project_running(cwd)
     }
 
     pub fn update_width(&mut self, ui: &mut Ui<'_>, sidebar: f32, allowed: bool) {

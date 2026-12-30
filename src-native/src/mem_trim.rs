@@ -48,7 +48,8 @@ impl Piazza {
             let _ = self.chat.poll();
         }
         let _ = self.bg_chats.poll();
-        if self.bg_chats.has_entries() {
+        self.panel.poll_all();
+        if self.bg_chats.has_entries() || self.panel.has_pending_work() {
             schedule(BG_POOL_POLL_INTERVAL);
         }
 

@@ -24,6 +24,7 @@ pub fn ui(app: &mut Piazza, ui: &mut Ui<'_>) {
 
 pub fn covered(ui: &Ui<'_>) -> bool {
     crate::image_lightbox::is_active()
+        || crate::updater::is_modal_active()
         || [
             MODELS,
             "sessions-search",

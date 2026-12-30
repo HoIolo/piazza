@@ -1,13 +1,17 @@
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     collections::{HashMap, hash_map::DefaultHasher},
     hash::{Hash, Hasher},
+    io::Read,
     path::{Path, PathBuf},
-    sync::{Arc, LazyLock, OnceLock, mpsc},
-    time::UNIX_EPOCH,
+    sync::{Arc, LazyLock, OnceLock, Weak, mpsc},
 };
 
 use cpui::{Bitmap, CursorIcon, IconName, Ui, Waker};
+
+#[path = "markdown_image_source.rs"]
+mod image_source;
+use image_source::{ImageId, Source};
 
 use crate::{
     chat_ui::state::UiState,
@@ -20,7 +24,8 @@ const MAX_IMG_W: f32 = 460.0;
 const MAX_IMG_H: f32 = 280.0;
 const MIN_IMG_SIDE: f32 = 48.0;
 const IMG_RADIUS: f32 = 10.0;
-const CACHE_CAP: usize = 64;
+const CACHE_CAP: usize = 128;
+const CACHE_EVICT: usize = 32;
 const MAX_IMAGE_BYTES: u64 = 32 * 1024 * 1024;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -30,11 +35,9 @@ pub struct ResolvedLocal {
     pub line: Option<usize>,
 }
 
-#[derive(Clone, Hash, PartialEq, Eq)]
+#[derive(Hash, PartialEq, Eq)]
 struct CacheKey {
-    path: String,
-    len: u64,
-    mtime_nanos: u128,
+    image: ImageId,
     max_w_px: u32,
 }
 
@@ -45,10 +48,19 @@ struct DecodedCard {
 }
 
 type Slot = Arc<OnceLock<Option<DecodedCard>>>;
-type Job = (PathBuf, f32, f32, Slot, Waker);
+type Job = (Source, f32, f32, Slot, Waker);
+
+struct CacheEntry {
+    slot: Slot,
+    weak: Weak<String>,
+    used: u64,
+    placeholder: (f32, f32),
+}
 
 thread_local! {
-    static IMAGE_CACHE: RefCell<HashMap<CacheKey, Slot>> = RefCell::new(HashMap::new());
+    // Keep the allocation identity unique without retaining the original image bytes.
+    static IMAGE_CACHE: RefCell<HashMap<CacheKey, CacheEntry>> = RefCell::new(HashMap::new());
+    static CACHE_CLOCK: Cell<u64> = const { Cell::new(0) };
 }
 
 pub fn trim_cache() {
@@ -64,8 +76,8 @@ static IMAGE_JOBS: LazyLock<mpsc::Sender<Job>> = LazyLock::new(|| {
     std::thread::Builder::new()
         .name("md-images".into())
         .spawn(move || {
-            for (path, max_w, max_h, slot, wake) in rx {
-                let decoded = decode_file_card(&path, max_w, max_h);
+            for (source, max_w, max_h, slot, wake) in rx {
+                let decoded = decode_card(&source, max_w, max_h);
                 let _ = slot.set(decoded);
                 wake.wake();
             }
@@ -188,43 +200,26 @@ pub fn render_image(
     src: &str,
     max_w: f32,
     fade: Option<FadeWindow>,
+    reads: &[&crate::chat_ui::types::ToolExec],
 ) {
     let dark = ui.theme().is_dark();
     let colors = skin::palette(dark);
     let alpha = fade.map_or(1.0, |f| f.element_opacity(0.0));
     let cwd = chat_ui.as_deref().map_or("", |s| s.cwd.as_str());
-    let resolved = resolve_local_path(src, cwd);
-
-    let Some(path) = resolved.as_ref().map(|r| &r.abs).filter(|p| p.is_file()) else {
+    let Some((image, source)) = image_source::resolve(src, cwd, reads) else {
         render_fallback_chip(ui, alt, src, alpha);
         return;
     };
-    let Ok(meta) = std::fs::metadata(path) else {
-        render_fallback_chip(ui, alt, src, alpha);
-        return;
-    };
-    if meta.len() == 0 || meta.len() > MAX_IMAGE_BYTES {
-        render_fallback_chip(ui, alt, src, alpha);
-        return;
-    }
-    let mtime_nanos = meta
-        .modified()
-        .ok()
-        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-        .map_or(0, |d| d.as_nanos());
     let limit_w = max_w.min(MAX_IMG_W).max(120.0);
     let key = CacheKey {
-        path: path.to_string_lossy().into_owned(),
-        len: meta.len(),
-        mtime_nanos,
+        image,
         max_w_px: limit_w.round() as u32,
     };
-    let slot = load_or_queue(ui, key.clone(), path, limit_w, MAX_IMG_H);
-    let ready = slot.get();
-
     let mut hasher = DefaultHasher::new();
     key.hash(&mut hasher);
     let anim_key = hasher.finish();
+    let (slot, placeholder) = load_or_queue(ui, key, &source, limit_w, MAX_IMG_H);
+    let ready = slot.get();
     let reveal = ui.animate(("md-img", anim_key), f32::from(ready.is_some()));
 
     let caption = caption_of(alt, src);
@@ -263,12 +258,15 @@ pub fn render_image(
                     if resp.hovered() {
                         ui.set_cursor(CursorIcon::Pointer);
                     }
-                    let _ = crate::markdown_link_menu::path_context_menu(
-                        ui,
-                        &resp,
-                        path,
-                        resolved.as_ref().and_then(|r| r.rel_in_cwd.as_deref()),
-                    );
+                    if let Source::File(path) = &source {
+                        let rel = relative_inside_cwd(path, cwd);
+                        let _ = crate::markdown_link_menu::path_context_menu(
+                            ui,
+                            &resp,
+                            path,
+                            rel.as_deref(),
+                        );
+                    }
                     clicked = resp.clicked();
                 }
                 Some(None) => {
@@ -276,7 +274,7 @@ pub fn render_image(
                 }
                 None => {
                     ui.row()
-                        .size(limit_w.min(220.0), 132.0)
+                        .size(placeholder.0 + 2.0, placeholder.1 + 2.0)
                         .center()
                         .rounded(IMG_RADIUS)
                         .bg(colors.surface)
@@ -289,7 +287,7 @@ pub fn render_image(
                         });
                 }
             }
-            if !caption.is_empty() && matches!(ready, Some(Some(_))) {
+            if !caption.is_empty() && !matches!(ready, Some(None)) {
                 ui.row().max_w(limit_w).children(|ui| {
                     ui.text(caption)
                         .text_size(12.0)
@@ -299,7 +297,7 @@ pub fn render_image(
             }
         });
     if clicked {
-        let _ = open_image_in_lightbox(path);
+        source.open(src);
     }
 }
 
@@ -342,37 +340,154 @@ fn render_fallback_chip(ui: &mut Ui<'_>, alt: &str, src: &str, alpha: f32) {
     }
 }
 
-fn load_or_queue(ui: &Ui<'_>, key: CacheKey, path: &Path, max_w: f32, max_h: f32) -> Slot {
+fn next_cache_tick() -> u64 {
+    CACHE_CLOCK.with(|c| {
+        let next = c.get().wrapping_add(1);
+        c.set(next);
+        next
+    })
+}
+
+fn fit_card_size(sw: u32, sh: u32, max_w: f32, max_h: f32) -> (f32, f32) {
+    let scale = (max_w / sw as f32).min(max_h / sh as f32).min(1.0);
+    let disp_w = (sw as f32 * scale).round().clamp(MIN_IMG_SIDE, max_w);
+    let disp_h = (sh as f32 * scale).round().clamp(MIN_IMG_SIDE, max_h);
+    (disp_w, disp_h)
+}
+
+pub(crate) fn peek_image_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
+    // PNG IHDR: 8-byte signature + 4-byte length + "IHDR" + 4-byte width + 4-byte height.
+    if bytes.len() >= 24 && bytes.starts_with(b"\x89PNG\r\n\x1a\n") && &bytes[12..16] == b"IHDR" {
+        let w = u32::from_be_bytes([bytes[16], bytes[17], bytes[18], bytes[19]]);
+        let h = u32::from_be_bytes([bytes[20], bytes[21], bytes[22], bytes[23]]);
+        return (w > 0 && h > 0).then_some((w, h));
+    }
+    // JPEG SOF0/SOF2 markers carry big-endian height then width at offset +5..+9.
+    if bytes.len() >= 4 && bytes[0] == 0xff && bytes[1] == 0xd8 {
+        let mut i = 2usize;
+        while i + 9 < bytes.len() {
+            if bytes[i] != 0xff {
+                i += 1;
+                continue;
+            }
+            while i < bytes.len() && bytes[i] == 0xff {
+                i += 1;
+            }
+            if i >= bytes.len() {
+                break;
+            }
+            let marker = bytes[i];
+            i += 1;
+            if matches!(marker, 0xd8 | 0xd9 | 0x01 | 0xd0..=0xd7) {
+                continue;
+            }
+            if i + 2 > bytes.len() {
+                break;
+            }
+            let seg_len = u16::from_be_bytes([bytes[i], bytes[i + 1]]) as usize;
+            if seg_len < 2 || i + seg_len > bytes.len() {
+                break;
+            }
+            if matches!(marker, 0xc0..=0xc3 | 0xc5..=0xc7 | 0xc9..=0xcb | 0xcd..=0xcf)
+                && seg_len >= 7
+            {
+                let h = u16::from_be_bytes([bytes[i + 3], bytes[i + 4]]) as u32;
+                let w = u16::from_be_bytes([bytes[i + 5], bytes[i + 6]]) as u32;
+                return (w > 0 && h > 0).then_some((w, h));
+            }
+            i += seg_len;
+        }
+    }
+    None
+}
+
+fn preview_placeholder(source: &Source, max_w: f32, max_h: f32) -> (f32, f32) {
+    let fallback = (max_w.min(220.0), 132.0);
+    let dims = match source {
+        Source::File(path) => {
+            let Ok(mut file) = std::fs::File::open(path) else {
+                return fallback;
+            };
+            let mut head = [0u8; 4096];
+            let Ok(n) = file.read(&mut head) else {
+                return fallback;
+            };
+            peek_image_dimensions(&head[..n])
+        }
+        Source::Read(data) => {
+            use base64::Engine;
+            let prefix_len = data.len().min(64) / 4 * 4;
+            let Ok(head) = base64::engine::general_purpose::STANDARD.decode(&data[..prefix_len])
+            else {
+                return fallback;
+            };
+            peek_image_dimensions(&head)
+        }
+    };
+    dims.map_or(fallback, |(w, h)| fit_card_size(w, h, max_w, max_h))
+}
+
+fn load_or_queue(
+    ui: &Ui<'_>,
+    key: CacheKey,
+    source: &Source,
+    max_w: f32,
+    max_h: f32,
+) -> (Slot, (f32, f32)) {
+    let tick = next_cache_tick();
     IMAGE_CACHE.with(|cell| {
         let mut cache = cell.borrow_mut();
-        if let Some(hit) = cache.get(&key) {
-            return hit.clone();
+        if let Some(hit) = cache.get_mut(&key) {
+            hit.used = tick;
+            return (hit.slot.clone(), hit.placeholder);
         }
         if cache.len() >= CACHE_CAP {
-            cache.clear();
+            cache.retain(|k, entry| match k.image {
+                ImageId::Read(_) => entry.weak.strong_count() > 0,
+                ImageId::File(..) => true,
+            });
+            if cache.len() >= CACHE_CAP {
+                let mut ages: Vec<u64> = cache.values().map(|e| e.used).collect();
+                ages.sort_unstable();
+                let cutoff = ages.get(CACHE_EVICT.min(ages.len().saturating_sub(1))).copied().unwrap_or(0);
+                cache.retain(|_, entry| entry.used > cutoff);
+            }
         }
+        let placeholder = preview_placeholder(source, max_w, max_h);
         let slot = Slot::default();
         if IMAGE_JOBS
-            .send((path.to_path_buf(), max_w, max_h, slot.clone(), ui.waker()))
+            .send((source.clone(), max_w, max_h, slot.clone(), ui.waker()))
             .is_err()
         {
             let _ = slot.set(None);
         }
-        cache.insert(key, slot.clone());
-        slot
+        let weak = match source {
+            Source::File(_) => Weak::new(),
+            Source::Read(data) => Arc::downgrade(data),
+        };
+        cache.insert(
+            key,
+            CacheEntry {
+                slot: slot.clone(),
+                weak,
+                used: tick,
+                placeholder,
+            },
+        );
+        (slot, placeholder)
     })
 }
 
-fn decode_file_card(path: &Path, max_w: f32, max_h: f32) -> Option<DecodedCard> {
-    let raw = std::fs::read(path).ok()?;
-    let full = decode_bitmap(&raw)?;
+fn decode_card(source: &Source, max_w: f32, max_h: f32) -> Option<DecodedCard> {
+    let full = match source {
+        Source::File(path) => decode_bitmap(&std::fs::read(path).ok()?)?,
+        Source::Read(data) => image_lightbox::decode(data)?.1,
+    };
     let (sw, sh) = full.size();
     if sw == 0 || sh == 0 {
         return None;
     }
-    let scale = (max_w / sw as f32).min(max_h / sh as f32).min(1.0);
-    let disp_w = (sw as f32 * scale).round().clamp(MIN_IMG_SIDE, max_w);
-    let disp_h = (sh as f32 * scale).round().clamp(MIN_IMG_SIDE, max_h);
+    let (disp_w, disp_h) = fit_card_size(sw, sh, max_w, max_h);
     let pw = (disp_w * 2.0).round().max(1.0) as u32;
     let ph = (disp_h * 2.0).round().max(1.0) as u32;
     let bitmap =
@@ -506,26 +621,7 @@ fn relative_inside_cwd(abs: &Path, cwd: &str) -> Option<String> {
     }
     let norm_abs = abs.to_string_lossy().replace('\\', "/");
     let norm_abs = norm_abs.strip_prefix("//?/").unwrap_or(&norm_abs);
-    let norm_cwd = cwd.replace('\\', "/");
-    let norm_cwd = norm_cwd.strip_prefix("//?/").unwrap_or(&norm_cwd);
-    let trimmed_cwd = norm_cwd.trim_end_matches('/');
-    if trimmed_cwd.is_empty() {
-        return None;
-    }
-    #[cfg(windows)]
-    let matched = norm_abs
-        .len()
-        > trimmed_cwd.len()
-        && norm_abs[..trimmed_cwd.len()].eq_ignore_ascii_case(trimmed_cwd)
-        && norm_abs.as_bytes().get(trimmed_cwd.len()) == Some(&b'/');
-    #[cfg(not(windows))]
-    let matched = norm_abs
-        .strip_prefix(trimmed_cwd)
-        .is_some_and(|rest| rest.starts_with('/'));
-    if !matched {
-        return None;
-    }
-    let rel = norm_abs[trimmed_cwd.len() + 1..].trim_start_matches('/');
+    let rel = crate::files::strip_workspace_prefix(norm_abs, cwd)?;
     (!rel.is_empty() && !rel.split('/').any(|seg| seg == "..")).then(|| rel.to_owned())
 }
 

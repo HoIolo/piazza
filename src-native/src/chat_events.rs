@@ -159,8 +159,12 @@ impl Chat {
                     && let Some(idx) = self.ui.pending_steers.iter().position(|p| p.id == req_id)
                 {
                     let failed = self.ui.pending_steers.remove(idx);
-                    if self.draft.is_empty() {
-                        self.draft = failed.message.text;
+                    if self.draft.is_empty() && self.session_refs.is_empty() {
+                        crate::composer_session_refs::restore_into(
+                            &mut self.draft,
+                            &mut self.session_refs,
+                            &failed.message.text,
+                        );
                     }
                 }
             }
@@ -173,8 +177,12 @@ impl Chat {
                         .position(|(k, _)| k == req_id)
                 {
                     let (_, text) = self.ui.pending_follow_ups.remove(idx);
-                    if self.draft.is_empty() {
-                        self.draft = text;
+                    if self.draft.is_empty() && self.session_refs.is_empty() {
+                        crate::composer_session_refs::restore_into(
+                            &mut self.draft,
+                            &mut self.session_refs,
+                            &text,
+                        );
                     }
                 }
             }

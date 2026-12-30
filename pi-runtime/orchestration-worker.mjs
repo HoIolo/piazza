@@ -7,6 +7,7 @@ import { receiveTaskRequest } from './orchestration-inbox.mjs'
 import { collectPatch, openTaskWorkspace } from './orchestration-workspace.mjs'
 import { checkChanges } from './orchestration-verify.mjs'
 import { runLocalTest } from './orchestration-local-test.mjs'
+import { installSessionHeaders } from './session-headers.mjs'
 import { configurePiHttp } from './system-proxy.mjs'
 
 const writeReport = process.stdout.write.bind(process.stdout)
@@ -145,6 +146,7 @@ async function execute(request, inbox) {
         : [],
     },
   })
+  installSessionHeaders(services.modelRuntime)
   const model = services.modelRuntime.getModel(request.model.provider, request.model.id)
     ?? (request.fallbackModel
       ? services.modelRuntime.getModel(request.fallbackModel.provider, request.fallbackModel.id)

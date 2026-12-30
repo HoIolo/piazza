@@ -18,12 +18,15 @@ impl Chat {
             || self.model.is_none()
             || self.busy()
             || self.images.loading()
-            || (self.draft.trim().is_empty() && !self.images.has_images())
+            || (self.draft.trim().is_empty()
+                && !self.images.has_images()
+                && self.session_refs.is_empty())
         {
             self.ui.send_flight.disarm();
             return;
         }
         if !self.images.has_images()
+            && self.session_refs.is_empty()
             && let Some((to, text)) = self.swarm.parse_direct_mention_prefix(&self.draft)
             && !text.is_empty()
         {
@@ -32,7 +35,9 @@ impl Chat {
             self.apply_swarm_action(crate::swarm::SwarmUiAction::DirectMessage { to, text });
             return;
         }
-        let prompt = std::mem::take(&mut self.draft);
+        let raw_draft = std::mem::take(&mut self.draft);
+        let refs = std::mem::take(&mut self.session_refs);
+        let prompt = crate::composer_session_refs::compose_prompt(&raw_draft, &refs);
         let sent_images = self.images.message_images();
         let req = json!({ "type": "prompt", "id": "prompt", "message": prompt, "images": self.images.content() });
         if self.send(req) {
@@ -58,7 +63,8 @@ impl Chat {
             );
         } else {
             self.ui.send_flight.disarm();
-            self.draft = prompt;
+            self.draft = raw_draft;
+            self.session_refs = refs;
         }
     }
 
@@ -73,8 +79,12 @@ impl Chat {
             self.turn_diff.clear();
             self.ui.finish_turn(false);
             self.ui.send_flight.clear();
-            if self.draft.is_empty() {
-                self.draft = queued.message;
+            if self.draft.is_empty() && self.session_refs.is_empty() {
+                crate::composer_session_refs::restore_into(
+                    &mut self.draft,
+                    &mut self.session_refs,
+                    &queued.message,
+                );
             }
             return;
         }
@@ -85,12 +95,15 @@ impl Chat {
         if !self.connected
             || !self.busy()
             || self.images.loading()
-            || (self.draft.trim().is_empty() && !self.images.has_images())
+            || (self.draft.trim().is_empty()
+                && !self.images.has_images()
+                && self.session_refs.is_empty())
         {
             self.ui.send_flight.disarm();
             return;
         }
         if !self.images.has_images()
+            && self.session_refs.is_empty()
             && let Some((to, text)) = self.swarm.parse_direct_mention_prefix(&self.draft)
             && !text.is_empty()
         {
@@ -104,7 +117,9 @@ impl Chat {
         } else {
             mode
         };
-        let message = std::mem::take(&mut self.draft);
+        let raw_draft = std::mem::take(&mut self.draft);
+        let refs = std::mem::take(&mut self.session_refs);
+        let message = crate::composer_session_refs::compose_prompt(&raw_draft, &refs);
         let sent_images = self.images.message_images();
         let req_id = format!("{rpc_mode}:{}", self.ui.next_steer_seq());
         let req = json!({
@@ -144,7 +159,8 @@ impl Chat {
             }
         } else {
             self.ui.send_flight.disarm();
-            self.draft = message;
+            self.draft = raw_draft;
+            self.session_refs = refs;
         }
     }
 
@@ -253,7 +269,11 @@ impl Chat {
     pub(super) fn restore_prompt(&mut self) {
         self.ui.send_flight.clear();
         if let Some(prompt) = self.prompt.take() {
-            self.draft = prompt;
+            crate::composer_session_refs::restore_into(
+                &mut self.draft,
+                &mut self.session_refs,
+                &prompt,
+            );
         }
     }
 

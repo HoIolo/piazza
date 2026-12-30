@@ -117,6 +117,7 @@ pub fn apply_tree_action(app: &mut Piazza, ui: &mut Ui<'_>, action: TreeAction) 
         }
         TreeAction::DeleteSession(path) => {
             app.bg_chats.stop_matching(&path);
+            app.panel.forget_session(&path);
             let is_current = app
                 .chat
                 .session_file

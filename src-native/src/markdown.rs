@@ -2,7 +2,7 @@ use cpui::Ui;
 use std::rc::Rc;
 
 use crate::{
-    chat_ui::state::UiState,
+    chat_ui::{state::UiState, types::ToolExec},
     markdown_blocks::{MdBlock, block_gap, render_block},
     markdown_code::FadeWindow,
 };
@@ -17,10 +17,33 @@ pub fn ui(ui: &mut Ui<'_>, source: &str) {
 
 pub fn ui_streaming(
     ui: &mut Ui<'_>,
+    chat_ui: Option<&mut UiState>,
+    stream_key: Option<&str>,
+    source: &str,
+    streaming: bool,
+) {
+    ui_with_images(ui, chat_ui, stream_key, source, streaming, &[]);
+}
+
+pub fn ui_with_images(
+    ui: &mut Ui<'_>,
+    chat_ui: Option<&mut UiState>,
+    stream_key: Option<&str>,
+    source: &str,
+    streaming: bool,
+    reads: &[&ToolExec],
+) {
+    ui_with_images_in_width(ui, chat_ui, stream_key, source, streaming, reads, None);
+}
+
+pub fn ui_with_images_in_width(
+    ui: &mut Ui<'_>,
     mut chat_ui: Option<&mut UiState>,
     stream_key: Option<&str>,
     source: &str,
     streaming: bool,
+    reads: &[&ToolExec],
+    width_hint: Option<f32>,
 ) {
     let (visible, mist_chars, tail_over) = match (chat_ui.as_deref_mut(), stream_key) {
         (Some(state), Some(key)) => {
@@ -57,7 +80,10 @@ pub fn ui_streaming(
         }
     });
     ui.column().w_fill().min_w(0.0).gap(0.0).children(|ui| {
-        let max_w = ui.available_width().max(120.0);
+        let max_w = width_hint
+            .filter(|&w| w > 1.0)
+            .unwrap_or_else(|| ui.available_width())
+            .max(120.0);
         let mut cursor = 0usize;
         for (idx, block) in blocks.iter().enumerate() {
             let len = block.char_len();
@@ -69,10 +95,10 @@ pub fn ui_streaming(
             let mt = block_gap(idx.checked_sub(1).and_then(|p| blocks.get(p)), block);
             if mt > 0.0 {
                 ui.column().w_fill().min_w(0.0).pt(mt).children(|ui| {
-                    render_block(ui, chat_ui.as_deref_mut(), block, max_w, block_fade)
+                    render_block(ui, chat_ui.as_deref_mut(), block, max_w, block_fade, reads)
                 });
             } else {
-                render_block(ui, chat_ui.as_deref_mut(), block, max_w, block_fade);
+                render_block(ui, chat_ui.as_deref_mut(), block, max_w, block_fade, reads);
             }
             cursor += len;
         }

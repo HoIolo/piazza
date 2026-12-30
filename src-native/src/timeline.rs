@@ -88,7 +88,8 @@ pub fn ui_in_stage(
                                 );
                                 let keep = is_last
                                     || chat.ui.editing_user == Some(idx)
-                                    || owns_swarm;
+                                    || owns_swarm
+                                    || chat.ui.history.is_anchored(idx);
                                 // A turn keeps its entrance animation when the complete
                                 // history replaces the tail and its ordinal changes.
                                 let stamp = ex.user.as_ref().and_then(|m| m.timestamp);

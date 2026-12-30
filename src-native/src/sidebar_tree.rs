@@ -85,7 +85,9 @@ fn project(app: &mut Piazza, ui: &mut Ui<'_>, idx: usize) -> Option<TreeAction> 
         let group = &app.projects.groups[idx];
         let cwd = &group.cwd;
         let collapsed = app.sidebar.collapsed.contains(cwd);
-        let running = collapsed && app.bg_chats.project_running(&app.chat, cwd);
+        let running = collapsed
+            && (app.bg_chats.project_running(&app.chat, cwd)
+                || app.panel.project_running(&app.cwd, cwd));
         action = sidebar_rows::project_row(
             &mut app.sidebar,
             ui,
@@ -128,6 +130,11 @@ fn sessions(app: &mut Piazza, ui: &mut Ui<'_>, idx: usize) -> Option<TreeAction>
             let current = app.chat.matches(cwd, Some(&session.path));
             let pinned = app.sidebar.order.pinned_sessions.contains(&session.path);
             let bg = app.bg_chats.status_for(cwd, &session.path);
+            let side = if current {
+                app.panel.active_status()
+            } else {
+                app.panel.parked_status_for(cwd, &session.path)
+            };
             if let Some(next) = sidebar_rows::session_row(
                 &mut app.sidebar,
                 ui,
@@ -136,8 +143,12 @@ fn sessions(app: &mut Piazza, ui: &mut Ui<'_>, idx: usize) -> Option<TreeAction>
                 &session.title,
                 current && !app.workbench.open,
                 pinned,
-                (current && (app.chat.busy() || app.chat.ui.compacting)) || bg.running,
-                (current && !app.chat.requests.is_empty()) || bg.waiting_input,
+                (current && (app.chat.busy() || app.chat.ui.compacting))
+                    || bg.running
+                    || side.running,
+                (current && !app.chat.requests.is_empty())
+                    || bg.waiting_input
+                    || side.waiting_input,
             ) {
                 action = Some(next);
             }

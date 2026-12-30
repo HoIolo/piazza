@@ -4,14 +4,10 @@ use std::{
     sync::{Arc, LazyLock, OnceLock, Weak, mpsc},
 };
 
-use base64::Engine;
 use cpui::{Bitmap, CursorIcon, IconName, Ui, Waker};
 
 use super::types::MessageImage;
-use crate::{
-    image_lightbox::{self, LightboxImage},
-    skin,
-};
+use crate::{image_lightbox, skin};
 
 const WIDTH: f32 = 108.0;
 const HEIGHT: f32 = 82.0;
@@ -42,7 +38,7 @@ static JOBS: LazyLock<mpsc::Sender<Job>> = LazyLock::new(|| {
                 let Some(encoded) = data.upgrade() else {
                     continue;
                 };
-                let thumb = decode(&encoded).map(|(_, bitmap)| {
+                let thumb = image_lightbox::decode(&encoded).map(|(_, bitmap)| {
                     image_lightbox::thumb::rounded_cover(
                         &bitmap,
                         2 * (WIDTH as u32 - 2),
@@ -57,19 +53,6 @@ static JOBS: LazyLock<mpsc::Sender<Job>> = LazyLock::new(|| {
         .expect("thumbnail worker");
     send
 });
-
-fn decode(data: &str) -> Option<(Vec<u8>, Bitmap)> {
-    let raw = base64::engine::general_purpose::STANDARD
-        .decode(data)
-        .ok()?;
-    let bitmap = if raw.starts_with(&[0xff, 0xd8]) {
-        Bitmap::from_jpeg(&raw)
-    } else {
-        Bitmap::from_png(&raw)
-    }
-    .ok()?;
-    Some((raw, bitmap))
-}
 
 fn thumbnail(ui: &Ui<'_>, data: &Arc<String>) -> Thumb {
     PREVIEWS.with(|cache| {
@@ -91,7 +74,7 @@ fn thumbnail(ui: &Ui<'_>, data: &Arc<String>) -> Thumb {
     })
 }
 
-pub(super) fn render(ui: &mut Ui<'_>, image: &MessageImage, index: usize) {
+pub(super) fn render(ui: &mut Ui<'_>, image: &MessageImage, index: usize) -> bool {
     let colors = skin::palette(ui.theme().is_dark());
     let data = crate::history_images::resolve(image);
     let slot = if data.is_empty() {
@@ -126,22 +109,24 @@ pub(super) fn render(ui: &mut Ui<'_>, image: &MessageImage, index: usize) {
     if card.hovered() {
         ui.set_cursor(CursorIcon::Pointer);
     }
-    if card.clicked()
-        && let Some((raw_bytes, bitmap)) = decode(&data)
-    {
-        let ext = if raw_bytes.starts_with(&[0xff, 0xd8]) {
-            "jpg"
-        } else {
-            "png"
-        };
-        let name = format!("image-{}.{ext}", index + 1);
-        image_lightbox::open(
-            vec![LightboxImage {
-                name,
-                bitmap,
-                raw_bytes,
-            }],
-            0,
-        );
-    }
+    card.clicked()
+}
+
+pub(super) fn open_gallery<'a>(
+    ui: &Ui<'_>,
+    images: impl Iterator<Item = &'a MessageImage>,
+    clicked: usize,
+) {
+    // Resolve history references while this timeline's cache is still bound.
+    let sources = images
+        .enumerate()
+        .filter_map(|(i, image)| {
+            let data = crate::history_images::resolve(image);
+            if data.is_empty() || matches!(thumbnail(ui, &data).get(), Some(None)) {
+                return None;
+            }
+            Some((i, data))
+        })
+        .collect();
+    image_lightbox::open_encoded(sources, clicked);
 }

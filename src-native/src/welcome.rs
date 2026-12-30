@@ -1,4 +1,4 @@
-mod mascot;
+pub(crate) mod mascot;
 pub(crate) mod pet;
 pub(crate) mod sprites;
 #[cfg(test)]

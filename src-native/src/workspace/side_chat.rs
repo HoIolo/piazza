@@ -24,10 +24,34 @@ impl SideChat {
         !self.chat.messages.is_empty() || !self.chat.draft.is_empty() || self.chat.busy()
     }
 
+    pub fn is_busy(&self) -> bool {
+        self.chat.busy() || self.chat.ui.compacting
+    }
+
+    pub fn is_waiting_input(&self) -> bool {
+        !self.chat.requests.is_empty()
+    }
+
+    pub fn has_pending_work(&self) -> bool {
+        self.chat.has_pending_work()
+    }
+
+    pub fn cancel(&mut self) {
+        if self.chat.busy() {
+            self.chat.cancel();
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn set_busy_for_test(&mut self, busy: bool) {
+        self.chat.generating = busy;
+    }
+
     pub fn poll(&mut self) {
         self.chat.poll();
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn ui(
         &mut self,
         ui: &mut Ui<'_>,
@@ -35,6 +59,7 @@ impl SideChat {
         session: Option<&str>,
         surface_w: f32,
         trust: &str,
+        projects: &[crate::sessions::ProjectGroup],
         slot: u64,
     ) {
         let colors = skin::palette(ui.theme().is_dark());
@@ -46,7 +71,7 @@ impl SideChat {
             });
             return;
         }
-        if self.cwd != cwd {
+        if !crate::chat::same_path(&self.cwd, cwd) {
             *self = Self::default();
             self.cwd = cwd.into();
             self.chat.connect(self.cwd.clone(), None, ui.waker());
@@ -102,7 +127,7 @@ impl SideChat {
                         }
                     }
                     dialog_card::render_inline(&mut self.chat, ui, cw);
-                    let _ = composer::ui(&mut self.chat, ui, cw, trust, &[], slot, false);
+                    let _ = composer::ui(&mut self.chat, ui, cw, trust, projects, slot, false);
                 });
         });
     }

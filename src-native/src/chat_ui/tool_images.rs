@@ -160,8 +160,11 @@ fn render_list(ui: &mut Ui<'_>, run: &[&ToolExec], fade: f32) {
                 .pb(layout.tiny)
                 .gap(layout.small)
                 .children(|ui| {
-                    for (i, image) in run.iter().flat_map(|t| &t.images).enumerate() {
-                        ui.key(i, |ui| tool_thumbnail::render(ui, image, i));
+                    let images = run.iter().flat_map(|t| &t.images);
+                    for (i, image) in images.clone().enumerate() {
+                        if ui.key(i, |ui| tool_thumbnail::render(ui, image, i)) {
+                            tool_thumbnail::open_gallery(ui, images.clone(), i);
+                        }
                     }
                 });
         });

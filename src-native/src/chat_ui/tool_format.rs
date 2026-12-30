@@ -70,6 +70,7 @@ pub fn tool_verb(name: &str, running: bool) -> String {
         "memory_search" => Some(("正在检索记忆", "已检索记忆")),
         "memory_delete" => Some(("正在遗忘", "已删除记忆")),
         "session_search" => Some(("正在检索历史会话", "已检索历史会话")),
+        "session_read" => Some(("正在读取引用会话", "已读取引用会话")),
         "spawn_subagent" | "subagent" => Some(("正在运行子代理", "子代理已完成")),
         "swarm_spawn" => Some(("正在派出工蜂", "已派出工蜂")),
         "swarm_tasks" => Some(("正在更新蜂巢任务", "已更新蜂巢任务")),
@@ -108,6 +109,7 @@ pub fn tool_title(name: &str) -> &str {
         "memory_search" => "检索记忆",
         "memory_delete" => "删除记忆",
         "session_search" => "检索历史会话",
+        "session_read" => "读取引用会话",
         "spawn_subagent" | "subagent" => "子代理",
         "swarm_spawn" => "派出工蜂",
         "swarm_tasks" => "蜂巢任务",
@@ -123,7 +125,7 @@ pub fn tool_title(name: &str) -> &str {
 pub fn tool_kind(name: &str) -> ToolKind {
     match name {
         "bash" | "powershell" => ToolKind::Command,
-        "read" | "memory_read" => ToolKind::Read,
+        "read" | "memory_read" | "session_read" => ToolKind::Read,
         "grep" | "glob" | "find" | "memory_search" | "session_search" => ToolKind::Search,
         "list" | "ls" => ToolKind::List,
         "edit" | "write" | "multi_edit" | "apply_patch" | "memory_write" | "memory_delete" => {

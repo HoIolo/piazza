@@ -53,6 +53,12 @@ pub fn hide_all(tabs: &mut [Tab]) {
     }
 }
 
+pub fn stop_all_media(tabs: &mut [Tab]) {
+    for tab in tabs {
+        tab.stop_media();
+    }
+}
+
 pub struct Tab {
     pub id: u64,
     pub index: usize,
@@ -84,6 +90,31 @@ impl Tab {
     pub fn poll(&mut self) {
         if let Content::Side(chat) = &mut self.content {
             chat.poll();
+        }
+    }
+
+    pub fn is_busy(&self) -> bool {
+        matches!(&self.content, Content::Side(chat) if chat.is_busy())
+    }
+
+    pub fn is_waiting_input(&self) -> bool {
+        matches!(&self.content, Content::Side(chat) if chat.is_waiting_input())
+    }
+
+    pub fn has_pending_work(&self) -> bool {
+        matches!(&self.content, Content::Side(chat) if chat.has_pending_work())
+    }
+
+    pub fn cancel_busy(&mut self) {
+        if let Content::Side(chat) = &mut self.content {
+            chat.cancel();
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn set_busy_for_test(&mut self, busy: bool) {
+        if let Content::Side(chat) = &mut self.content {
+            chat.set_busy_for_test(busy);
         }
     }
 
@@ -144,6 +175,7 @@ impl Tab {
         cwd: &str,
         session: Option<&str>,
         trust: &str,
+        projects: &[crate::sessions::ProjectGroup],
         width: f32,
         covered: bool,
         swarm: &mut crate::swarm::SwarmState,
@@ -151,7 +183,7 @@ impl Tab {
         match &mut self.content {
             Content::Files(files) => return (files.view(ui, cwd, covered), None),
             Content::Review(review) => review.view(ui, cwd),
-            Content::Side(chat) => chat.ui(ui, cwd, session, width, trust, self.id),
+            Content::Side(chat) => chat.ui(ui, cwd, session, width, trust, projects, self.id),
             #[cfg(any(windows, target_os = "macos"))]
             Content::Browser(browser) => return (browser.view(ui, cwd, covered), None),
             #[cfg(not(any(windows, target_os = "macos")))]

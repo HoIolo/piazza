@@ -12,6 +12,7 @@ pub(crate) struct PendingSend {
     model: (String, String),
     text: String,
     images: Vec<MessageImage>,
+    session_refs: Vec<crate::composer_session_refs::SessionRef>,
 }
 
 impl PendingSend {
@@ -34,6 +35,7 @@ impl PendingSend {
             && !chat.images.loading()
             && self.text == chat.draft
             && self.images == chat.images.message_images()
+            && self.session_refs == chat.session_refs
             && !chat.has_pending_work()
     }
 }
@@ -76,6 +78,7 @@ impl Chat {
             model: (model.provider.clone(), model.id.clone()),
             text: self.draft.clone(),
             images: self.images.message_images(),
+            session_refs: self.session_refs.clone(),
         });
     }
 

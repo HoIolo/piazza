@@ -139,7 +139,13 @@ impl Settings {
         ui.animate_curve("settings-layer", f32::from(self.open), 1.0, ease_out)
     }
 
-    pub fn layer(&mut self, ui: &mut Ui<'_>, cwd: &str, progress: f32) {
+    pub fn layer(
+        &mut self,
+        ui: &mut Ui<'_>,
+        cwd: &str,
+        progress: f32,
+        updater: &mut crate::updater::Updater,
+    ) {
         if progress <= 0.0 {
             if std::mem::take(&mut self.closing) {
                 self.panes = Panes::default();
@@ -152,10 +158,10 @@ impl Settings {
             .opacity(progress)
             .offset(0.0, px("sp-3") * (1.0 - progress))
             .disabled(!self.open)
-            .children(|ui| self.ui(ui, cwd));
+            .children(|ui| self.ui(ui, cwd, updater));
     }
 
-    fn ui(&mut self, ui: &mut Ui<'_>, cwd: &str) {
+    fn ui(&mut self, ui: &mut Ui<'_>, cwd: &str, updater: &mut crate::updater::Updater) {
         if self.open && !crate::dialogs::covered(ui) && ui.take_key(Key::Escape) {
             self.close();
         }
@@ -177,7 +183,7 @@ impl Settings {
                 ui.column()
                     .fill()
                     .bg(colors.stage_bg)
-                    .children(|ui| self.scroll_pane(ui));
+                    .children(|ui| self.scroll_pane(ui, updater));
             });
         match action {
             Some(NavAction::Back) => self.close(),

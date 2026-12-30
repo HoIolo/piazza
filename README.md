@@ -96,6 +96,14 @@ macOS 用 `⌘`，Windows 用 `Ctrl`。
   （`PI_CODING_AGENT_DIR=~/.piazza/agent pi`）。
 - 与 `~/.pi/agent` 完全隔离。
 
+### 自定义服务商的请求头
+
+在 **设置 → 模型与账号** 中添加或编辑服务商，展开 **请求头与会话**。
+
+- 使用 [CommandCode](https://commandcode.ai/docs/provider#session-id) 的 OpenAI Completions 或 Anthropic Messages 时，把 **Pi 会话请求头** 设为 **开启** 即可。对应的配置是 `compat.sendSessionAffinityHeaders`。
+- 需要指定头名称时，点 **添加会话 ID**，再按服务商要求修改名称。Piazza 在 `headers` 中保存占位符 `{{sessionId}}`，发送请求时填入当前对话的 ID。恢复对话会沿用原 ID，新建对话会生成新 ID。
+- 用 **添加请求头** 设置固定值或引用 `$环境变量`。这些头只用于模型请求，拉取模型列表时不会发送。
+
 ## 它和 pi 是什么关系
 
 Piazza 不是 pi 的 fork：agent loop、工具、扩展机制、会话格式全部来自 pi，Piazza 只负责原生桌面界面、工作区工具与编排宿主。

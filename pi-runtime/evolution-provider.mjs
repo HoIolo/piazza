@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import { installSessionHeaders } from './session-headers.mjs'
 import { recordBackgroundUsage } from './usage-log.mjs'
 import { PREFIX, SETTINGS } from './evolution-policy.mjs'
 
@@ -30,6 +31,7 @@ export async function connectModel({ cwd, agentDir, provider, modelName, allowTo
     authPath: join(agentDir, 'auth.json'), modelsPath: join(agentDir, 'models.json'),
     signal: AbortSignal.timeout(15_000),
   })
+  installSessionHeaders(runtime)
   const model = runtime.getModel(provider, modelName)
   if (!model || model.id !== modelName || model.provider !== provider) throw new Error('MODEL_NOT_FOUND')
   return async (context, maxTokens = SETTINGS.maxTokens, onPayload) => {

@@ -37,7 +37,7 @@ impl Runtime {
         crate::win_console::hide_console_tokio(&mut command);
         if matches!(
             entry,
-            "worker.mjs" | "orchestration-worker.mjs" | "proxy-check.mjs"
+            "worker.mjs" | "orchestration-worker.mjs" | "proxy-check.mjs" | "updater.mjs"
         ) {
             system_proxy::attach(&mut command);
         }

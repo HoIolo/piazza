@@ -225,6 +225,7 @@ pub fn render(
                     ui,
                     state,
                     fin,
+                    &ex.intermediate,
                     &format!("ex:{index}:f"),
                     index,
                     tools,
@@ -233,6 +234,7 @@ pub fn render(
                     active,
                     forkable && ex.user_index.is_some(),
                     turn_metrics.as_ref(),
+                    inner_width,
                 )
             }) {
                 Some(AssistantAction::Fork) => {

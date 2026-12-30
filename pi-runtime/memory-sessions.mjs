@@ -1,12 +1,24 @@
-import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import {
+  closeSync,
+  existsSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  readSync,
+  realpathSync,
+  statSync,
+} from 'node:fs'
+import { join, sep } from 'node:path'
 import { normalizeCwd, tokenizeSearchQuery } from './memory-store.mjs'
 
 const MAX_FILES_TO_CHECK = 120
 const MAX_MATCHED_SESSIONS = 40
 const MAX_FILE_BYTES = 4 * 1024 * 1024
+const MAX_READ_FILE_BYTES = 32 * 1024 * 1024
 const MAX_SNIPPET_CHARS = 300
 const MAX_OUTPUT_CHARS = 3_800
+const DEFAULT_READ_TURNS = 8
+const DEFAULT_READ_CHARS = 6_000
 
 function readFirstLine(filePath) {
   let fd
@@ -226,4 +238,236 @@ export function formatSessionSearchHits(hits, query) {
     text = `${text.slice(0, MAX_OUTPUT_CHARS)}\n…（结果已截断，可换更精准的关键词再次检索）`
   }
   return text
+}
+
+function isInsideSessionsDir(agentDir, sessionPath) {
+  const rootPath = join(agentDir, 'sessions')
+  if (!existsSync(rootPath) || !sessionPath || !existsSync(sessionPath)) return null
+  try {
+    const root = realpathSync(rootPath)
+    const target = realpathSync(sessionPath)
+    if (!target.toLowerCase().endsWith('.jsonl')) return null
+    const normRoot = process.platform === 'win32' ? root.toLowerCase() : root
+    const normTarget = process.platform === 'win32' ? target.toLowerCase() : target
+    const prefix = normRoot.endsWith(sep) ? normRoot : `${normRoot}${sep}`
+    if (!normTarget.startsWith(prefix)) return null
+    return target
+  } catch {
+    return null
+  }
+}
+
+function extractEntryLinks(trimmed) {
+  const idMatch = trimmed.match(/"id"\s*:\s*"([^"]+)"/)
+  if (!idMatch) return null
+  const parentMatch = trimmed.match(/"parentId"\s*:\s*"([^"]+)"/)
+  return { id: idMatch[1], parentId: parentMatch ? parentMatch[1] : null }
+}
+
+function parseActiveBranch(filePath) {
+  const st = statSync(filePath)
+  if (!st.isFile() || st.size <= 0 || st.size > MAX_READ_FILE_BYTES) {
+    return { error: '会话文件为空或超出读取大小限制。' }
+  }
+  const raw = readFileSync(filePath, 'utf8')
+  let header = null
+  const entries = []
+  const byId = new Map()
+
+  for (const line of raw.split('\n')) {
+    const trimmed = line.trim()
+    if (!trimmed) continue
+    // Fast-path skip JSON parsing of large toolResult lines while keeping parentId linkage intact.
+    if (trimmed.includes('"role":"toolResult"') && !trimmed.includes('"type":"session_info"')) {
+      const links = extractEntryLinks(trimmed)
+      if (links) {
+        byId.set(links.id, entries.length)
+        entries.push({ ...links, type: 'toolResult' })
+      }
+      continue
+    }
+    let entry
+    try {
+      entry = JSON.parse(trimmed)
+    } catch {
+      continue
+    }
+    if (entry?.type === 'session') {
+      if (!header) header = entry
+      continue
+    }
+    if (typeof entry?.id !== 'string' || !entry.id) continue
+    const node = {
+      id: entry.id,
+      parentId: typeof entry.parentId === 'string' ? entry.parentId : null,
+      type: entry.type,
+      name: entry.type === 'session_info' && typeof entry.name === 'string' ? entry.name.trim() : '',
+      summary:
+        entry.type === 'compaction' && typeof entry.summary === 'string' ? entry.summary.trim() : '',
+      role: entry.type === 'message' ? entry.message?.role : null,
+      text:
+        entry.type === 'message' &&
+        (entry.message?.role === 'user' || entry.message?.role === 'assistant')
+          ? extractTextOnly(entry.message.content)
+          : '',
+    }
+    byId.set(node.id, entries.length)
+    entries.push(node)
+  }
+
+  if (entries.length === 0) {
+    return { header, title: header?.id || '历史会话', turns: [] }
+  }
+
+  const branch = []
+  let cursor = entries.length - 1
+  const seen = new Set()
+  while (cursor !== undefined && !seen.has(cursor)) {
+    seen.add(cursor)
+    branch.push(entries[cursor])
+    const parentId = entries[cursor].parentId
+    cursor = parentId && byId.has(parentId) ? byId.get(parentId) : undefined
+  }
+  branch.reverse()
+
+  let title = ''
+  const turns = []
+  for (const node of branch) {
+    if (node.type === 'session_info' && node.name) {
+      title = node.name
+      continue
+    }
+    if (node.type === 'compaction' && node.summary) {
+      turns.push({ role: 'summary', text: node.summary })
+      continue
+    }
+    if ((node.role === 'user' || node.role === 'assistant') && node.text) {
+      if (!title && node.role === 'user') {
+        title = node.text.replace(/\s+/g, ' ').slice(0, 60)
+      }
+      turns.push({ role: node.role, text: node.text })
+    }
+  }
+  return {
+    header,
+    title: title || header?.id || '历史会话',
+    turns,
+  }
+}
+
+function formatTurn(turn, index, perTurnLimit) {
+  const label =
+    turn.role === 'user' ? '用户' : turn.role === 'assistant' ? '助手' : '上下文摘要'
+  const body =
+    turn.text.length > perTurnLimit
+      ? `${turn.text.slice(0, perTurnLimit)}\n…（单条已截断）`
+      : turn.text
+  return `[#${index + 1} ${label}]\n${body}`
+}
+
+/**
+ * 读取用户通过「引用会话」指定的单条本地历史会话（严格校验位于 agentDir/sessions 下）。
+ * 按活跃分支还原，跳过图片与工具噪声，默认返回开篇背景与最新若干轮；可传入 query 按关键词聚焦。
+ */
+export function readPastSessionByPath(agentDir, sessionPath, options = {}) {
+  const resolved = isInsideSessionsDir(agentDir, sessionPath)
+  if (!resolved) {
+    return {
+      ok: false,
+      text: '无法读取引用会话：路径不存在或不在本地会话目录内。',
+    }
+  }
+
+  let parsed
+  try {
+    parsed = parseActiveBranch(resolved)
+  } catch (error) {
+    return {
+      ok: false,
+      text: `读取引用会话失败：${error instanceof Error ? error.message : String(error)}`,
+    }
+  }
+  if (parsed.error) {
+    return { ok: false, text: parsed.error }
+  }
+
+  const { header, title, turns } = parsed
+  const date = typeof header?.timestamp === 'string' ? header.timestamp.slice(0, 10) : ''
+  const cwdText = typeof header?.cwd === 'string' && header.cwd ? header.cwd : ''
+  const tailTurns = Number.isInteger(options.tailTurns)
+    ? Math.max(2, Math.min(30, options.tailTurns))
+    : DEFAULT_READ_TURNS
+  const maxChars = Number.isInteger(options.maxChars)
+    ? Math.max(1_000, Math.min(12_000, options.maxChars))
+    : DEFAULT_READ_CHARS
+  const query = typeof options.query === 'string' ? options.query.trim() : ''
+
+  const metaParts = [`引用会话：《${title}》`]
+  if (date) metaParts.push(`日期：${date}`)
+  if (cwdText) metaParts.push(`项目：${cwdText}`)
+  metaParts.push(`共 ${turns.length} 条对话`)
+  const headerLine = metaParts.join(' | ')
+
+  if (turns.length === 0) {
+    return { ok: true, title, totalTurns: 0, text: `${headerLine}\n\n（该会话暂无文本对话记录）` }
+  }
+
+  let selectedIndices = []
+  let modeNote = ''
+  if (query) {
+    const { exactTerms, ngramTerms } = tokenizeSearchQuery(query)
+    const scored = []
+    for (let i = 0; i < turns.length; i += 1) {
+      const score = scoreText(turns[i].text, exactTerms, ngramTerms)
+      if (score > 0) scored.push({ i, score })
+    }
+    scored.sort((a, b) => b.score - a.score || b.i - a.i)
+    const picked = new Set()
+    for (const hit of scored.slice(0, tailTurns)) {
+      picked.add(hit.i)
+      if (turns[hit.i].role === 'user' && turns[hit.i + 1]?.role === 'assistant') {
+        picked.add(hit.i + 1)
+      }
+    }
+    selectedIndices = [...picked].sort((a, b) => a - b)
+    if (selectedIndices.length === 0) {
+      return {
+        ok: true,
+        title,
+        totalTurns: turns.length,
+        text: `${headerLine}\n\n未在该会话中匹配到关键词「${query}」，可不传 query 读取最新对话或换个关键词重试。`,
+      }
+    }
+    modeNote = `关键词「${query}」命中 ${selectedIndices.length} 条`
+  } else if (turns.length <= tailTurns + 1) {
+    selectedIndices = turns.map((_, i) => i)
+  } else {
+    selectedIndices = [0]
+    const tailStart = Math.max(1, turns.length - tailTurns)
+    for (let i = tailStart; i < turns.length; i += 1) {
+      selectedIndices.push(i)
+    }
+  }
+
+  const perTurnLimit = Math.max(400, Math.floor(maxChars / Math.max(2, selectedIndices.length)))
+  const blocks = []
+  let prevIdx = -1
+  for (const idx of selectedIndices) {
+    if (prevIdx >= 0 && idx > prevIdx + 1) {
+      blocks.push(
+        `…（省略中间 ${idx - prevIdx - 1} 条对话，可传入 query 或更大的 tailTurns 查看）…`,
+      )
+    }
+    blocks.push(formatTurn(turns[idx], idx, perTurnLimit))
+    prevIdx = idx
+  }
+
+  let body = blocks.join('\n\n')
+  if (body.length > maxChars) {
+    body = `${body.slice(0, maxChars)}\n…（内容已截断，可用 query 参数检索具体片段）`
+  }
+  const text = modeNote
+    ? `${headerLine}（${modeNote}）\n\n${body}`
+    : `${headerLine}\n\n${body}`
+  return { ok: true, title, totalTurns: turns.length, text }
 }

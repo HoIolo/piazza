@@ -11,7 +11,7 @@ use crate::{
 };
 
 impl Settings {
-    pub(super) fn scroll_pane(&mut self, ui: &mut Ui<'_>) {
+    pub(super) fn scroll_pane(&mut self, ui: &mut Ui<'_>, updater: &mut crate::updater::Updater) {
         let layout = skin::layout();
         let now = ui.elapsed();
         let saved = self
@@ -64,6 +64,7 @@ impl Settings {
                                         self.section,
                                         &self.cwd,
                                         &mut self.error,
+                                        updater,
                                     ) {
                                         let live = matches!(
                                             self.section,

@@ -54,6 +54,7 @@ pub fn render(
                                     ui,
                                     state,
                                     msg,
+                                    &ex.intermediate[..idx],
                                     &format!("ex:{index}:p:{idx}"),
                                     index,
                                     tools,
@@ -62,6 +63,7 @@ pub fn render(
                                     true,
                                     false,
                                     None,
+                                    inner_width,
                                 );
                             })
                         });

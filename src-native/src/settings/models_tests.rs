@@ -405,6 +405,16 @@ fn native_model_setup_flow() {
     s.click("取消");
     assert_eq!(doc, crate::config::read_json(&path).unwrap());
     s.settle();
+    s.click("编辑服务商");
+    s.click("请求头与会话");
+    s.click("开启");
+    s.click("添加会话 ID");
+    s.click("保存");
+    assert!(s.app.0.settings.take_runtime_change(true));
+    let saved = crate::config::read_json(&path).unwrap();
+    let gateway = &saved["providers"]["custom-gateway-example-invalid"];
+    assert_eq!(gateway["compat"]["sendSessionAffinityHeaders"], true);
+    assert_eq!(gateway["headers"]["X-Session-Id"], "{{sessionId}}");
     save(&s.target, "real-configured");
     assert!(!s.has("查看 示例网关 模型"));
     s.click("返回应用");

@@ -106,6 +106,85 @@ fn images_toggle_separately_and_open_in_lightbox() {
 }
 
 #[test]
+fn tool_gallery_opens_at_clicked_image_and_navigates_across_results() {
+    struct Row(UiState, [ToolExec; 2]);
+    impl App for Row {
+        fn ui(&mut self, ui: &mut Ui<'_>) {
+            self.0.begin_frame();
+            render_groups(ui, &mut self.0, "test", &[&self.1[0], &self.1[1]], None);
+            crate::image_lightbox::render(ui);
+        }
+    }
+    let mut row = Row(
+        UiState::default(),
+        [tool("a", "read", 1), tool("b", "read", 2)],
+    );
+    row.0.expanded_images.insert("images:a".into());
+    let mut ctx = Context::new(cpui::Theme {
+        motion: 0.0,
+        ..skin::theme(false)
+    });
+    let mut target = Offscreen::new(640.0, 400.0, 1.0).unwrap();
+    let mut frame = |ctx: &mut Context| {
+        ctx.frame(&mut target, &mut row);
+    };
+    frame(&mut ctx);
+    let mut click = |ctx: &mut Context, point| {
+        ctx.input.pointer = Some(point);
+        frame(ctx);
+        ctx.input.down = true;
+        ctx.input.pressed = true;
+        frame(ctx);
+        ctx.input.down = false;
+        ctx.input.released = true;
+        frame(ctx);
+        frame(ctx);
+    };
+    let check = |ctx: &mut Context, page: &str| {
+        assert!(crate::image_lightbox::is_open());
+        let tree = ctx.accessibility();
+        let has = |text| {
+            tree.nodes
+                .iter()
+                .any(|(_, n)| n.value() == Some(text) || n.label() == Some(text))
+        };
+        assert!(has(page), "missing page counter {page}");
+        assert_eq!(has("上一张"), page != "1 / 3");
+        assert_eq!(has("下一张"), page != "3 / 3");
+    };
+    click(&mut ctx, (180.0, 64.0));
+    check(&mut ctx, "2 / 3");
+    let edge = skin::layout().gutter + 18.0;
+    click(&mut ctx, (edge, 200.0));
+    check(&mut ctx, "1 / 3");
+    click(&mut ctx, (640.0 - edge, 200.0));
+    check(&mut ctx, "2 / 3");
+    for (key, page) in [
+        (Key::Right, "3 / 3"),
+        (Key::Right, "3 / 3"),
+        (Key::Left, "2 / 3"),
+    ] {
+        ctx.input.keys.push(key);
+        frame(&mut ctx);
+        frame(&mut ctx);
+        check(&mut ctx, page);
+    }
+    if let Some(dir) = std::env::var_os("PIAZZA_NATIVE_PREVIEW") {
+        let f = target.snapshot();
+        crate::visual::write_preview(
+            &std::path::Path::new(&dir).join("tool-gallery.ppm"),
+            f.width,
+            f.height,
+            &f.pixels,
+        )
+        .unwrap();
+    }
+    ctx.input.keys.push(Key::Escape);
+    ctx.frame(&mut target, &mut row);
+    assert!(!crate::image_lightbox::is_open());
+}
+
+#[test]
 #[ignore = "saves a CPUI preview in PIAZZA_NATIVE_PREVIEW"]
 fn capture_tool_images() {
     let mut pv = Preview(fixture(true));

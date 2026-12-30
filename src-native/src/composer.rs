@@ -1,8 +1,8 @@
 use cpui::{Color, Key, Shortcut, Ui};
 
 use crate::{
-    chat::Chat, composer_mentions, composer_slash, composer_toolbar, composer_trust,
-    sessions::ProjectGroup, skin, welcome::pet,
+    chat::Chat, composer_mentions, composer_session_refs, composer_slash, composer_toolbar,
+    composer_trust, sessions::ProjectGroup, skin, welcome::pet,
 };
 
 #[derive(Default)]
@@ -27,13 +27,16 @@ pub fn ui(
     let (layout, dark) = (skin::layout(), ui.theme().is_dark());
     let palette = skin::palette(dark);
     let busy = chat.busy();
-    let has_text = !chat.draft.trim().is_empty() || chat.images.has_images();
+    let has_text =
+        !chat.draft.trim().is_empty() || chat.images.has_images() || !chat.session_refs.is_empty();
     let slash_q = composer_slash::sync_open(chat, busy);
     let mention_inline = composer_mentions::active_inline_query(chat).is_some();
     let mut slash_pick = None;
     let mut mention_pick = None;
     if chat.attach_open && ui.take_key(Key::Escape) {
         chat.attach_open = false;
+    } else if chat.attach_open {
+        mention_pick = composer_mentions::handle_keys(chat, ui, projects, busy);
     } else if let Some(q) = &slash_q {
         slash_pick = composer_slash::handle_keys(chat, ui, q);
     } else if mention_inline {
@@ -129,14 +132,24 @@ pub fn ui(
                 .when(!dark, |c| c.shadow_md())
                 .children_with_response(|ui| {
                     let rim = (!side_chat).then(|| pet::anchor(ui));
+                    let has_images = chat.images.has_images() || chat.images.loading();
                     ui.key("composer-images", |ui| {
                         chat.images.poll_and_tray(ui, &file_key, busy);
                     });
+                    ui.key("composer-session-refs", |ui| {
+                        composer_session_refs::render_tray(
+                            ui,
+                            &mut chat.session_refs,
+                            &chat.cwd,
+                            has_images,
+                        );
+                    });
+                    let has_refs = !chat.session_refs.is_empty();
                     ui.key("composer-draft", |ui| {
                         let (_, draft_row) = ui
                             .row()
                             .w_fill()
-                            .pt(14.0)
+                            .pt(if has_refs { 8.0 } else { 14.0 })
                             .pb(layout.small)
                             .px(layout.gutter)
                             .children_with_response(|ui| {
@@ -145,7 +158,9 @@ pub fn ui(
                                     .textarea(&mut chat.draft)
                                     .auto_grow(2, max_height, crate::skin_motion::ease)
                                     .bare()
-                                    .submit_on_enter(slash_q.is_none() && !mention_has_items)
+                                    .submit_on_enter(
+                                        slash_q.is_none() && !mention_has_items && !chat.attach_open,
+                                    )
                                     .placeholder(placeholder)
                                     .w_fill()
                                     .response();
@@ -203,8 +218,8 @@ pub fn ui(
     if let Some(pick) = slash_pick {
         composer_slash::apply_pick(chat, pick, &mut outcome);
     }
-    if let Some((start, insert)) = mention_pick {
-        composer_mentions::apply_insert(chat, Some(start), &insert);
+    if let Some((start, selection)) = mention_pick {
+        composer_mentions::apply_selection(chat, start, selection);
     }
     if std::mem::take(&mut chat.focus_draft_end)
         && let Some(ta) = &ta_resp

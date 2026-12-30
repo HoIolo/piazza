@@ -196,25 +196,9 @@ fn parse_unified_diff(diff: &str, cwd: &str) -> Vec<FileChange> {
 pub fn relativize(path: &str, cwd: &str) -> String {
     let norm_path = path.replace('\\', "/");
     let norm_path = norm_path.strip_prefix("//?/").unwrap_or(&norm_path);
-    let norm_cwd = cwd.replace('\\', "/");
-    let norm_cwd = norm_cwd.strip_prefix("//?/").unwrap_or(&norm_cwd);
-    let trimmed_cwd = norm_cwd.trim_end_matches('/');
-    if !trimmed_cwd.is_empty() {
-        #[cfg(windows)]
-        let matches = norm_path.len() > trimmed_cwd.len()
-            && norm_path[..trimmed_cwd.len()].eq_ignore_ascii_case(trimmed_cwd)
-            && norm_path.as_bytes().get(trimmed_cwd.len()) == Some(&b'/');
-        #[cfg(not(windows))]
-        let matches = norm_path
-            .strip_prefix(trimmed_cwd)
-            .is_some_and(|rest| rest.starts_with('/'));
-        if matches {
-            return norm_path[trimmed_cwd.len() + 1..]
-                .trim_start_matches('/')
-                .to_owned();
-        }
-    }
-    norm_path.trim_start_matches("./").to_owned()
+    crate::files::strip_workspace_prefix(norm_path, cwd)
+        .unwrap_or_else(|| norm_path.trim_start_matches("./"))
+        .to_owned()
 }
 
 pub fn split_path(path: &str) -> (&str, &str) {

@@ -155,7 +155,7 @@ fn queue_update_and_follow_up_start_new_exchange_when_delivered() {
 #[cfg(windows)]
 #[test]
 fn windows_path_matching_handles_case_and_separators() {
-    assert!(same_path(
+    assert!(crate::chat::same_path(
         r"C:\Users\admin\Desktop",
         r"\\?\c:/Users/admin/Desktop"
     ));

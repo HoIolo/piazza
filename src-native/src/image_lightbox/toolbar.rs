@@ -1,13 +1,13 @@
 use cpui::{CursorIcon, FileDialog, IconName, Place, Ui};
 
 use super::zoom_menu::zoom_menu;
-use crate::{skin, window_chrome};
+use crate::{skin, skin_motion, window_chrome};
 
 pub(super) struct ToolbarAction {
     pub fit: bool,
     pub zoom_to: Option<f32>,
     pub close: bool,
-    pub step: i32,
+    pub step: isize,
 }
 
 pub(super) fn render_chrome(
@@ -80,20 +80,38 @@ pub(super) fn render_chrome(
                 });
         });
     let nav_y = (win_h - 36.0) * 0.5;
-    if total > 1 && index > 0 && nav_btn(ui, layout.gutter, nav_y, IconName::ChevronLeft, alpha) {
-        act.step = -1;
-    }
-    if total > 1
-        && index + 1 < total
-        && nav_btn(
-            ui,
+    for (step, shown, x, icon, label) in [
+        (
+            -1,
+            index > 0,
+            layout.gutter,
+            IconName::ChevronLeft,
+            "上一张",
+        ),
+        (
+            1,
+            index + 1 < total,
             win_w - layout.gutter - 36.0,
-            nav_y,
             IconName::ChevronRight,
-            alpha,
-        )
-    {
-        act.step = 1;
+            "下一张",
+        ),
+    ] {
+        let fade = ui.animate_curve(
+            ("lightbox-nav", step),
+            f32::from(shown),
+            skin_motion::fast_motion_factor(),
+            skin_motion::ease_out,
+        );
+        if fade > 0.0
+            && ui.key(step, |ui| {
+                ui.overlay(Place::Exact(x, nav_y))
+                    .opacity(alpha * fade)
+                    .disabled(!shown)
+                    .children(|ui| nav_btn(ui, icon, label))
+            })
+        {
+            act.step = step;
+        }
     }
     act
 }
@@ -118,14 +136,14 @@ fn icon_btn(ui: &mut Ui<'_>, icon: IconName, size: f32) -> bool {
     btn.clicked()
 }
 
-fn nav_btn(ui: &mut Ui<'_>, x: f32, y: f32, icon: IconName, alpha: f32) -> bool {
+fn nav_btn(ui: &mut Ui<'_>, icon: IconName, label: &str) -> bool {
     let colors = skin::palette(ui.theme().is_dark());
     let (_, btn) = ui
-        .overlay(Place::Exact(x, y))
+        .row()
+        .as_button(label, None)
         .size(36.0, 36.0)
         .center()
         .rounded(999.0)
-        .opacity(alpha)
         .bg(colors.popover_bg)
         .border(1, colors.popover_border)
         .shadow(14, 4, colors.popover_shadow)

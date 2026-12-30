@@ -1,8 +1,9 @@
 use cpui::{Color, Ui};
 
 use crate::{
-    chat::Chat,
+    chat::{Chat, same_path},
     composer_menu::{self, MenuIcon},
+    composer_session_refs::SessionRef,
     sessions::ProjectGroup,
     skin,
     swarm::{
@@ -24,11 +25,24 @@ pub struct MentionCommand {
     pub source: String,
 }
 
+pub struct MentionSession {
+    pub reference: SessionRef,
+    pub same_project: bool,
+    pub already_attached: bool,
+    pub modified_ms: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum MentionSelection {
+    Text(String),
+    Session(SessionRef),
+}
+
 pub struct MentionItems {
     pub workers: Vec<MentionWorker>,
     pub skills: Vec<MentionCommand>,
     pub hits: Vec<(String, String, String)>,
-    pub sessions: Vec<(String, String)>,
+    pub sessions: Vec<MentionSession>,
 }
 
 impl MentionItems {
@@ -39,7 +53,8 @@ impl MentionItems {
         busy: bool,
         inline: bool,
     ) -> Self {
-        let q = query.trim().to_lowercase();
+        let q_owned = query.trim().to_lowercase();
+        let q = q_owned.as_str();
         let mut workers = Vec::new();
         if let Some(view) = &chat.swarm.view
             && view.phase != SwarmPhase::Ended
@@ -115,20 +130,47 @@ impl MentionItems {
         });
         skills.truncate(8);
 
-        let sessions = if q.is_empty() {
-            Vec::new()
-        } else {
-            projects
-                .iter()
-                .flat_map(|p| {
-                    p.sessions
+        let current_session = chat.session_path();
+        let mut sessions: Vec<MentionSession> = projects
+            .iter()
+            .flat_map(|p| {
+                let same_project = !chat.cwd.is_empty() && same_path(&p.cwd, &chat.cwd);
+                p.sessions.iter().filter_map(move |s| {
+                    if current_session.is_some_and(|cur| same_path(cur, &s.path)) {
+                        return None;
+                    }
+                    let title_hit = q.is_empty() || s.title.to_lowercase().contains(&q);
+                    let proj_hit = !q.is_empty() && p.name.to_lowercase().contains(&q);
+                    if !title_hit && !proj_hit {
+                        return None;
+                    }
+                    let already_attached = chat
+                        .session_refs
                         .iter()
-                        .map(move |s| (s.title.clone(), p.name.clone()))
+                        .any(|r| same_path(&r.path, &s.path));
+                    Some(MentionSession {
+                        reference: SessionRef {
+                            title: s.title.clone(),
+                            project: p.name.clone(),
+                            path: s.path.clone(),
+                        },
+                        same_project,
+                        already_attached,
+                        modified_ms: s.modified_ms.max(s.created_ms),
+                    })
                 })
-                .filter(|(title, _)| title.to_lowercase().contains(&q))
-                .take(5)
-                .collect()
-        };
+            })
+            .collect();
+        sessions.sort_by(|a, b| {
+            let a_title = q.is_empty() || a.reference.title.to_lowercase().contains(&q);
+            let b_title = q.is_empty() || b.reference.title.to_lowercase().contains(&q);
+            b_title
+                .cmp(&a_title)
+                .then_with(|| b.same_project.cmp(&a.same_project))
+                .then_with(|| b.modified_ms.cmp(&a.modified_ms))
+        });
+        sessions.truncate(if q.is_empty() { 5 } else { 6 });
+
         let hits = chat
             .mention_search
             .hits()
@@ -150,21 +192,21 @@ impl MentionItems {
             && self.sessions.is_empty()
     }
 
-    pub fn selectable_insertions(&self) -> Vec<String> {
+    pub fn selectable_items(&self) -> Vec<MentionSelection> {
         let mut out = Vec::with_capacity(
             self.workers.len() + self.skills.len() + self.hits.len() + self.sessions.len(),
         );
         for w in &self.workers {
-            out.push(format!("@{}", w.name));
+            out.push(MentionSelection::Text(format!("@{}", w.name)));
         }
         for cmd in &self.skills {
-            out.push(format!("/{}", cmd.name));
+            out.push(MentionSelection::Text(format!("/{}", cmd.name)));
         }
         for (path, _, _) in &self.hits {
-            out.push(format!("@{path}"));
+            out.push(MentionSelection::Text(format!("@{path}")));
         }
-        for (title, _) in &self.sessions {
-            out.push(title.clone());
+        for s in &self.sessions {
+            out.push(MentionSelection::Session(s.reference.clone()));
         }
         out
     }
@@ -179,7 +221,7 @@ pub fn render_list(
     open: bool,
     active: Option<usize>,
     pick_disk: &mut bool,
-    chosen: &mut Option<String>,
+    chosen: &mut Option<MentionSelection>,
 ) {
     let dark = ui.theme().is_dark();
     let colors = skin::palette(dark);
@@ -222,7 +264,7 @@ pub fn render_list(
                 ),
             };
             if resp.clicked() && open {
-                *chosen = Some(label);
+                *chosen = Some(MentionSelection::Text(label));
             }
             row_idx += 1;
         }
@@ -237,7 +279,7 @@ pub fn render_list(
             let tag = composer_menu::source_tag(&cmd.source);
             let selected = active == Some(row_idx);
             if composer_menu::row(ui, icon, &label, desc, tag, selected).clicked() && open {
-                *chosen = Some(label);
+                *chosen = Some(MentionSelection::Text(label));
             }
             row_idx += 1;
         }
@@ -250,7 +292,7 @@ pub fn render_list(
             let h = (!dir.is_empty()).then_some(dir.as_str());
             let selected = active == Some(row_idx);
             if composer_menu::row(ui, icon, name, h, None, selected).clicked() && open {
-                *chosen = Some(format!("@{path}"));
+                *chosen = Some(MentionSelection::Text(format!("@{path}")));
             }
             row_idx += 1;
         }
@@ -258,11 +300,26 @@ pub fn render_list(
     }
     if !items.sessions.is_empty() {
         composer_menu::section_header(ui, "会话记录", has_section);
-        for (title, proj) in &items.sessions {
+        for item in &items.sessions {
             let icon = composer_menu::session_icon();
             let selected = active == Some(row_idx);
-            if composer_menu::row(ui, icon, title, None, Some(proj), selected).clicked() && open {
-                *chosen = Some(title.clone());
+            let meta = if item.already_attached {
+                "已引用"
+            } else {
+                item.reference.project.as_str()
+            };
+            if composer_menu::row(
+                ui,
+                icon,
+                &item.reference.title,
+                None,
+                Some(meta),
+                selected,
+            )
+            .clicked()
+                && open
+            {
+                *chosen = Some(MentionSelection::Session(item.reference.clone()));
             }
             row_idx += 1;
         }

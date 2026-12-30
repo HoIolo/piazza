@@ -192,6 +192,7 @@ pub fn render_block(
     block: &MdBlock,
     max_w: f32,
     fade: Option<FadeWindow>,
+    reads: &[&crate::chat_ui::types::ToolExec],
 ) {
     let dark = ui.theme().is_dark();
     let colors = skin::palette(dark);
@@ -268,7 +269,7 @@ pub fn render_block(
             inline_action = render_table(ui, headers, rows, max_w, fade, &cwd);
         }
         MdBlock::Image { alt, src } => {
-            crate::markdown_media::render_image(ui, chat_ui, alt, src, max_w, fade);
+            crate::markdown_media::render_image(ui, chat_ui, alt, src, max_w, fade, reads);
             return;
         }
         MdBlock::Rule => {

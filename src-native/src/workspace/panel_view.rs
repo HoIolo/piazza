@@ -16,6 +16,7 @@ impl Panel {
         cwd: &str,
         session: Option<&str>,
         trust: &str,
+        projects: &[crate::sessions::ProjectGroup],
         covered: bool,
         extra_reserve: f32,
         swarm: &mut crate::swarm::SwarmState,
@@ -92,11 +93,15 @@ impl Panel {
                             .p(if pad_surface { layout.small } else { 0.0 })
                             .children(|ui| {
                                 swarm_action = self.body(
-                                    ui, cwd, session, trust, surface_w, covered, shown, swarm,
+                                    ui, cwd, session, trust, projects, surface_w, covered, shown,
+                                    swarm,
                                 );
                             });
                     });
             });
+        if self.closing.is_none() && ui.is_dialog_open("close-side-chat") {
+            ui.close_dialog("close-side-chat");
+        }
         if let Some(id) = panel_header::confirm_close(ui, &mut self.closing) {
             self.remove(id);
         }
@@ -126,6 +131,7 @@ impl Panel {
         cwd: &str,
         session: Option<&str>,
         trust: &str,
+        projects: &[crate::sessions::ProjectGroup],
         surface_w: f32,
         covered: bool,
         shown: f32,
@@ -143,7 +149,8 @@ impl Panel {
         for tab in &mut self.tabs {
             if self.selected == Some(tab.id) {
                 ui.key(tab.id, |ui| {
-                    let (p, a) = tab.ui(ui, cwd, session, trust, surface_w, covered, swarm);
+                    let (p, a) =
+                        tab.ui(ui, cwd, session, trust, projects, surface_w, covered, swarm);
                     preview = p.map(|path| (tab.kind, path));
                     swarm_action = a;
                 });
@@ -157,7 +164,7 @@ impl Panel {
             } else {
                 self.select_or_open(Kind::Browser).navigate(path);
             }
-        } else if self.selected.is_none() {
+        } else if self.open && self.selected.is_none() {
             if let Some(kind) = panel_launcher::new_tab_launcher(ui) {
                 self.select_or_open(kind);
             }

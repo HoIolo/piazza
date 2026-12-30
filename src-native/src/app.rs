@@ -39,6 +39,7 @@ pub struct Piazza {
     pub(crate) cu: crate::computer_use::ComputerUse,
     pub(crate) boot: crate::boot_splash::BootSplash,
     pub(crate) idle_mem: crate::mem_trim::IdleMemory,
+    pub(crate) updater: crate::updater::Updater,
 }
 
 impl App for Piazza {
@@ -126,6 +127,7 @@ impl Piazza {
                             &self.cwd,
                             self.chat.session_file.as_deref(),
                             &self.project_trust,
+                            &self.projects.groups,
                             covered,
                             extra,
                             &mut self.chat.swarm,
@@ -141,7 +143,7 @@ impl Piazza {
                 self.chat.focus_draft_end = true;
             }
         }
-        self.settings.layer(ui, &self.cwd, settings);
+        self.settings.layer(ui, &self.cwd, settings, &mut self.updater);
         crate::dialogs::ui(self, ui);
         if !self.settings.open {
             self.cu.overlay(ui);
@@ -156,6 +158,7 @@ impl Piazza {
                 .children(|ui| crate::topbar::workspace_controls::render(self, ui));
         }
         crate::image_lightbox::render(ui);
+        self.updater.render_modal(ui);
         self.boot.render_app(ui, &self.projects, &self.chat, &self.cwd);
         if settings <= 0.0 {
             window_chrome::overlay_controls(ui);

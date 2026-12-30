@@ -144,6 +144,25 @@ pub struct WorkspaceEntry {
     pub size: Option<u64>,
 }
 
+/// Strip the workspace from a slash-normalized display path. An unrelated
+/// path may have a multibyte character spanning the end of the prefix.
+pub(crate) fn strip_workspace_prefix<'a>(path: &'a str, cwd: &str) -> Option<&'a str> {
+    let cwd = cwd.replace('\\', "/");
+    let cwd = cwd.strip_prefix("//?/").unwrap_or(&cwd);
+    let cwd = cwd.trim_end_matches('/');
+    if cwd.is_empty() {
+        return None;
+    }
+    #[cfg(windows)]
+    let rest = {
+        let (prefix, rest) = path.split_at_checked(cwd.len())?;
+        prefix.eq_ignore_ascii_case(cwd).then_some(rest)?
+    };
+    #[cfg(not(windows))]
+    let rest = path.strip_prefix(cwd)?;
+    Some(rest.strip_prefix('/')?.trim_start_matches('/'))
+}
+
 pub(crate) fn workspace_path(cwd: &str, path: &str) -> Result<PathBuf, String> {
     let relative = Path::new(path);
     if relative
